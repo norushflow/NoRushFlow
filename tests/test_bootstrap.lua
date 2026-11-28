@@ -71,33 +71,272 @@ local function run(interface, opts)
     end
     env.NoRushFlowDB = db
     fire("ADDON_LOADED", "AnotherAddon")
-    assert(not namespaces.Buddy and not namespaces.UI)
+    assert(not namespaces.NRF and not namespaces.UI)
     fire("ADDON_LOADED", "NoRushFlow")
     return env, namespaces, fire, deferred, nrf
 end
 
 local retail, retailNS, _, _, project = run(120105)
-assert(retailNS.Buddy.LoadDelves and retailNS.Buddy.LoadOmnium)
-assert(not retailNS.Buddy.InitializeRotation)
+assert(retailNS.NRF.LoadDelves and retailNS.NRF.LoadOmnium)
+assert(retailNS.NRF.InitializeRotation)
 assert(retail.SLASH_AZEROTHBUDDY1 == "/ab" and not retail.SLASH_FOREVERBUDDY1)
 assert(retailNS.UI.InstallEquipment and retailNS.UI.Style.Color.gold[2] == .94)
 local menu = project.AuroraMenu(retailNS.UI.Style)
 assert(menu.Color.gold[2] == 217/255 and retailNS.UI.Style.Color.gold[2] == .94)
 assert(retailNS.UI.VERSION == "0.1.0")
 
-local forever, foreverNS = run(16001, { project = 18 })
-assert(foreverNS.Buddy.LoadConsumables and foreverNS.Buddy.InitializeRotation)
+do
+    local env, namespaces = run(120105)
+    local messages = {}
+    namespaces.UI.Message = function(message) messages[#messages + 1] = message end
+    env.C_CVar = {
+        GetCVar = function(name)
+            if name == "autoDismountFlying" then return "0" end
+            if name == "Gamma" then return "1.1000000238" end
+        end,
+        SetCVar = function() error("Preset status is read-only") end,
+    }
+    env.C_VoiceChat = { GetVADSensitivity = function() return 45 end }
+    env.SlashCmdList.NORUSHFLOW("ui presetstatus")
+    assert(messages[1] == "Norushflow preset: 2 of 291 options confirmed.")
+    assert(messages[2]:find("Could not read: deselectOnClick", 1, true))
+    assert(messages[3] == "Different value: autoDismountFlying (0 → 1)")
+end
+
+do
+    local function checkPower(class, spec)
+        local env, namespaces = run(120105)
+        local ui = namespaces.UI
+        local power = { Energy = 3, Rage = 1, ComboPoints = 4, Chi = 12 }
+        local formPower, inCombat = power.Energy, false
+        env.Enum = { PowerType = power }
+        env.UnitClass = function() return class, class end
+        env.UnitPowerType = function() return formPower end
+        env.UnitPowerMax = function() return 6 end
+        env.UnitPower = function() return 3 end
+        env.UnitHealthMax = function() return 100 end
+        env.UnitStagger = function() return 20 end
+        env.C_SpecializationInfo = { GetSpecialization = function() return spec end }
+        env.PowerBarColor, env.RAID_CLASS_COLORS = {}, {}
+        env.InCombatLockdown = function() return inCombat end
+        ui.player, ui.target = {}, {}
+        ui.StyleFadedBar = function() end
+        local create = env.CreateFrame
+        env.CreateFrame = function(kind, name, parent)
+            local frame = create(kind, name, parent)
+            frame.parent = parent
+            for _, method in ipairs({ "SetSize", "ClearAllPoints", "SetStatusBarColor", "SetMinMaxValues" }) do
+                frame[method] = function() end
+            end
+            function frame:SetParent(value) assert(not inCombat); self.parent = value end
+            function frame:SetPoint(...) self.point = { ... } end
+            function frame:Show() self.shown = true end
+            function frame:Hide() self.shown = false end
+            function frame:IsShown() return self.shown end
+            function frame:SetValue(value) self.value = value end
+            return frame
+        end
+        ui.CreateClassPower()
+        local holder = ui.classPower
+        assert(holder.parent == ui.target and holder.point[2] == ui.target)
+        assert(holder.shown and holder.count == 6 and holder.segments[1].value == 3)
+        if class == "DRUID" then
+            inCombat, formPower = true, power.Rage
+            holder.Poll()
+            assert(not holder.shown)
+            formPower = power.Energy
+            holder.Poll()
+            assert(holder.shown and holder.parent == ui.target)
+        elseif class == "MONK" then
+            spec = 1
+            holder.Poll()
+            assert(holder.parent == ui.player and holder.mode == "stagger")
+        end
+    end
+    checkPower("ROGUE")
+    checkPower("DRUID")
+    checkPower("MONK", 3)
+end
+
+for _, resolution in ipairs({ { 3440, 1440 }, { 2560, 1440 }, { 1920, 1080 } }) do
+    retail.GetPhysicalScreenSize = function() return unpack(resolution) end
+    local layout = retailNS.UI.GetEditLayoutTemplate()
+    retail.GetBindingAction = function() return "MULTIACTIONBAR1BUTTON1" end
+    assert(retailNS.UI.GetEditLayoutTemplate() == layout)
+    assert(layout:find(" 0 1 0 0 6 MainActionBar 0.0 -4.0 -1 ", 1, true))
+    assert(layout:find(" 0 2 0 4 4 UIParent 0.0 -200.0 -1 ", 1, true))
+end
+
+local forever, foreverNS, _, _, foreverProject = run(16001, { project = 18 })
+assert(foreverNS.NRF.LoadConsumables and foreverNS.NRF.InitializeRotation)
 assert(forever.SLASH_FOREVERBUDDY1 == "/fb" and not forever.SLASH_AZEROTHBUDDY1)
 assert(foreverNS.UI.ActionStorage and foreverNS.UI.InstallEquipment)
 assert(retailNS.UI.Style.Color.gold[2] ~= foreverNS.UI.Style.Color.gold[2])
+
+do
+    local function verify(env, menu, ui, module, command, args)
+        assert(env.SLASH_NORUSHFLOW1 == "/nrf")
+        local calls = {}
+        for _, id in ipairs({ menu, ui, module }) do
+            env.SlashCmdList[id] = function(argument) calls[#calls + 1] = id .. ":" .. argument end
+        end
+        env.SlashCmdList.NORUSHFLOW("")
+        env.SlashCmdList.NORUSHFLOW("UI on")
+        env.SlashCmdList.NORUSHFLOW("  " .. command .. "    " .. args .. "  ")
+        env.SlashCmdList.NORUSHFLOW("setup")
+        assert(calls[1] == menu .. ":" and calls[2] == ui .. ":on" and calls[3] == module .. ":" .. args)
+        assert(calls[4] == ui .. ":on")
+    end
+    verify(run(120105), "AZEROTHBUDDY", "AZEROTHBUDDYUI", "TIEFENBEGLEITER", "delves", "scale 1.1")
+    local env = run(16001)
+    verify(env, "FOREVERBUDDY", "FOREVERBUDDYUI", "FOREVERBUDDYBARS", "bars", "save")
+    local opened = false
+    env.SlashCmdList.BUDDYROTATION = function() opened = true end
+    env.SlashCmdList.NORUSHFLOW("rotation")
+    assert(opened)
+end
+
+-- The Forever setup warning belongs below the Aurora header and disappears on success.
+do
+    local function widget()
+        local frame = {}
+        for _, method in ipairs({ "SetSize", "SetFrameStrata", "EnableMouse", "SetClampedToScreen",
+            "SetWidth", "SetJustifyH", "SetWordWrap", "SetScript" }) do
+            frame[method] = function() end
+        end
+        function frame:SetPoint(...) self.point = { ... } end
+        function frame:ClearAllPoints() self.point = nil end
+        function frame:SetText(value) self.text = value end
+        function frame:Show() self.shown = true end
+        function frame:Hide() self.shown = false end
+        return frame
+    end
+    local style = foreverProject.AuroraMenu(foreverNS.UI.Style)
+    style.Window = function(frame, height) frame.headerHeight = height end
+    style.Text = widget
+    style.Button = function(button) return button end
+    style.Close = style.Button
+    forever.CreateFrame = widget
+
+    foreverNS.UI.ShowWelcome(true)
+    local panel = foreverNS.UI.welcome
+    assert(panel.warning.shown and panel.warning.point[2] == panel)
+    assert(panel.warning.point[5] == -panel.headerHeight - style.Spacing.gap)
+    assert(panel.description.point[2] == panel.warning)
+
+    foreverNS.UI.ShowSetupComplete()
+    assert(not panel.warning.shown and not panel.presetButton.shown)
+    assert(panel.description.point[2] == panel and panel.description.point[5] == panel.warning.point[5])
+
+    foreverNS.UI.ShowWelcome(true)
+    assert(panel.warning.shown and panel.description.point[2] == panel.warning)
+end
+
 local rotationStarts = 0
 -- An active old UI suppresses its replacement, including its event listeners.
 local _, isolated, login = run(16001, { active = { Foreverbuddyui = true } })
-isolated.Buddy.InitializeRotation = function() rotationStarts = rotationStarts + 1 end
-isolated.Buddy.InitializeGatherHighlight = nil
-isolated.Buddy.CreateMinimap = function() end
+isolated.NRF.InitializeRotation = function() rotationStarts = rotationStarts + 1 end
+isolated.NRF.InitializeGatherHighlight = nil
+isolated.NRF.CreateMinimap = function() end
 login("PLAYER_LOGIN")
 assert(rotationStarts == 1 and not isolated.UI)
+
+-- Login activates rotation in both clients, including the macro update and error filter.
+for _, client in ipairs({ { 120105, "AzerothBuddyUI" }, { 16001, "Foreverbuddyui" } }) do
+    local env, namespaces, fire = run(client[1], { active = { [client[2]] = true } })
+    local addon = namespaces.NRF
+    local now, displayed = 10, {}
+    local oldBody = "#showtooltip\n/brq\n/castsequence reset=target Zorn"
+    local currentBody = oldBody
+    local key = client[1] == 120105 and "NRFRot4" or "BuddyRot4"
+    local legacy = { key = key, label = "Zorn", steps = {{name = "Zorn"}}, resetMode = "target", body = oldBody }
+    addon.char.rotations = { legacy }
+    addon.Bars.MacroLookup = function(key)
+        assert(key == legacy.key)
+        return 121, "character"
+    end
+    env.GetMacroInfo = function() return legacy.key, 134400, currentBody end
+    env.EditMacro = function(index, key, _, body)
+        assert(index == 121 and key == legacy.key)
+        currentBody = body
+    end
+    env.GetTime = function() return now end
+    env.UIErrorsFrame = env.CreateFrame()
+    env.UIErrorsFrame.IsForbidden = function() return false end
+    env.UIErrorsFrame.IsProtected = function() return false end
+    env.UIErrorsFrame:SetScript("OnEvent", function(_, _, _, message) displayed[#displayed + 1] = message end)
+    addon.CreateMinimap = function() end
+    addon.InitializeGatherHighlight = nil
+    fire("PLAYER_LOGIN")
+
+    assert(currentBody:find("\n/nq\n", 1, true) and legacy.body == currentBody)
+    assert(env.SLASH_NRFROTATION1 == "/nrfrotation" and env.SLASH_NRFROTATION2 == "/buddyrotation")
+    assert(env.SLASH_NRFROTATIONQUIET2 == "/brq")
+    local opened = false
+    env.PlayerSpellsUtil = { ToggleSpellBook = function() opened = true end }
+    env.SlashCmdList.NORUSHFLOW("rotation")
+    assert(opened)
+    local frame = env.UIErrorsFrame
+    frame.handler(frame, "UI_ERROR_MESSAGE", 1, "Nicht genug Energie")
+    env.SlashCmdList.NRFROTATIONQUIET()
+    frame.handler(frame, "UI_ERROR_MESSAGE", 1, "Nicht genug Energie")
+    frame.handler(frame, "UI_INFO_MESSAGE", 2, "Info")
+    now = now + .3
+    frame.handler(frame, "UI_ERROR_MESSAGE", 1, "Außerhalb der Rotation")
+    assert(#displayed == 3 and displayed[1] == "Nicht genug Energie"
+        and displayed[2] == "Info" and displayed[3] == "Außerhalb der Rotation")
+end
+
+do
+    local env, namespaces = run(120105)
+    local addon = namespaces.NRF
+    local assistantID = 1229376
+    local assistantName = "Einzeltasten-Assistent"
+    env.C_AssistedCombat = {
+        IsAvailable = function() return true end,
+        GetActionSpell = function() return assistantID end,
+    }
+    env.C_Spell = { GetSpellInfo = function(id)
+        assert(id == assistantID)
+        return { name = assistantName, iconID = 42 }
+    end }
+    local assistant = addon.GetRotationSpells()[1]
+    assert(assistant.name == assistantName and assistant.icon == 42 and assistant.assistant == assistantID)
+    env.C_AssistedCombat.IsAvailable = function() return false end
+    assert(#addon.GetRotationSpells() == 0)
+
+    local macros, secureButtons = {}, {}
+    addon.Bars.MacroLookup = function(key)
+        return macros[key] and key or nil, macros[key] and "character" or "missing"
+    end
+    env.CreateMacro = function(key, icon, body, character)
+        assert(character)
+        macros[key] = { icon = icon, body = body }
+    end
+    env.GetMacroInfo = function(key) return key, macros[key].icon, macros[key].body end
+    local create = env.CreateFrame
+    env.CreateFrame = function(kind, name, ...)
+        local frame = create(kind, name, ...)
+        if kind == "Button" then
+            secureButtons[name] = frame
+            frame.RegisterForClicks = function() end
+            function frame:SetAttribute(key, value) self[key] = value end
+            function frame:GetAttribute(key) return self[key] end
+        end
+        return frame
+    end
+    env.SecureHandlerWrapScript = function() end
+    addon.char.rotations = {
+        { key = "NRFRot1", label = "Assistant", resetMode = "target", steps = { assistant } },
+        { key = "NRFRot2", label = "Mixed", resetMode = "none", steps = { {name = "Zorn"}, assistant } },
+        { key = "NRFRot3", label = "Mixed target reset", resetMode = "target", steps = { assistant, {name = "Zorn"} } },
+    }
+    addon.InitializeRotation()
+    assert(macros.NRFRot1.body:find("/cast " .. assistantName, 1, true))
+    assert(macros.NRFRot2.body:find("/click NRFSequenceNRFRot2", 1, true))
+    assert(secureButtons.NRFSequenceNRFRot2.step2 == assistantID)
+    assert(not macros.NRFRot3)
+end
 
 local oldPosition = { x = 14, y = 15 }
 local legacyChar = { actions = { slots = { [1] = { action = "spell", value = 5 } } } }
@@ -113,7 +352,7 @@ local saved, skipped = run(16001, {
         NoRushFlowDB = { Retail = { ui = { positions = { player = { x = 100 } } } } },
     },
 })
-assert(not skipped.Buddy and not skipped.UI)
+assert(not skipped.NRF and not skipped.UI)
 local db, char = saved.NoRushFlowDB, saved.NoRushFlowCharDB
 assert(db.Retail.ui.positions.player.x == 100)
 assert(db.Forever.ui.positions.player.x == oldPosition.x and db.Forever.ui.positions.player ~= oldPosition)
@@ -143,9 +382,9 @@ local rotated, disabled, dispatch = run(16001, {
 })
 assert(#standaloneData.rotations == 2 and standaloneData.rotations[2].key == "BuddyRot3")
 assert(not disabled.UI and rotated.SLASH_FOREVERBUDDYUI1 == "/fbui")
-disabled.Buddy.InitializeRotation = function() error("Standalone must own rotation") end
-disabled.Buddy.InitializeGatherHighlight = nil
-disabled.Buddy.CreateMinimap = function() end
+disabled.NRF.InitializeRotation = function() error("Standalone must own rotation") end
+disabled.NRF.InitializeGatherHighlight = nil
+disabled.NRF.CreateMinimap = function() end
 dispatch("PLAYER_LOGIN")
 standaloneData.rotationSerial = 6
 table.remove(standaloneData.rotations, 2)
@@ -157,5 +396,5 @@ rotated.SlashCmdList.FOREVERBUDDYUI("off")
 assert(not disabled.UI)
 
 local _, unsupported = run(11508)
-assert(not unsupported.UI and not unsupported.Buddy)
+assert(not unsupported.UI and not unsupported.NRF)
 print("NoRushFlow: Retail / Forever, UI off, legacy and standalone ownership, SavedVariables pass.")

@@ -38,8 +38,8 @@ def manifest():
     for path in files:
         if path.is_absolute() or ".." in path.parts or not (ROOT / path).is_file():
             raise ValueError(f"Invalid runtime file: {path}")
-    for directory in ("Retail", "Forever"):
-        for path in (ROOT / directory).glob("*/Media/**/*"):
+    for directory in ("Retail", "Forever", "Shared"):
+        for path in (ROOT / directory).glob("Media/**/*"):
             if path.is_file() and path.suffix.lower() in {".tga", ".png", ".blp"}:
                 paths.add(path.relative_to(ROOT))
     return metadata["Version"], sorted(paths | {Path(TOC), Path("THIRD_PARTY.md")})

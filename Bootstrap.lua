@@ -1,5 +1,13 @@
 local addonName, NRF = ...
 
+function NRF.SetMinimapLogo(button, icon)
+    icon:SetTexture("Interface\\AddOns\\" .. addonName .. "\\Shared\\Media\\NoRushFlow.tga")
+    local mask = button:CreateMaskTexture()
+    mask:SetAllPoints(icon)
+    mask:SetTexture("Interface\\CHARACTERFRAME\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    icon:AddMaskTexture(mask)
+end
+
 local _, _, _, interface = GetBuildInfo()
 local flavor
 if type(interface) == "number" then
@@ -13,18 +21,32 @@ end
 
 local legacy = {
     Retail = {
-        Buddy = { "AzerothBuddy", "AzerothBuddyDB", "AzerothBuddyCharDB" },
+        NRF = { "AzerothBuddy", "AzerothBuddyDB", "AzerothBuddyCharDB" },
         UI = { "AzerothBuddyUI", "AzerothBuddyUI", "AzerothBuddyUICharDB", "ScreenshotUIDB" },
         uiSlash = { "AZEROTHBUDDYUI", "/abui" },
+        menuSlash = "AZEROTHBUDDY",
+        commands = {
+            chars = "ALTM", bars = "AZEROTHBUDDYBARS", meter = "AZEROTHBUDDYMETERS",
+            transmog = "AZEROTHBUDDYTRANSMOG", delves = "TIEFENBEGLEITER", omnium = "AZEROTHBUDDYOMNIUM",
+            rotation = "NRFROTATION",
+        },
+        help = "setup · ui · chars · bars · meter · transmog · delves · omnium · rotation",
     },
     Forever = {
-        Buddy = { "Foreverbuddy", "ForeverbuddyDB", "ForeverbuddyCharDB" },
+        NRF = { "Foreverbuddy", "ForeverbuddyDB", "ForeverbuddyCharDB" },
         UI = { "Foreverbuddyui", "ForeverbuddyuiDB", "ForeverbuddyuiCharDB" },
         uiSlash = { "FOREVERBUDDYUI", "/fbui" },
+        menuSlash = "FOREVERBUDDY",
+        commands = {
+            chars = "FOREVERBUDDYCHARS", bars = "FOREVERBUDDYBARS", meter = "FOREVERBUDDYMETERS",
+            transmog = "FOREVERBUDDYTRANSMOG", mail = "FOREVERBUDDYMAIL",
+            consumables = "FOREVERBUDDYCONSUMABLES", rotation = "NRFROTATION",
+        },
+        help = "setup · ui · chars · bars · meter · transmog · mail · consumables · rotation",
     },
 }
 
-local loaders = { Buddy = {}, UI = {} }
+local loaders = { NRF = {}, UI = {} }
 function NRF.Register(target, component, load)
     if flavor and (target == flavor or target == "Both") then
         local queue = loaders[component]
@@ -33,7 +55,31 @@ function NRF.Register(target, component, load)
 end
 
 if not flavor then return end
+NRF.client = flavor
 local previous = legacy[flavor]
+
+SLASH_NORUSHFLOW1 = "/nrf"
+SlashCmdList.NORUSHFLOW = function(input)
+    local command, args = (input or ""):match("^%s*(%S*)%s*(.-)%s*$")
+    command = command:lower()
+    if command == "setup" then command, args = "ui", "on" end
+    local id = previous.commands[command]
+    if command == "" then id = previous.menuSlash end
+    if command == "ui" then id = previous.uiSlash[1] end
+
+    local handler = id and SlashCmdList[id]
+    if id == "NRFROTATION" then handler = handler or SlashCmdList.BUDDYROTATION end
+    if handler then
+        return handler(args)
+    end
+    if id then
+        print(GetLocale() == "deDE" and "NoRushFlow: Funktion derzeit nicht aktiv."
+            or "NoRushFlow: This feature is currently inactive.")
+        return
+    end
+    print("/nrf [" .. previous.help .. "]")
+end
+
 local config = {}
 local version = C_AddOns.GetAddOnMetadata(addonName, "Version")
 local function storage(value)
@@ -62,8 +108,8 @@ local function import(section, key, source)
 end
 
 local function importLegacy()
-    import(config.account, "buddy", _G[previous.Buddy[2]])
-    import(config.character, "buddy", _G[previous.Buddy[3]])
+    import(config.account, "buddy", _G[previous.NRF[2]])
+    import(config.character, "buddy", _G[previous.NRF[3]])
     local ui = _G[previous.UI[2]]
     if type(ui) ~= "table" and previous.UI[4] then ui = _G[previous.UI[4]] end
     import(config.account, "ui", ui)
@@ -117,17 +163,16 @@ local function startUI()
             loadComponent("UI", ui)
             ui.ShowWelcome(true)
         else
-            local format = GetLocale() == "deDE" and "NoRushFlow UI aus. Setup mit %s on."
-                or "NoRushFlow UI off. Open setup with %s on."
-            print(format:format(alias))
+            print(GetLocale() == "deDE" and "NoRushFlow UI aus. Setup mit /nrf setup."
+                or "NoRushFlow UI off. Open setup with /nrf setup.")
         end
     end
 end
 
-local function handOffRotation(buddy)
+local function handOffRotation(nrf)
     local standalone = BuddyRotationCharDB
     if type(standalone) ~= "table" then return end
-    local character = buddy.char
+    local character = nrf.char
     if not config.character.rotationStandalone then
         local byKey = {}
         local rotations = standalone.rotations or {}
@@ -155,28 +200,28 @@ events:SetScript("OnEvent", function(self, event, name)
     NoRushFlowDB, config.account = storage(NoRushFlowDB)
     NoRushFlowCharDB, config.character = storage(NoRushFlowCharDB)
     importLegacy()
-    local oldBuddy = isLoaded(previous.Buddy[1])
+    local legacyTools = isLoaded(previous.NRF[1])
     local oldUI = isLoaded(previous.UI[1])
 
     if not oldUI then startUI() end
-    if not oldBuddy then
+    if not legacyTools then
         ensureSettings("buddy")
-        local buddy = { db = config.account.buddy, char = config.character.buddy }
-        local rotation = flavor == "Forever" and isLoaded("BuddyRotation") and handOffRotation(buddy)
+        local nrf = { db = config.account.buddy, char = config.character.buddy }
+        local rotation = flavor == "Forever" and isLoaded("BuddyRotation") and handOffRotation(nrf)
         if not rotation then config.character.rotationStandalone = nil end
         if rotation then
             -- Mirror the owner's latest state at logout for a later login with only NoRushFlow.
             self:RegisterEvent("PLAYER_LOGOUT")
             self:SetScript("OnEvent", function()
-                buddy.char.rotations = copy(rotation.rotations)
-                buddy.char.rotationSerial = rotation.rotationSerial
+                nrf.char.rotations = copy(rotation.rotations)
+                nrf.char.rotationSerial = rotation.rotationSerial
             end)
         end
-        loadComponent("Buddy", buddy)
-        buddy.Initialize()
+        loadComponent("NRF", nrf)
+        nrf.Initialize()
     end
 
-    if oldBuddy or oldUI then
+    if legacyTools or oldUI then
         -- Some older UI versions finish creating their database at PLAYER_LOGIN.
         self:RegisterEvent("PLAYER_LOGIN")
         local saveRotation = self:GetScript("OnEvent")
@@ -184,7 +229,7 @@ events:SetScript("OnEvent", function(self, event, name)
             if nextEvent == "PLAYER_LOGIN" then
                 frame:UnregisterEvent(nextEvent)
                 C_Timer.After(0, importLegacy)
-                reportLegacy(oldBuddy and previous.Buddy[1])
+                reportLegacy(legacyTools and previous.NRF[1])
                 reportLegacy(oldUI and previous.UI[1])
             elseif saveRotation then
                 saveRotation(frame, nextEvent)

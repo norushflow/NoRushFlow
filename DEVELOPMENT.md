@@ -1,6 +1,6 @@
 # Entwicklung und Paketierung
 
-- `Bootstrap.lua` wählt den Client und initialisiert die SavedVariables. `Shared/` enthält die Aurora-Menügestaltung und identische UI-Hilfen. `Retail/` und `Forever/` enthalten ihre bisherige Spiellogik und HUD-Assets.
+- `Bootstrap.lua` wählt den Client und initialisiert die SavedVariables. `Shared/` enthält die Aurora-Menügestaltung und identische UI-Hilfen. `Retail/` und `Forever/` gliedern ihre Funktionen unter `Modules/`, ihre Texte unter `Locales/` und die Grafiken unter `Media/`. Die TOC erhält die Modul-Ladefolge.
 - Die TOC enthält beide Interface-Nummern. Die verwalteten Lua-Dateien registrieren ihre verzögerten Loader. Die UI bleibt bei abgeschaltetem HUD dormant, bis der Spieler das Setup ausdrücklich aufruft. Account- und Charakterdaten liegen in `NoRushFlowDB` und `NoRushFlowCharDB`, jeweils unter `Retail` und `Forever` in `buddy` und `ui`.
 - Aus dem Projektstamm `./tools/check.sh --quick NoRushFlow`, `./tools/release.sh NoRushFlow` und `./tools/snapshot.sh` nutzen. Die Testinstallation erfolgt mit `./tools/spieltest.sh NoRushFlow-Retail` oder `./tools/spieltest.sh NoRushFlow-Forever`.
 
