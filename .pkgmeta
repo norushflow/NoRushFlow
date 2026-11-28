@@ -11,6 +11,7 @@ ignore:
   - tests
   - tools
   - dist
+  - docs
   - Retail/Media/Menu/Expressway.ttf
   - Retail/Media/Expressway.ttf
   - Forever/Media/Menu/Expressway.ttf

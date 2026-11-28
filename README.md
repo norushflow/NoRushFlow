@@ -25,6 +25,16 @@ Open your spellbook and click **Rotation**, or type `/nrf rotation` outside comb
 
 The editor is also available as the standalone addon [BuddyRotation](https://github.com/norushflow/BuddyRotation) ([CurseForge](https://www.curseforge.com/wow/addons/buddyrotation) · [Wago](https://addons.wago.io/addons/buddyrotation)).
 
+## NoRushFlow in WoW Forever
+
+German client.
+
+![Rotation window next to the Forever spellbook](docs/forever-rotation.jpg)
+
+| One-button setup | Consumable bars below the player frame |
+| --- | --- |
+| ![Setup window](docs/forever-setup.png) | ![Consumable bars](docs/forever-consumables.png) |
+
 ## Install
 
 Download the ZIP from [Releases](https://github.com/norushflow/NoRushFlow/releases), extract the `NoRushFlow` folder into your client's `Interface/AddOns` directory and enable it. The same ZIP works in both clients.
