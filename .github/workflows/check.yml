@@ -1,0 +1,25 @@
+name: Build and check NoRushFlow
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install LuaJIT
+        run: sudo apt-get update && sudo apt-get install -y luajit
+      - name: Validate and package Retail and Forever
+        run: ./tools/release.sh --output-dir dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NoRushFlow-test-build
+          path: dist/NoRushFlow-*.zip
+          if-no-files-found: error

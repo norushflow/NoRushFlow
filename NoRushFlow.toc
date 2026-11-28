@@ -1,0 +1,79 @@
+## Interface: 120105, 16001
+## Title: NoRushFlow
+## Notes: The Buddy tools and client-specific interface for Retail and Forever.
+## Notes-deDE: Buddy-Werkzeuge und die passende Benutzeroberfläche für Retail und Forever.
+## Author: norushflow
+## Version: 0.1.0
+## X-Curse-Project-ID: 1836977
+## SavedVariables: NoRushFlowDB
+## SavedVariablesPerCharacter: NoRushFlowCharDB
+## OptionalDeps: AzerothBuddy, AzerothBuddyUI, Foreverbuddy, Foreverbuddyui, BuddyRotation
+
+Bootstrap.lua
+Shared\Aurora.lua
+Retail\Buddy\Locales\enUS.lua
+Retail\Buddy\Locales\deDE.lua
+Retail\Buddy\Core.lua
+Retail\Buddy\Style.lua
+Retail\Buddy\Layout.lua
+Retail\Buddy\Modules\Characters.lua
+Retail\Buddy\Modules\Tiefen\Rules.lua
+Retail\Buddy\Modules\Tiefen\Game.lua
+Retail\Buddy\Modules\Tiefen\Apply.lua
+Retail\Buddy\Modules\Tiefen\UI.lua
+Retail\Buddy\Modules\Tiefen\Main.lua
+Retail\Buddy\Modules\Omnium\Presets.lua
+Retail\Buddy\Modules\Omnium\Main.lua
+Retail\Buddy\Modules\Omnium\UI.lua
+Retail\Buddy\Modules\Transmog.lua
+Retail\Buddy\Modules\Meters.lua
+Retail\Buddy\Modules\Bars\Game.lua
+Retail\Buddy\Modules\Bars\Main.lua
+Retail\Buddy\Initialize.lua
+Retail\UI\Locales\enUS.lua
+Retail\UI\Locales\deDE.lua
+Retail\UI\Style.lua
+Retail\UI\Core.lua
+Retail\UI\EditLayout.lua
+Retail\UI\Tooltips.lua
+Forever\Buddy\Locales\enUS.lua
+Forever\Buddy\Locales\deDE.lua
+Forever\Buddy\Core.lua
+Forever\Buddy\Style.lua
+Forever\Buddy\Modules\Characters.lua
+Forever\Buddy\Modules\Transmog.lua
+Forever\Buddy\Modules\Meters.lua
+Forever\Buddy\Modules\Bars\Game.lua
+Forever\Buddy\Modules\Bars\Main.lua
+Forever\Buddy\Modules\MailMaterials.lua
+Forever\Buddy\Modules\Mail.lua
+Forever\Buddy\Modules\Gather.lua
+Forever\Buddy\Modules\BuddyRotation.lua
+Forever\Buddy\Modules\Consumables.lua
+Forever\Buddy\Initialize.lua
+Forever\UI\Locales\enUS.lua
+Forever\UI\Locales\deDE.lua
+Forever\UI\Style.lua
+Forever\UI\Core.lua
+Forever\UI\EditLayout.lua
+Forever\UI\Tooltips.lua
+Shared\UI\Equipment.lua
+Shared\UI\GroupDebuffs.lua
+Retail\UI\Units.lua
+Retail\UI\NameplateQuestProgress.lua
+Retail\UI\Progress.lua
+Retail\UI\Castbars.lua
+Retail\UI\ClassPower.lua
+Retail\UI\Layout.lua
+Retail\UI\RaidTest.lua
+Retail\UI\Welcome.lua
+Forever\UI\Units.lua
+Forever\UI\NameplateQuestProgress.lua
+Forever\UI\Progress.lua
+Forever\UI\Castbars.lua
+Forever\UI\ClassPower.lua
+Forever\UI\Layout.lua
+Forever\UI\RaidTest.lua
+Forever\UI\Welcome.lua
+Forever\UI\ActionStorageGame.lua
+Forever\UI\ActionStorage.lua

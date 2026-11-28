@@ -1,0 +1,7 @@
+/dist/
+__pycache__/
+*.zip
+*.ttf
+*.TTF
+*.otf
+*.OTF

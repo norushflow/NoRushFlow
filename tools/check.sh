@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+[[ ${1---quick} == --quick || ${1-} == --full ]] || exit 2
+lua_bin=${WOW_LUA:-$(command -v luajit || command -v lua5.1 || command -v lua)}
+"$lua_bin" tests/test_bootstrap.lua
+python3 tools/package.py --check

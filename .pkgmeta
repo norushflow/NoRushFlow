@@ -1,0 +1,17 @@
+package-as: NoRushFlow
+manual-changelog:
+  filename: RELEASE_NOTES.md
+  markup-type: markdown
+ignore:
+  - AGENTS.md
+  - DEVELOPMENT.md
+  - README.md
+  - MIGRATION.md
+  - RELEASE_NOTES.md
+  - tests
+  - tools
+  - dist
+  - Retail/Buddy/Media/Expressway.ttf
+  - Retail/UI/Media/Expressway.ttf
+  - Forever/Buddy/Media/Expressway.ttf
+  - Forever/UI/Media/Expressway.ttf
