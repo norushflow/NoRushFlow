@@ -159,6 +159,7 @@ addon.L = {
     ["Noch keine Live-Daten"] = "No live data yet",
     ["Noch nicht erkannt"] = "Not detected yet",
     ["Oberfläche neu laden"] = "Reload interface",
+    ["Rotation öffnen"] = "Open rotation",
     ["Offen"] = "Pending",
     ["Offene Auswahl: "] = "Pending selection: ",
     ["Offene manuelle Änderungen zuerst speichern oder verwerfen."] = "Save or discard pending manual changes first.",

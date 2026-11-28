@@ -123,6 +123,7 @@ addon.L = {
     ["Nicht genügend Gold für das Porto. Anhänge bleiben im Entwurf."] = "Not enough gold for postage. Attachments remain in the draft.",
     ["Noch keine Kampfdaten"] = "No combat data yet",
     ["Oberfläche neu laden"] = "Reload interface",
+    ["Rotation öffnen"] = "Open rotation",
     ["One Button Setup"] = "One Button Setup",
     ["Rechtsklick: Charaktere"] = "Right-click: characters",
     ["Mittelklick: Schaden und Heilung umschalten"] = "Middle-click: toggle damage and healing meters",

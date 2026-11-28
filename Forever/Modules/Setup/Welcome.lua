@@ -29,6 +29,13 @@ function UI.GetDisplayInfo()
     }
 end
 
+-- Layout templates exist for 3440 × 1440 and the two common 16:9 sizes only.
+function UI.IsSupportedDisplay(display)
+    if not display then return false end
+    return (display.width == 3440 and display.height == 1440) or (display.width == 2560 and display.height == 1440)
+        or (display.width == 1920 and display.height == 1080)
+end
+
 local function updateDescription()
     local panel = UI.welcome
     local spacing = Style.Spacing
@@ -42,13 +49,10 @@ local function updateDescription()
     end
     panel.warning:Show()
     description:SetPoint("TOPLEFT", panel.warning, "BOTTOMLEFT", 0, -spacing.gap)
-    local display = UI.GetDisplayInfo()
-    local resolution = L["Erkannte Auflösung nicht verfügbar."]
-    if display then
-        resolution = L["Erkannte Auflösung %d × %d Pixel (%d:%d)"]:format(
-            display.width, display.height, display.aspectWidth, display.aspectHeight)
-    end
-    description:SetText("Version " .. UI.VERSION .. "\n" .. resolution .. L["\nLayoutvorlagen für 3440 × 1440, 2560 × 1440 und 1920 × 1080 Pixel.\n\nDas Layout ForeverBuddyUI wird durch die mitgelieferte Vorlage ersetzt. Eigene Änderungen an diesem Layout gehen verloren. Andere Layouts bleiben erhalten.\n\nBitte vorher den Bearbeitungsmodus schließen."])
+    -- The template follows the detected screen automatically; only an unsupported screen is mentioned.
+    local note = UI.IsSupportedDisplay(UI.GetDisplayInfo()) and ""
+        or L["\n\nDiese Bildschirmauflösung wird nicht unterstützt. Das Layout bleibt unverändert."]
+    description:SetText("Version " .. UI.VERSION .. L["\n\nDas Layout ForeverBuddyUI wird durch die mitgelieferte Vorlage ersetzt. Eigene Änderungen an diesem Layout gehen verloren. Andere Layouts bleiben erhalten.\n\nBitte vorher den Bearbeitungsmodus schließen."] .. note)
 end
 
 -- Selected interface CVars from the reference character for this client.

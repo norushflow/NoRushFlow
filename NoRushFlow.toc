@@ -49,6 +49,7 @@ Forever\Modules\ActionBars\Main.lua
 Forever\Modules\MailMaterials.lua
 Forever\Modules\Mail.lua
 Forever\Modules\Gather.lua
+Shared\Modules\NRFRotationPresets.lua
 Shared\Modules\NRFRotation.lua
 Forever\Modules\Consumables.lua
 Forever\Modules\Menu\Initialize.lua

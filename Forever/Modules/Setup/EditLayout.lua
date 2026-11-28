@@ -35,6 +35,8 @@ function UI.EnableEditLayout()
         local index, active = findLayout()
         local template = layoutString
         local display = UI.GetDisplayInfo and UI.GetDisplayInfo()
+        -- Unknown screens never silently receive the ultrawide template.
+        requireSetup(UI.IsSupportedDisplay and UI.IsSupportedDisplay(display), L["Bildschirmauflösung nicht unterstützt"])
         if display and ((display.width == 2560 and display.height == 1440)
             or (display.width == 1920 and display.height == 1080)) then
             -- The 16:9 export differs only in the buff anchor.

@@ -504,7 +504,9 @@ function UI.ShowWelcome(force)
         panel.closeButton = close
         UI.welcome = panel
     end
-    UI.welcome.description:SetText("Version " .. UI.VERSION .. L["\nLayoutvorlagen für 3440 × 1440, 2560 × 1440 und 1920 × 1080 Pixel.\n\nDas Layout AzerothBuddyUI wird durch die passende Vorlage ersetzt. Eigene Änderungen an diesem Layout gehen verloren. Andere Layouts bleiben erhalten.\n\nBitte vorher den Bearbeitungsmodus schließen."])
+    -- The template follows the detected screen automatically; only an unsupported screen is mentioned.
+    UI.welcome.description:SetText("Version " .. UI.VERSION .. L["\n\nDas Layout AzerothBuddyUI wird durch die passende Vorlage ersetzt. Eigene Änderungen an diesem Layout gehen verloren. Andere Layouts bleiben erhalten.\n\nBitte vorher den Bearbeitungsmodus schließen."] .. (UI.GetEditLayoutTemplate()
+        and "" or L["\n\nDiese Bildschirmauflösung wird nicht unterstützt. Das Layout bleibt unverändert."]))
     local setup = UI.welcome.setupButton
     setup:SetText(L["One Button Setup"])
     setup:SetScript("OnClick", function()

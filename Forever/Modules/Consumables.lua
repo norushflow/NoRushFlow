@@ -65,7 +65,25 @@ function NRF.LoadConsumables()
         bar.handle:SetScript("OnUpdate", nil)
     end
 
+    -- Default spot: food directly below the HUD player frame, consumables right under it.
+    -- Applied only while no position is saved; dragging the bar saves its own position.
+    local function anchorDefault(bar)
+        if not bar.defaultAnchor or InCombatLockdown() then return end
+        local player = _G.Foreverbuddyui_player
+        local above = bar.positionKey == "usable" and bars[1] or nil
+        bar:ClearAllPoints()
+        if above then
+            -- Overlap the paddings so both rows sit one icon step apart.
+            bar:SetPoint("TOPLEFT", above, "TOPLEFT", 0, -(above:GetHeight() - 2 * INSET + (STEP - SIZE)))
+        elseif player and player.GetObjectType then
+            bar:SetPoint("TOPLEFT", player, "BOTTOMLEFT", -INSET, -4 + INSET)
+        else
+            bar:SetPoint("BOTTOMLEFT", UIParent, "CENTER", bar.defaultX, -160)
+        end
+    end
+
     local function move(bar, x, y)
+        bar.defaultAnchor = false
         place(bar, x, y)
         positions[bar.positionKey] = {x = bar:GetLeft(), y = bar:GetBottom(), bottom = true}
     end
@@ -93,7 +111,8 @@ function NRF.LoadConsumables()
             if saved.bottom then place(bar, saved.x, saved.y)
             else bar.legacyPosition = saved end
         else
-            bar:SetPoint("BOTTOMLEFT", UIParent, "CENTER", defaultX, -160)
+            bar.defaultAnchor, bar.defaultX = true, defaultX
+            anchorDefault(bar)
         end
         bar:Hide()
 
@@ -265,6 +284,7 @@ function NRF.LoadConsumables()
             local rows = math.ceil(#ids / COLUMNS)
             local itemHeight = rows * STEP + 2 * INSET - (STEP - SIZE)
             bar:SetSize(math.max(width, editing and 190 or SIZE + 2 * INSET), itemHeight + header)
+            anchorDefault(bar)
             if bar.legacyPosition then
                 local saved = bar.legacyPosition
                 -- Earlier versions saved the top edge while the edit header was visible.

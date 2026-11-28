@@ -490,7 +490,8 @@ Style.Inset(headerBg)
 ui.headers = {}
 local hx = 24
 for i, col in ipairs(COLS) do
-local btn = Style.Button(CreateFrame("Button", nil, headerBg))
+-- Flat column labels on the header strip: no button plate, only text and hover light.
+local btn = CreateFrame("Button", nil, headerBg)
 btn:SetPoint("TOPLEFT", ui, "TOPLEFT", hx, -197)
 btn:SetSize(col.w, 22)
 btn.colKey = col.key
