@@ -25,6 +25,18 @@ Open your spellbook and click **Rotation**, or type `/nrf rotation` outside comb
 
 The editor is also available as the standalone addon [BuddyRotation](https://github.com/norushflow/BuddyRotation) ([CurseForge](https://www.curseforge.com/wow/addons/buddyrotation) · [Wago](https://addons.wago.io/addons/buddyrotation)).
 
+## NoRushFlow in WoW Retail
+
+German client.
+
+![HUD in a dungeon with party frames and damage and healing meter](docs/retail-hud.jpg)
+
+| Main menu | Omnium role presets |
+| --- | --- |
+| ![Main menu with action bar templates](docs/retail-menu.png) | ![Omnium role presets](docs/retail-omnium.png) |
+
+![Damage and healing meter](docs/retail-meter.png)
+
 ## NoRushFlow in WoW Forever
 
 German client.
