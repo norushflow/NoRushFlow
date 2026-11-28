@@ -1,27 +1,53 @@
-# NoRushFlow
+<p align="center"><img src="docs/logo.png" alt="NoRushFlow logo" width="420"></p>
 
-NoRushFlow combines the four Buddy addons in one World of Warcraft addon for Retail and Forever. It detects the client at startup. The Aurora palette is used in menus, while each client keeps its own HUD, unit frames, party frames, raid frames and Edit Mode layouts.
+One addon for **World of Warcraft Retail and Forever**. NoRushFlow combines the four Buddy addons and detects your client at startup. Menus use the Aurora design. Each client keeps its own HUD, unit frames, party and raid frames and Edit Mode layouts.
 
-## Install the 0.1.0 test build
+## Features
 
-Extract the `NoRushFlow` folder into the client’s `Interface/AddOns` directory and enable it. The same ZIP works in both clients. Use `/nrf` to open the main menu in either client. `/nrf help` lists the commands for your client.
+- **Aurora menus:** gradient windows with matching buttons, check boxes, input fields and tooltips. Open the main menu with `/nrf`.
+- **Client HUD:** can be disabled with `/nrf ui off`. The other tools stay active.
+- **Tools in both clients:** character overview, action bar templates, damage and healing meter, transmog.
+- **Retail:** Delves companion and Omnium role presets.
+- **Forever:** profession mail and consumable bars.
 
-- Both clients: `/nrf setup`, `/nrf ui`, `/nrf chars`, `/nrf bars`, `/nrf meter`, `/nrf transmog`, `/nrf rotation`.
-- Retail: `/nrf delves`, `/nrf omnium`.
-- Forever: `/nrf mail`, `/nrf consumables`.
+## Rotation
 
-Open the rotation editor from the spellbook or with `/nrf rotation`. It stores sequences per character and creates character macros for the action bar.
+![Rotation editor next to the spellbook](docs/rotation-editor.jpg)
 
-The previous slash commands still work as aliases.
+- Default sequences for all 40 Retail specializations and 27 Forever talent trees, with cooldown steps and healing sequences.
+- Retail: Blizzard's Single-Button Assistant is its own step in the damage sequence when available.
+- Defaults grow as you learn spells and follow talent changes. Edited sequences keep your settings.
+- Searchable spell list, repeat counts, once per target, mouseover per spell, restart off, after combat or on target change.
 
-### Move your settings
+Open your spellbook and click **Rotation**, or type `/nrf rotation` outside combat. Drag the character macro onto your action bar. Each press advances the sequence. Default sequences are starting points, not verified optimal priorities.
 
-1. Leave AzerothBuddy and AzerothBuddyUI enabled in Retail, or ForeverBuddy and ForeverBuddyUI in Forever. Enable NoRushFlow and log in with each character whose settings you want to move.
-2. Log out or reload once to save the imported account and character settings. Disable the old pair in the AddOns list and enter `/reload`. While an old component is loaded, it retains control of its features.
-3. Keep NRFRotation active if you prefer its standalone editor. NoRushFlow yields rotation control to it in Forever. The old addon ID and SavedVariables are retained for upgrades.
+![Sequence list](docs/rotation-list.jpg)
 
-WoW only exposes the SavedVariables for loaded addons. A character whose legacy addon was already disabled can still import its settings by re-enabling the legacy addon for its first migration login. Existing NoRushFlow settings have priority. The Edit Mode layouts retain the existing names `AzerothBuddyUI` and `ForeverBuddyUI`.
+The editor is also available as the standalone addon [BuddyRotation](https://github.com/norushflow/BuddyRotation) ([CurseForge](https://www.curseforge.com/wow/addons/buddyrotation) · [Wago](https://addons.wago.io/addons/buddyrotation)).
 
-Disable the optional HUD with `/nrf ui off`. Use `/nrf setup` to open the setup window again. The Buddy tools stay active. For each client, use `Media/Expressway.ttf` for the HUD font and `Media/Menu/Expressway.ttf` for the menu font.
+## Install
 
-See [migration and test coverage](MIGRATION.md) and [development](DEVELOPMENT.md).
+Download the ZIP from [Releases](https://github.com/norushflow/NoRushFlow/releases), extract the `NoRushFlow` folder into your client's `Interface/AddOns` directory and enable it. The same ZIP works in both clients.
+
+## Commands
+
+`/nrf help` lists the commands for your client.
+
+- Both clients: `/nrf setup`, `/nrf ui`, `/nrf chars`, `/nrf bars`, `/nrf meter`, `/nrf transmog`, `/nrf rotation`
+- Retail: `/nrf delves`, `/nrf omnium`
+- Forever: `/nrf mail`, `/nrf consumables`
+
+The previous Buddy slash commands still work as aliases.
+
+## Moving from the Buddy addons
+
+1. Keep AzerothBuddy and AzerothBuddyUI (Retail) or ForeverBuddy and ForeverBuddyUI (Forever) enabled. Enable NoRushFlow and log in with each character whose settings you want to move.
+2. Log out or `/reload` once to save the imported settings. Then disable the old pair and `/reload` again. An old addon keeps control of its features while it is loaded.
+
+WoW only exposes saved settings of loaded addons. For a character whose old addon is already disabled, enable it again for the first login. Existing NoRushFlow settings take priority. The Edit Mode layouts keep the names `AzerothBuddyUI` and `ForeverBuddyUI`.
+
+## Fonts
+
+The package ships no Expressway file. If you have a copy licensed for in-game use, use `Media/Expressway.ttf` (HUD) and `Media/Menu/Expressway.ttf` (menus) in each client folder.
+
+See [migration and test coverage](MIGRATION.md), [development](DEVELOPMENT.md) and [sources](THIRD_PARTY.md).
