@@ -4,12 +4,15 @@ local function load(client, opts)
     local env = setmetatable({
         GetLocale = function() return "deDE" end,
         print = function(text) opts.printed = text end,
-        InCombatLockdown = function() return false end,
+        InCombatLockdown = function() return opts.inCombat == true end,
         UnitClass = function() return opts.className, opts.class end,
         IsPlayerSpell = function(id) return (opts.talents or {})[id] == true end,
-        C_Spell = { GetSpellInfo = function(id) return names[id] and { name = names[id] } or nil end },
-        GetSpecialization = opts.spec and function() return 1 end,
-        GetSpecializationInfo = opts.spec and function() return opts.spec, opts.specName end,
+        C_Spell = {
+            GetSpellInfo = function(id) return names[id] and { name = names[id] } or nil end,
+            GetOverrideSpell = function(id) return (opts.overrides or {})[id] or id end,
+        },
+        GetSpecialization = function() return opts.spec and 1 end,
+        GetSpecializationInfo = function() return opts.spec, opts.specName end,
         GetTalentTabInfo = opts.trees and function(tree)
             return opts.trees[tree][1], "icon", opts.trees[tree][2], "file"
         end,
@@ -32,7 +35,7 @@ local function load(client, opts)
             local list = {}
             for _, name in ipairs(opts.known) do list[#list + 1] = { name = name, icon = name .. ".tga" } end
             if opts.assistant then list[#list + 1] = { name = "Assistent", icon = 1, assistant = 1229376 } end
-            return list
+            return list, opts.bookByID
         end,
     }
     loader("NoRushFlow", NRF)
@@ -44,70 +47,97 @@ local function load(client, opts)
     return NRF, stored, function() return synced end
 end
 
--- Every template entry must be a spell ID or a list of alternatives.
+-- Every specialization compiles a short rotation; every class has a usable starter.
 do
     local NRF = load("Retail", { names = {}, known = {}, class = "MAGE" })
-    local templates = 0
-    local function checkList(list, where)
-        assert(type(list) == "table", where)
-        for i, entry in ipairs(list) do
-            if type(entry) == "table" then
-                assert(#entry > 0, where .. " #" .. i)
-                for _, id in ipairs(entry) do assert(type(id) == "number" and id > 0, where) end
-                assert(entry.x == nil or (type(entry.x) == "number" and entry.x >= 2), where)
-            else
-                assert(type(entry) == "number" and entry > 0, where .. " #" .. i)
-            end
-        end
-    end
-    local function checkTemplate(t, where)
-        templates = templates + 1
-        assert(t.cycle and #t.cycle > 0, where .. " needs a cycle")
-        checkList(t.cycle, where .. ".cycle")
-        if t.once then checkList(t.once, where .. ".once") end
-        if t.cd then checkList(t.cd, where .. ".cd") end
-        if t.heal then checkTemplate(t.heal, where .. ".heal") end
-    end
-    local heals = {}
-    for client, classes in pairs(NRF.RotationPresets) do
-        for class, data in pairs(classes) do
-            assert(data.start, client .. "." .. class .. " needs a start template")
-            local start = type(data.start) == "table" and data.start or data[data.start]
-            assert(start, client .. "." .. class .. ".start")
-            for key, t in pairs(data) do
-                if key == "heal" then
-                    assert(data[key] and data[data.heal] and data[data.heal].heal, client .. "." .. class .. ".heal")
-                elseif key ~= "start" then
-                    checkTemplate(t, client .. "." .. class .. "." .. key)
-                    if t.heal then heals[client] = (heals[client] or 0) + 1 end
+    local starters = {
+        Retail = { WARRIOR = 1464, PALADIN = 1279187, HUNTER = 56641, ROGUE = 1752, PRIEST = 585,
+            DEATHKNIGHT = 316239, SHAMAN = 188196, MAGE = 116, WARLOCK = 686, MONK = 100780,
+            DRUID = 190984, DEMONHUNTER = 162243, EVOKER = 361469 },
+        Forever = { WARRIOR = 78, PALADIN = 21084, HUNTER = 2973, ROGUE = 1752, PRIEST = 585,
+            SHAMAN = 403, MAGE = 133, WARLOCK = 686, DRUID = 5176 },
+    }
+    local function learn(template, names, known)
+        assert(#template.cycle >= 1 and #template.cycle <= 9)
+        assert(#(template.once or {}) <= 2 and #(template.cd or {}) <= 2)
+        for _, list in ipairs({template.cycle, template.once or {}, template.cd or {}}) do
+            for _, entry in ipairs(list) do
+                for _, spell in ipairs(type(entry) == "table" and entry or {entry}) do
+                    assert(type(spell) == "number" and spell > 0)
+                    if not names[spell] then
+                        names[spell] = "Spell " .. spell
+                        known[#known + 1] = names[spell]
+                    end
                 end
             end
-            if type(data.start) == "table" then checkTemplate(data.start, client .. "." .. class .. ".start") end
         end
     end
-    local function count(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
-    assert(count(NRF.RotationPresets.Retail) == 13 and count(NRF.RotationPresets.Forever) == 9)
-    assert(heals.Retail == 7 and heals.Forever == 5)
-    assert(templates > 80)
+    local counts = {}
+    for client, classes in pairs(NRF.RotationPresets) do
+        counts[client] = 0
+        for class, data in pairs(classes) do
+            local first = assert(starters[client][class], class)
+            local _, starter = load(client, { class = class, className = class,
+                names = {[first] = "Starter"}, known = {"Starter"} })
+            assert(starter[1] and starter[1].steps[1].name == "Starter", client .. "." .. class)
+            for spec, template in pairs(data) do
+                if type(spec) == "number" then
+                    counts[client] = counts[client] + 1
+                    local names, known = {}, {}
+                    learn(template, names, known)
+                    if template.heal then learn(template.heal, names, known) end
+                    local trees = {{"Tree 1", 0}, {"Tree 2", 0}, {"Tree 3", 0}}
+                    if client == "Forever" then trees[spec][2] = 10 end
+                    local _, stored = load(client, {
+                        class = class, className = class, names = names, known = known, assistant = true,
+                        spec = client == "Retail" and spec or nil, specName = "Selected", trees = trees,
+                    })
+                    local label = client == "Retail" and "Selected" or trees[spec][1]
+                    assert(stored[1] and stored[1].label == label,
+                        client .. "." .. class .. "." .. spec)
+                    local damage = stored[1]
+                    local cooldowns = template.cd or {}
+                    local opener = #(template.once or {})
+                    local assistantCount = client == "Retail" and 1 or 0
+                    assert(not damage.fallback and not damage.priority)
+                    assert(#damage.steps == #template.cycle + opener + #cooldowns + assistantCount)
+                    for i, cooldown in ipairs(cooldowns) do
+                        local id = type(cooldown) == "table" and cooldown[1] or cooldown
+                        assert(damage.steps[opener + 1 + i].name == names[id])
+                    end
+                    assert(damage.steps[#damage.steps].assistant == (assistantCount == 1 and 1229376 or nil))
+                    if template.heal then
+                        local heal = stored[2]
+                        assert(heal.preset == "heal" and not heal.priority)
+                        assert(#heal.steps == #template.heal.cycle + #(template.heal.cd or {}))
+                        for _, step in ipairs(heal.steps) do assert(step.mouseover and not step.assistant) end
+                    end
+                end
+            end
+        end
+    end
+    assert(counts.Retail == 40 and counts.Forever == 27)
 end
 
 -- Retail Holy Priest: damage and heal sequences, unknown spells skipped, ranks by name.
 do
     local names = { [589] = "Schattenwort: Schmerz", [14914] = "Heiliges Feuer", [585] = "Göttliche Pein",
-        [33076] = "Gebet der Besserung", [2061] = "Blitzheilung", [2060] = "Heilen" }
+        [33076] = "Gebet der Besserung", [2061] = "Blitzheilung", [2050] = "Heilung" }
     local opts = {
         names = names, class = "PRIEST", className = "Priester", spec = 257, specName = "Heilig",
-        known = { "Schattenwort: Schmerz", "Göttliche Pein", "Blitzheilung", "Heilen" },
+        known = { "Schattenwort: Schmerz", "Heiliges Feuer", "Göttliche Pein", "Blitzheilung", "Heilung" },
+        assistant = true,
     }
     local NRF, stored, synced = load("Retail", opts)
     assert(#stored == 2 and synced() == 2)
     local damage, heal = stored[1], stored[2]
     assert(damage.preset == "damage" and damage.label == "Heilig" and damage.resetMode == "combat")
     assert(damage.key == "NRFRot1" and heal.key == "NRFRot2" and NRF.char.rotationSerial == 2)
-    assert(#damage.steps == 2 and damage.steps[1].oncePerTarget and not damage.steps[2].oncePerTarget)
+    assert(#damage.steps == 3 and not damage.fallback and damage.steps[1].name == "Heiliges Feuer")
+    for _, step in ipairs(damage.steps) do assert(step.mouseover and not step.oncePerTarget) end
     assert(damage.steps[2].icon == "Göttliche Pein.tga")
-    assert(heal.preset == "heal" and heal.label == "Heilig – Heilung" and heal.resetMode == "none")
-    assert(#heal.steps == 2 and heal.steps[1].mouseover and heal.steps[1].name == "Blitzheilung")
+    assert(heal.preset == "heal" and heal.label == "Heilig – Heilung" and heal.resetMode == "combat")
+    assert(#heal.steps == 2 and heal.steps[1].mouseover and heal.steps[1].name == "Heilung")
 
     -- A deleted default comes back as a fresh copy; a deleted macro is recreated.
     table.remove(stored, 2)
@@ -123,7 +153,11 @@ do
     NRF.ImportRotationPresets()
     assert(#stored == 2 and stored[1].label == "Eigene" and #stored[1].steps == 1 and synced() == 4)
     NRF.ImportRotationPresets("reset")
-    assert(#stored == 2 and stored[1].label == "Heilig" and #stored[1].steps == 2 and synced() == 6)
+    assert(#stored == 2 and stored[1].label == "Heilig" and #stored[1].steps == 3 and synced() == 6)
+    -- A linked legacy heal adopts the combat reset even when its spells haven't changed.
+    stored[2].resetMode = "none"
+    opts.fire(nil, "SPELLS_CHANGED")
+    assert(stored[2].resetMode == "combat" and synced() == 7)
     -- Switched off: deleted defaults stay deleted.
     NRF.ImportRotationPresets("aus")
     table.remove(stored, 2)
@@ -133,7 +167,7 @@ end
 
 -- Forever: talent tree with most points, start template before talents, alternatives by rank.
 do
-    local names = { [589] = "Shadow Word: Pain", [591] = "Smite", [8092] = "Mind Blast",
+    local names = { [589] = "Shadow Word: Pain", [585] = "Smite", [8092] = "Mind Blast",
         [2052] = "Lesser Heal", [2061] = "Flash Heal", [17] = "Power Word: Shield", [1240720] = "Penance" }
     local _, stored = load("Forever", {
         names = names, class = "PRIEST", className = "Priest",
@@ -149,7 +183,7 @@ do
         trees = { { "Discipline", 0 }, { "Holy", 0 }, { "Shadow", 0 } },
         known = { "Smite" },
     })
-    assert(#early == 1 and early[1].label == "Priest" and #early[1].steps == 2)
+    assert(#early == 1 and early[1].label == "Priest" and #early[1].steps == 1)
 
     -- Healer classes keep a heal sequence in a damage tree and before the first talent.
     local _, shadow = load("Forever", {
@@ -166,36 +200,127 @@ do
     assert(#fresh == 2 and fresh[2].preset == "heal" and fresh[2].steps[1].name == "Lesser Heal")
 end
 
--- Retail with the Single-Button Assistant: it becomes the fallback of the damage sequence.
+-- A Retail Paladin keeps the same action-bar macros as spells and specializations unlock.
 do
-    local names = { [188389] = "Flammenschock", [188196] = "Blitzschlag" }
-    local _, stored = load("Retail", {
-        names = names, class = "SHAMAN", className = "Schamane", spec = 262, specName = "Elementar",
-        known = { "Flammenschock", "Blitzschlag" }, assistant = true,
-    })
-    assert(#stored == 1 and stored[1].preset == "damage" and stored[1].fallback == 1229376)
-    assert(stored[1].label == "Elementar + Assistent" and #stored[1].steps == 4)
-    for _, step in ipairs(stored[1].steps) do assert(not step.assistant) end
+    local opts = {
+        class = "PALADIN", className = "Paladin", assistant = true,
+        names = { [1279187] = "Crusader Strike", [20271] = "Judgment", [19750] = "Flash of Light",
+            [53600] = "Shield of the Righteous", [31935] = "Avenger's Shield", [204019] = "Blessed Hammer",
+            [375576] = "Divine Toll", [26573] = "Consecration",
+            [85256] = "Templar's Verdict", [383328] = "Final Verdict", [184575] = "Blade of Justice",
+            [407480] = "Templar Strike", [255937] = "Wake of Ashes", [20473] = "Holy Shock",
+            [31884] = "Avenging Wrath", [343527] = "Execution Sentence" },
+        known = { "Crusader Strike" },
+    }
+    local _, stored, synced = load("Retail", opts)
+    local damage = stored[1]
+    assert(#stored == 1 and damage.steps[1].name == "Crusader Strike")
+    opts.known = { "Crusader Strike", "Judgment", "Flash of Light" }
+    opts.fire(nil, "PLAYER_LEVEL_UP")
+    assert(stored[1] == damage and #damage.steps == 3 and stored[2].steps[1].mouseover)
+    local heal = stored[2]
+    opts.spec, opts.specName = 66, "Schutz"
+    opts.talents = { [31935] = true }
+    opts.known[#opts.known + 1] = "Shield of the Righteous"
+    opts.fire(nil, "PLAYER_SPECIALIZATION_CHANGED")
+    assert(stored[1] == damage and damage.label == "Schutz" and not damage.priority)
+    assert(damage.steps[2].name == "Shield of the Righteous")
+    assert(damage.steps[3].name == "Crusader Strike" and damage.steps[4].name == "Avenger's Shield")
+    assert(stored[2] == heal)
+    opts.known[#opts.known + 1] = "Blessed Hammer"
+    opts.known[#opts.known + 1] = "Divine Toll"
+    opts.known[#opts.known + 1] = "Consecration"
+    opts.fire(nil, "SPELLS_CHANGED")
+    assert(#damage.steps == 7 and damage.steps[3].name == "Blessed Hammer" and damage.steps[3].repeats == 2)
+    assert(damage.steps[5].name == "Divine Toll" and damage.steps[6].name == "Consecration")
+    assert(damage.steps[7].assistant == 1229376)
+    opts.spec, opts.specName = 70, "Vergeltung"
+    opts.talents = { [85256] = true, [184575] = true, [255937] = true, [31884] = true }
+    -- Simulate an older linked Retribution template with casts surrounding the runner.
+    damage.fallback, damage.priority, damage.combatPriority = 1229376, {255937}, true
+    opts.fire(nil, "PLAYER_SPECIALIZATION_CHANGED")
+    assert(damage.attack == "melee" and not damage.combatPriority and not damage.priority and not damage.fallback)
+    assert(#damage.steps == 8 and damage.steps[1].name == "Blade of Justice" and damage.steps[3].name == "Wake of Ashes")
+    assert(damage.steps[4].name == "Templar's Verdict" and damage.steps[5].name == "Divine Toll")
+    assert(damage.steps[6].name == "Blade of Justice" and damage.steps[8].assistant == 1229376)
+    opts.known[#opts.known + 1] = "Avenging Wrath"
+    opts.known[#opts.known + 1] = "Execution Sentence"
+    opts.fire(nil, "SPELLS_CHANGED")
+    assert(#damage.steps == 10 and damage.steps[2].name == "Avenging Wrath" and damage.steps[3].name == "Execution Sentence")
+    opts.assistant = false
+    opts.talents[407480], opts.talents[383328] = true, true
+    opts.fire(nil, "SPELLS_CHANGED")
+    assert(#damage.steps == 9 and damage.steps[6].name == "Final Verdict")
+    assert(damage.steps[8].name == "Templar Strike" and damage.steps[9].name == "Final Verdict")
+    opts.spec, opts.specName = 65, "Heilig"
+    opts.talents = { [20473] = true }
+    opts.fire(nil, "SPELLS_CHANGED")
+    assert(heal.steps[1].name == "Holy Shock" and heal.steps[2].name == "Avenging Wrath")
+    assert(heal.steps[3].name == "Flash of Light")
+    local count = synced()
+    opts.fire(nil, "SPELLS_CHANGED")
+    assert(synced() == count and not damage.fallback and not damage.combatPriority and not damage.attack)
 end
 
--- Cooldowns become priority IDs; talent spells count as known by ID; unknown specs pick the
--- class template they know best.
+-- A Forever Paladin can start auto-attacking while its only known offensive spell is a seal.
 do
-    local names = { [1719] = "Tollkühnheit", [107574] = "Avatar", [184367] = "Toben", [23881] = "Blutdurst",
-        [85288] = "Wütender Schlag", [5308] = "Hinrichten" }
-    local _, stored = load("Retail", {
-        names = names, class = "WARRIOR", className = "Krieger", spec = 72, specName = "Furor",
-        known = { "Toben", "Blutdurst", "Tollkühnheit" }, talents = { [85288] = true, [107574] = true },
-    })
-    local record = stored[1]
-    assert(record.priority[1] == 1719 and record.priority[2] == 107574 and #record.priority == 2)
-    assert(#record.steps == 6 and record.steps[3].name == "Wütender Schlag")
+    local opts = {
+        class = "PALADIN", className = "Paladin",
+        names = { [21084] = "Seal of Righteousness", [1311649] = "Seal of Fury", [635] = "Holy Light",
+            [20271] = "Judgement", [679] = "Holy Strike", [20925] = "Holy Shield" },
+        known = { "Seal of Righteousness", "Holy Light" },
+        trees = { { "Holy", 0 }, { "Protection", 0 }, { "Retribution", 0 } },
+    }
+    local _, stored = load("Forever", opts)
+    local damage = stored[1]
+    assert(damage.attack == "melee" and #damage.steps == 1 and damage.steps[1].oncePerTarget)
+    assert(stored[2].steps[1].name == "Holy Light")
+    opts.known = { "Seal of Righteousness", "Holy Light", "Judgement", "Holy Strike" }
+    opts.fire(nil, "SPELLS_CHANGED")
+    assert(#damage.steps == 3 and damage.steps[2].name == "Judgement")
+    opts.trees[2][2] = 31
+    opts.known[#opts.known + 1] = "Seal of Fury"
+    opts.known[#opts.known + 1] = "Holy Shield"
+    opts.fire(nil, "CHARACTER_POINTS_CHANGED")
+    assert(damage.label == "Protection" and damage.steps[1].name == "Seal of Fury")
+    assert(not damage.priority and damage.steps[3].name == "Holy Shield")
+end
 
-    local _, guessed = load("Retail", {
-        names = names, class = "WARRIOR", className = "Krieger", spec = 9999, specName = "Neu",
-        known = { "Toben", "Blutdurst", "Wütender Schlag", "Tollkühnheit" },
+-- A talent override updates the displayed step while keeping the base cast.
+-- Applying a loadout in combat must wait until combat ends.
+do
+    local opts = {
+        class = "MAGE", className = "Mage", spec = 62, specName = "Arcane",
+        names = { [30451] = "Arcane Blast", [1295942] = "Prismatic Bolt", [44425] = "Arcane Barrage" },
+        known = { "Arcane Blast", "Arcane Barrage" },
+    }
+    local _, stored, synced = load("Retail", opts)
+    assert(stored[1].steps[1].name == "Arcane Blast" and not stored[1].steps[1].castName)
+    opts.known = { "Prismatic Bolt", "Arcane Barrage" }
+    opts.overrides = {[30451] = 1295942}
+    opts.bookByID = {[1295942] = {name = "Prismatic Bolt", icon = 123}}
+    opts.inCombat = true
+    opts.fire(nil, "TRAIT_CONFIG_UPDATED")
+    assert(synced() == 1 and stored[1].steps[1].name == "Arcane Blast")
+    opts.inCombat = false
+    opts.fire(nil, "PLAYER_REGEN_ENABLED")
+    assert(synced() == 2 and stored[1].steps[1].name == "Prismatic Bolt")
+    assert(stored[1].steps[1].castName == "Arcane Blast" and stored[1].steps[1].icon == 123)
+    opts.known = { "Arcane Blast", "Arcane Barrage" }
+    opts.overrides, opts.bookByID = {}, {}
+    opts.fire(nil, "ACTIVE_COMBAT_CONFIG_CHANGED")
+    assert(synced() == 3 and stored[1].steps[1].name == "Arcane Blast")
+end
+
+-- A passive replacement must not leave an unusable old attack in the sequence.
+do
+    local _, stored = load("Retail", {
+        class = "PALADIN", className = "Paladin", spec = 70, specName = "Retribution",
+        names = { [1279187] = "Crusader Strike", [20271] = "Judgment" },
+        known = { "Judgment" }, talents = { [1279187] = true },
+        bookByID = { [1279187] = false },
     })
-    assert(guessed[1].label == "Neu" and guessed[1].priority[1] == 1719)
+    assert(#stored[1].steps == 1 and stored[1].steps[1].name == "Judgment")
 end
 
 -- A character without any usable spell gets no empty sequence.

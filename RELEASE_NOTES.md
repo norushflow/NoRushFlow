@@ -1,3 +1,10 @@
+# NoRushFlow 0.1.1
+
+- Updated default rotations for 40 Retail specializations and 27 Forever talent trees. Learned cooldowns appear as individual steps, and Retail damage rotations include Blizzard's Single-Button Assistant when available.
+- Default rotations refresh when talents or loadouts change. They display active replacement spells and skip attacks replaced by passive talents.
+- Added more talent choices to the default sequences, including Boomstick for Survival Hunters in Retail and Death Mark for Subtlety Rogues in Forever.
+- Default healing rotations use friendly mouseover, then a friendly target, then the player. Edited rotations keep their saved settings.
+
 # NoRushFlow 0.1.0
 
 - Combined the four Buddy addons in one package with automatic Retail and Forever selection.

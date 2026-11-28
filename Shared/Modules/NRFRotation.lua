@@ -15,7 +15,7 @@ local function records()
 end
 
 function NRF.GetRotationSpells()
-    local list, seen = {}, {}
+    local list, seen, byID = {}, {}, {}
     local function add(name, icon, assistant)
         if Bars.Text(name) and not seen[name] then
             seen[name] = true
@@ -36,8 +36,12 @@ function NRF.GetRotationSpells()
             if info and (not info.offSpecID or info.offSpecID == 0) then
                 for slot = info.itemIndexOffset + 1, info.itemIndexOffset + info.numSpellBookItems do
                     local item = api.GetSpellBookItemInfo(slot, bank)
-                    if item and item.itemType == Enum.SpellBookItemType.Spell and not item.isPassive then
-                        add(item.name, item.iconID)
+                    if item and item.itemType == Enum.SpellBookItemType.Spell and not item.isOffSpec then
+                        local entry = not item.isPassive and Bars.Text(item.name)
+                            and {name = item.name, icon = item.iconID} or false
+                        if Bars.Number(item.actionID) then byID[item.actionID] = byID[item.actionID] or entry end
+                        if Bars.Number(item.spellID) then byID[item.spellID] = byID[item.spellID] or entry end
+                        if entry then add(entry.name, entry.icon) end
                     end
                 end
             end
@@ -56,7 +60,7 @@ function NRF.GetRotationSpells()
         if a.assistant ~= b.assistant then return a.assistant ~= nil end
         return a.name < b.name
     end)
-    return list
+    return list, byID
 end
 
 local function start(index)
@@ -174,7 +178,7 @@ local function sequenceButtonName(key)
     return prefix .. key
 end
 
-local function mouseoverOptions(steps)
+local function mouseoverOptions(steps, friendlyOnly)
     local options = {}
     local api = C_Spell
     local helpful = api and api.IsSpellHelpful or IsHelpfulSpell
@@ -182,7 +186,7 @@ local function mouseoverOptions(steps)
     for i, step in ipairs(steps) do
         if step.mouseover == true then
             local help = not step.assistant and Bars.Call(helpful, step.name)
-            local harm = step.assistant or Bars.Call(harmful, step.name)
+            local harm = not friendlyOnly and (step.assistant or Bars.Call(harmful, step.name))
             local condition = help and "[@mouseover,help,nodead]" or ""
             if harm then condition = condition .. "[@mouseover,harm,nodead]" end
             if condition ~= "" then options[i] = condition end
@@ -211,7 +215,7 @@ local function castSequence(steps, options, once, resetTarget)
             end
             condition = current
             for _ = 1, once and 1 or (step.repeats or 1) do
-                names[#names + 1] = step.name
+                names[#names + 1] = step.castName or step.name
             end
         end
     end
@@ -222,30 +226,43 @@ local function castSequence(steps, options, once, resetTarget)
     return "/castsequence " .. condition .. reset .. table.concat(names, ", ")
 end
 
--- Name of the optional fallback spell (Single-Button Assistant) a sequence casts when its step
--- cannot be cast, e.g. on cooldown. A successful step triggers the global cooldown first.
-local function fallbackName(spellID)
-    local info = Bars.Number(spellID) and C_Spell and Bars.Call(C_Spell.GetSpellInfo, spellID)
-    return Bars.Table(info) and Bars.Text(info.name) and info.name or nil
+-- Resolves IDs for macro lines on both clients, including Forever's ranked spells.
+local function macroSpellName(spellID)
+    if not Bars.Number(spellID) then return end
+    local info = C_Spell and Bars.Call(C_Spell.GetSpellInfo, spellID)
+    if Bars.Table(info) and Bars.Text(info.name) then return info.name end
+    local name = Bars.Call(GetSpellInfo, spellID)
+    if Bars.Text(name) then return name end
 end
 
 -- Spell names for priority lines (cooldowns) cast before the sequence step on every press.
 local function priorityNames(spellIDs)
     local names = {}
     for _, spellID in ipairs(Bars.Table(spellIDs) and spellIDs or {}) do
-        names[#names + 1] = fallbackName(spellID)
+        names[#names + 1] = macroSpellName(spellID)
     end
     return names
 end
 
-local function launcher(key, steps, mode, options, fallback, priority)
+local function launcher(record, options)
+    local key, steps, mode = record.key, record.steps, record.resetMode
+    local fallback = macroSpellName(record.fallback)
+    local priority = priorityNames(record.priority)
     local opening, problem = castSequence(steps, options, true, true)
     if problem then return nil, problem end
-    local lines = {opening}
+    local lines = {}
+    if record.attack == "melee" then
+        lines[1] = "/startattack [harm,nodead]"
+    elseif record.attack == "ranged" then
+        local autoShot = macroSpellName(75)
+        if autoShot then lines[1] = "/cast [harm,nodead] !" .. autoShot end
+    end
+    if opening then lines[#lines + 1] = opening end
     -- Cooldowns first: a ready one takes the global cooldown, otherwise the line fails quietly.
     local first, count = #lines + 1, 0
-    for _, name in ipairs(priority or {}) do
-        lines[#lines + 1] = "/cast " .. name
+    local priorityCondition = record.combatPriority and "[combat,harm,nodead] " or ""
+    for _, name in ipairs(priority) do
+        lines[#lines + 1] = "/cast " .. priorityCondition .. name
         count = count + 1
     end
     local cycle
@@ -270,7 +287,10 @@ local function launcher(key, steps, mode, options, fallback, priority)
             end
         end
     end
-    if fallback and #lines > 0 then lines[#lines + 1] = "/cast " .. fallback end
+    if fallback and #lines > 0 then
+        local condition = record.combatPriority and "[harm,nodead] " or ""
+        lines[#lines + 1] = "/cast " .. condition .. fallback
+    end
     local body = table.concat(lines,"\n")
     -- Priority lines need the quiet prefix; drop the last ones until the macro fits.
     while count > 0 and #body + 4 > 255 do
@@ -290,7 +310,7 @@ local function launcher(key, steps, mode, options, fallback, priority)
     return body
 end
 
-local function configure(key, steps, mode, options)
+local function configure(key, steps, mode, options, friendlyOnly)
     local runner = runners[key]
     if not runner then
         runner = CreateFrame("Button",sequenceButtonName(key),UIParent,"SecureActionButtonTemplate,SecureHandlerStateTemplate")
@@ -305,6 +325,9 @@ local function configure(key, steps, mode, options)
             local condition = self:GetAttribute("mouseover"..step)
             local unit
             if condition then unit = SecureCmdOptionParse(condition .. " mouseover") end
+            if not unit and self:GetAttribute("friendlyOnly") then
+                unit = SecureCmdOptionParse("[help,nodead] target; player")
+            end
             self:SetAttribute("unit", unit)
             self:SetAttribute("next",step % count + 1)
             self:CallMethod("RefreshRotationIcon")
@@ -323,13 +346,14 @@ local function configure(key, steps, mode, options)
         runner.combatDriver=true
     end
     runner:SetAttribute("resetCombat",mode=="combat")
+    runner:SetAttribute("friendlyOnly", friendlyOnly)
     runner.rotationIcons = {}
     local count=0
     for i,step in ipairs(steps) do
         if not step.oncePerTarget then
             for attempt=1,step.repeats or 1 do
                 count=count+1
-                runner:SetAttribute("step"..count,step.assistant or step.name)
+                runner:SetAttribute("step"..count,step.assistant or step.castName or step.name)
                 runner:SetAttribute("mouseover"..count,options[i])
                 runner.rotationIcons[count] = step.icon or questionIcon
             end
@@ -348,16 +372,16 @@ end
 
 local function applySequence(record, body, options)
     local key, steps, mode = record.key, record.steps, record.resetMode
+    local friendlyOnly = record.preset == "heal" and not record.presetCustom
     if not body then
-        options = mouseoverOptions(steps)
+        options = mouseoverOptions(steps, friendlyOnly)
         local problem
-        body, problem = launcher(key, steps, mode, options, fallbackName(record.fallback),
-            priorityNames(record.priority))
+        body, problem = launcher(record, options)
         if not body then return nil, problem end
     end
     -- Existing action-bar macros must have a live target even before the
     -- character macro list is available during login.
-    if mode~="target" then configure(key,steps,mode,options) end
+    if mode~="target" then configure(key,steps,mode,options,friendlyOnly) end
     local index, scope = Bars.MacroLookup(key)
     local dynamic = body:sub(1, #tooltipLine) == tooltipLine
     local icon = dynamic and questionIcon or steps[1].icon or questionIcon
@@ -416,14 +440,14 @@ local function save()
         until scope == "missing"
     end
     local options = mouseoverOptions(draft)
-    local fallback = old and old.fallback
-    local priority = old and old.priority
-    local body, problem = launcher(key, draft, resetMode, options, fallbackName(fallback), priorityNames(priority))
+    local record = {label=label,steps=draft,key=key,resetMode=resetMode,body=old and old.body,
+        fallback=old and old.fallback,priority=old and old.priority,attack=old and old.attack,
+        combatPriority=old and old.combatPriority}
+    local body, problem = launcher(record, options)
     if not body then
         hint:SetText(problem)
         return
     end
-    local record={label=label,steps=draft,key=key,resetMode=resetMode,body=old and old.body,fallback=fallback,priority=priority}
     -- An edited default keeps its slot (no duplicate) but stops following the template.
     if old and old.preset then record.preset,record.presetCustom=old.preset,true end
     records()[editing or (#records()+1)]=record
@@ -481,7 +505,8 @@ local ICON_DOWN = "Interface\\Buttons\\UI-ScrollBar-ScrollDownButton-Up"
 local ICON_REMOVE = "Interface\\Buttons\\UI-GroupLoot-Pass-Up"
 local height = MIN_HEIGHT
 local subtitle, spellHeading, stepHeading, resetLabel, searchBox, emptyText
-local spellCount, stepCount, sequenceCount
+local spellCount, stepCount, sequenceCount, priorityText
+local STEP_TOP = HEADER + 98
 local insets, pools, modeButtons, footer = {}, {sequence={}, spell={}, step={}}, {}, {}
 local filter = ""
 local spellOffset = 0
@@ -727,6 +752,20 @@ local function replaceStep(i, changes)
 end
 
 local function drawSteps()
+    local record = editing and records()[editing]
+    local priority = record and priorityNames(record.priority) or {}
+    if #priority > 0 then
+        local title = record.combatPriority and tr("Priorität im Kampf", "Priority in combat") or tr("Priorität", "Priority")
+        priorityText:SetText(title .. " · " .. table.concat(priority, ", "))
+        priorityText:Show()
+    else
+        priorityText:Hide()
+    end
+    local top = STEP_TOP + (#priority > 0 and 22 or 0)
+    if insets.step.top ~= top then
+        insets.step:SetPoint("TOPLEFT", panel, "TOPLEFT", RIGHT_X, -top)
+        insets.step.top = top
+    end
     local rows = capacity(insets.step, STEP_H)
     rightPage = math.max(0, math.min(rightPage, math.max(0, #draft - rows)))
     for slot = 1, rows do
@@ -775,13 +814,8 @@ local function drawSteps()
         end
     end
     setCount(stepCount, #draft, tr("Schritt", "step"), tr("Schritte", "steps"))
-    -- Standard sequences carry cooldowns and an assistant fallback that have no step rows.
-    local record = editing and records()[editing]
-    local extras = {}
-    local cooldowns = record and priorityNames(record.priority) or {}
-    if #cooldowns > 0 then extras[#extras + 1] = "+ Cooldowns: " .. table.concat(cooldowns, ", ") end
-    if record and fallbackName(record.fallback) then extras[#extras + 1] = tr("+ Assistent", "+ Assistant") end
-    stepHeading:SetText(tr("Reihenfolge", "Order") .. (#extras > 0 and ("  |cff9aa9a5" .. table.concat(extras, " · ") .. "|r") or ""))
+    local fallback = record and macroSpellName(record.fallback)
+    stepHeading:SetText(tr("Reihenfolge", "Order") .. (fallback and tr(" · Assistent als Reserve", " · Assistant fallback") or ""))
     emptyText:SetShown(#draft == 0)
 end
 
@@ -929,7 +963,10 @@ local function build()
         visible.edit[#visible.edit + 1] = b
         x = x + option[3] + 4
     end
-    insets.step = inset(RIGHT_X, HEADER + 98, RIGHT_W)
+    priorityText = text(panel, "body", C.text)
+    priorityText:SetPoint("TOPLEFT", RIGHT_X + 2, -(HEADER + 74))
+    priorityText:SetWidth(RIGHT_W - 4)
+    insets.step = inset(RIGHT_X, STEP_TOP, RIGHT_W)
     scroll(insets.step, function(v) rightPage = v end, function() return rightPage end,
         function() return draft and #draft or 0 end, STEP_H)
     stepHeading = text(panel, "small", C.amber)
@@ -956,7 +993,7 @@ local function build()
     footer.save:SetText(tr("Speichern", "Save"))
     footer.save:SetScript("OnClick", save)
     for _, region in ipairs({spellHeading, spellCount, searchBox, insets.spell, nameLabel, nameBox, resetLabel,
-        insets.step, stepHeading, stepCount, footer.back, footer.save}) do
+        insets.step, stepHeading, stepCount, priorityText, footer.back, footer.save}) do
         visible.edit[#visible.edit + 1] = region
     end
 

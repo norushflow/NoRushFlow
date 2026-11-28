@@ -2,245 +2,173 @@ local _, Project = ...
 Project.Register("Both", "NRF", function(...)
 local _, NRF = ...
 
--- Bundled default sequences per class and specialization.
--- Spells are stored as spell IDs and resolved to the client's spell names at runtime, so the
--- data works in every locale. On Retail the damage sequence falls back to Blizzard's
--- Single-Button Assistant when a step is on cooldown. Steps not learned yet are skipped; a linked
--- sequence fills up on its own while levelling and follows specialization changes until the
--- player edits it in the rotation window.
---
--- Template fields:
---   once  = steps cast once per target (opener, DoTs)
---   cycle = repeating steps; a table lists alternatives (first known spell wins), x = repeats
---   cd    = cooldowns cast with priority on every press while ready (Retail; extra macro lines)
---   heal  = optional second template for healers, cast on mouseover or the current target
--- Retail specializations are keyed by spec ID, Forever (talent trees) by tree index 1-3. A spec
--- without its own key gets the class template whose spells it knows best.
--- `start` is used before a specialization is chosen (spec ID, tree index or own template).
--- A class-wide `heal` (tree index) gives healer classes a heal sequence in every tree.
+-- Leveling defaults: a short cycle plus an optional opener or cooldown steps.
+-- Each press advances through the cycle. Repeating a core spell gives it more attempts.
+-- Entries are spell IDs (Forever: first rank), or ordered alternatives with optional x repeats.
+-- Only learned spells get compiled. Each class has a starter cycle before specializing.
 local Presets = {
 Retail = {
-    -- Midnight 12.1.5, single target (Method.gg guides, Oct 2026). `cd` = cooldowns cast with priority
-    -- on every press while ready; the cycle covers the core rotation. Conditional spells (procs,
-    -- execute) are fine: when they cannot be cast, the Single-Button Assistant fills the press.
-    -- Ground-targeted spells (Death and Decay, sigils, Volley, Meteor, kegs) stay out: they would
-    -- wait for a click on the ground.
     WARRIOR = {
-        start = 71,
-        [71] = {once = {772}, cd = {107574, 167105, {436358, 227847}},
-            cycle = {12294, 5308, 7384, 1464, 12294, 7384, 5308, 772, 1464}},
-        [72] = {cd = {1719, 107574, 227847},
-            cycle = {184367, 5308, 23881, 85288, 184367, 23881, 85288, 6343, 190411}},
-        [73] = {cd = {2565, 107574, 385952},
-            cycle = {23922, 1160, 6343, 23922, 6572, 190456, 436358, 5308, 6572}},
+        start = {cycle = {1464, 23922}},
+        [71] = {cd = {107574, {262161, 167105}}, cycle = {12294, 7384, 1464}},
+        [72] = {cd = {1719}, cycle = {23881, 85288, 184367}},
+        [73] = {cycle = {23922, 6343, 6572}, cd = {2565}},
     },
     PALADIN = {
-        start = 70,
-        [65] = {
-            cd = {375576},
-            cycle = {20473, {275773, 20271}, 35395, 53600, 20473, 24275, 26573},
-            heal = {cycle = {20473, {156322, 85673}, 19750, 20473, 82326, 85222, 19750}},
+        heal = 65,
+        start = {cycle = {{1279187, 35395}, 20271}},
+        [65] = {cd = {375576}, cycle = {20473, {275773, 20271}, {1279187, 35395}},
+            heal = {cd = {{31884, 231895}}, cycle = {20473, {156322, 85673}, 19750}}},
+        [66] = {
+            -- The hammer is the repeatable Holy Power generator. Fall back to the starter strike.
+            cycle = {{275779, 20271}, {204019, 53595, 1279187, 35395, x = 2}, 31935, 375576, 26573},
+            cd = {53600},
         },
-        [66] = {once = {26573}, cd = {31884, 375576, 53600},
-            cycle = {31935, 24275, {427453, 429826}, {275779, 20271}, {204019, 53595}, 31935, 24275, 26573}},
-        [70] = {cd = {31884, 343527, 255937},
-            cycle = {427453, {383328, 85256}, 375576, 184575, 20271, 24275, {383328, 85256}, 184575,
-                {407480, 35395}}},
+        [70] = {
+            attack = "melee",
+            -- Each cooldown and the assistant get their own press. Wings may be passive.
+            cycle = {184575, {31884, 231895, bookOnly = true}, 343527, 20271, 255937,
+                {383328, 85256}, 375576, {407480, 184575, 1279187, 35395}, {383328, 85256}},
+        },
     },
     HUNTER = {
-        start = 253,
-        [253] = {once = {257284}, cd = {19574},
-            cycle = {217200, 34026, 466930, 193455, 34026, 217200, 193455}},
-        [254] = {once = {257284}, cd = {288613, 212431},
-            cycle = {19434, 257044, {466930, 53351}, 185358, 19434, 392060, 185358, 56641}},
-        [255] = {once = {257284}, cd = {1250646, 1261193},
-            cycle = {259489, 259495, {259387, 186270}, 259489, 1264902, {259387, 186270}, 259495}},
+        start = {cycle = {56641, 185358}},
+        [253] = {cycle = {34026, 217200, 34026, {193455, 185358}}, cd = {19574}},
+        [254] = {cd = {288613}, cycle = {19434, {466930, 185358}, 257044}},
+        [255] = {cd = {1250646}, cycle = {259489, 259495, {1261193, bookOnly = true}, {259387, 186270}}},
     },
     ROGUE = {
-        start = 260,
-        [259] = {once = {703, 1943}, cd = {360194, 385627},
-            cycle = {1329, 1329, 32645, 703, 1329, 1329, 32645, 1943}},
-        [260] = {once = {315508, 5171}, cd = {13750, 271877, 315508},
-            cycle = {{193315, 1752}, {193315, 1752}, 185763, 315341, 2098, {193315, 1752}, {193315, 1752}, 2098}},
-        [261] = {cd = {185313, 121471, 426591},
-            cycle = {185438, {200758, 53}, {200758, 53}, 280719, 196819, 185438, {200758, 53}, 196819}},
+        start = {cycle = {{1752, x = 2}, 196819}},
+        [259] = {cd = {360194}, once = {703}, cycle = {{1329, x = 2}, 32645, 1943}},
+        [260] = {cd = {13750, 51690}, cycle = {{193315, 1752, x = 2}, 185763, 2098}},
+        [261] = {cd = {185313, 280719}, cycle = {{200758, 53, x = 2}, 196819, 185438}},
     },
     PRIEST = {
-        start = 258,
-        [256] = {
-            once = {589}, cd = {47540, 8092},
-            cycle = {{450405, 585}, 32379, 585, 585},
-            heal = {cycle = {17, 1253593, 47540, 2061, 194509, 17, 2061}},
-        },
-        [257] = {
-            once = {589}, cd = {88625, 14914},
-            cycle = {585},
-            heal = {cycle = {33076, 2050, 1262755, 2061, 596, 33076, 2050, 2061}},
-        },
-        [258] = {once = {34914, 589}, cd = {228260, 10060, {120644, 263165}},
-            cycle = {335467, 1227280, 8092, {1242173, 1240401}, 450405, 32379, 15407, 8092, 15407}},
+        heal = 256,
+        start = {cycle = {585, 589}},
+        [256] = {cd = {10060}, cycle = {47540, {450405, 585}}, heal = {cd = {10060}, cycle = {17, 47540, 2061}}},
+        [257] = {cd = {88625}, mouseover = true, cycle = {14914, {585, x = 2}},
+            heal = {cd = {64843}, cycle = {2050, 33076, 2061}}},
+        [258] = {cd = {228260, 263165}, once = {34914, 589}, cycle = {8092, 335467, {15407, 585}}},
     },
     DEATHKNIGHT = {
-        start = 251,
-        [250] = {once = {195292}, cd = {49028, 1263824},
-            cycle = {195182, 49998, 206930, 50842, 206930, 49998, 206930}},
-        [251] = {once = {49184}, cd = {51271, 279302, 47568},
-            cycle = {49020, 49143, 49184, 49020, 49143, 196770}},
-        [252] = {once = {77575}, cd = {42650, {1233448, 63560}, 1247378},
-            cycle = {455397, {1242174, 47541}, 85948, 55090, 47541, 343294, 55090, 47541}},
+        start = {cycle = {316239, 49998, 47541}},
+        [250] = {cd = {49028}, cycle = {195182, 206930, 49998}},
+        [251] = {cd = {51271, 279302}, cycle = {49020, 49143, 49184}},
+        [252] = {cd = {42650}, once = {77575}, cycle = {55090, 47541, 85948}},
     },
     SHAMAN = {
-        start = 262,
-        [262] = {once = {188389}, cd = {{191634, 383009}, 114049, 443454},
-            cycle = {51505, {117014, 394150, 8042}, 188196, 51505, 188196, 470057, 188196}},
-        [263] = {once = {470057}, cd = {384352, 114051, 444995},
-            cycle = {187874, 17364, 60103, {454009, 318044, 188196}, 17364, 60103, 197214, 1218047}},
-        [264] = {
-            once = {188389}, cd = {444995},
-            cycle = {51505, 188196, 188196},
-            heal = {cycle = {61295, 5394, 73685, 77472, 1064, 61295, 77472}},
-        },
+        heal = 264,
+        start = {cycle = {{188196, 403}, 188389}},
+        [262] = {cd = {{191634, 383009}}, once = {188389}, cycle = {51505, {117014, 8042}, {188196, 403}}},
+        [263] = {cd = {{384352, 466772, 114051}}, cycle = {17364, 60103, {187874, 188196}}},
+        [264] = {cd = {444995}, once = {188389}, cycle = {51505, {188196, 403}},
+            heal = {cd = {108280}, cycle = {61295, {77472, 8004}, 1064}}},
     },
     MAGE = {
-        start = 63,
-        [62] = {cd = {365350, 321507},
-            cycle = {5143, 30451, 30451, 1295942, 44425, 153626, 30451}},
-        [63] = {cd = {190319},
-            cycle = {133, 108853, 11366, 133, 2948, 11366, {431044, 133}}},
-        [64] = {cd = {84714, {205021, 1247777}},
-            cycle = {44614, 30455, 199786, {431044, 116}, 30455, {431044, 116}, 44614}},
+        start = {cycle = {{116, 133, 30451}, 2136}},
+        [62] = {cd = {365350, 321507}, cycle = {30451, 5143, 44425}},
+        [63] = {cd = {190319}, cycle = {{431044, 133}, 108853, 11366}},
+        [64] = {cd = {{1247777, 205021}}, cycle = {{431044, 116}, 30455, 44614}},
     },
     WARLOCK = {
-        start = 265,
-        [265] = {once = {48181, 980, {445465, 172}}, cd = {205180, 442726, 1257052},
-            cycle = {316099, {388667, 198590, 686}, 316099, 1261149, 48181, {388667, 198590, 686}, 980,
-                {445465, 172}}},
-        [266] = {cd = {265187, 104316, {1288945, 1276467}},
-            cycle = {105174, 264178, 686, 264130, 105174, 686, 264178}},
-        [267] = {once = {{445465, 348}}, cd = {1122, {430014, 442726}, 17962},
-            cycle = {116858, 265321, 29722, 17877, 29722, 116858, 29722, {445465, 348}}},
+        start = {cycle = {686, 172}},
+        [265] = {cd = {205180}, once = {980, {445465, 172}}, cycle = {316099, {198590, 686}, 48181}},
+        [266] = {cd = {265187}, cycle = {686, 105174, 264178}},
+        [267] = {cd = {1122}, once = {{445465, 348}}, cycle = {17962, 29722, 116858}},
     },
     MONK = {
-        start = 269,
-        [268] = {cd = {132578, 123986},
-            cycle = {100784, 100780, 121253, 115181, 100784, 121253, 100780}},
-        [269] = {cd = {1249625, 123904, 152175},
-            cycle = {100780, 113656, {1250566, 107428}, 100784, 392983, 100780, 101546, 100784}},
-        [270] = {
-            cycle = {107428, 100784, {100780, x = 2}},
-            heal = {cd = {116680}, cycle = {115151, 116670, 124682, 116670, 399491}},
-        },
+        heal = 270,
+        start = {cycle = {100780, 100784}},
+        [268] = {cd = {132578}, cycle = {121253, 100784, 115181}},
+        [269] = {cd = {{1249625, 123904}, 443028}, cycle = {100780, {1250566, 107428}, 113656, 100784}},
+        [270] = {cycle = {100780, 100784, 107428}, heal = {cd = {116680, 443028}, cycle = {115151, 116670, 124682}}},
     },
     DRUID = {
-        start = 102,
-        [102] = {once = {8921, 93402}, cd = {{102560, 194223}, 202770, 205636},
-            cycle = {78674, {190984, 5176}, {190984, 5176}, 194153, 78674, 8921, 93402}},
-        [103] = {once = {1822, 1079}, cd = {5217, 106951, {274837, 391528}},
-            cycle = {5221, 5221, 1822, 5221, 22568, 5221, 1079, 5221, 22568}},
-        [104] = {once = {8921}, cd = {204066, {102558, 50334}, 192081},
-            cycle = {77758, 33917, 441583, 77758, 33917, 8921, 6807, 213771}},
-        [105] = {
-            once = {8921, 93402}, cycle = {{190984, 5176}},
-            heal = {cycle = {33763, 774, 48438, {18562, 142421}, 8936, 774, 8936}},
-        },
+        heal = 105,
+        start = {once = {8921}, cycle = {{190984, 5176}}},
+        [102] = {cd = {{102560, 194223}, {274281, 202770}}, once = {8921, 93402},
+            cycle = {{190984, 5176}, 194153, 78674}},
+        [103] = {cd = {5217, {102543, 106951}}, once = {1822}, cycle = {{5221, x = 2}, 1079, 22568}},
+        [104] = {cycle = {33917, 77758, 6807}, cd = {192081}},
+        [105] = {once = {8921}, cycle = {{190984, 5176}},
+            heal = {cd = {{391528, 740}}, cycle = {33763, 774, 18562, 8936, {48438, bookOnly = true}}}},
     },
     DEMONHUNTER = {
-        start = 577,
-        [577] = {cd = {191427, 370965, 198013},
-            cycle = {258860, 188499, 162794, 258920, 232893, 162794, 188499, 162243, 162794}},
-        [581] = {cd = {204021, 212084, 207407},
-            cycle = {{263642, 203782}, 228477, 258920, 247454, {263642, 203782}, 228477}},
-        -- Devourer: chosen automatically by its known spells (spec ID not confirmed).
-        devourer = {cd = {471306, 1246167, 1241937},
-            cycle = {473662, {1226019, 1226033, 1245453}, 473728, 1221167, 1217610, 473662,
-                {1226019, 1226033, 1245453}}},
+        start = {cycle = {162243, 162794}},
+        [577] = {cd = {191427, 370965}, cycle = {188499, {232893, 162243}, {258860, bookOnly = true}, 162794}},
+        [581] = {cd = {212084}, cycle = {{263642, 203782}, 228477, 258920}},
+        [1480] = {cd = {471306}, cycle = {{473662, 1226019, 1226033}, 473728, 1221167}},
     },
     EVOKER = {
-        start = 1467,
-        [1467] = {cd = {375087, 357208, 359073},
-            cycle = {356995, 361469, 1265867, 356995, 361469, 362969}},
-        [1468] = {
-            cycle = {357208, 361469, 361469, 356995},
-            heal = {cycle = {366155, 364343, 360995, 361469, 355936, 364343, 361469}},
-        },
-        [1473] = {once = {409311}, cd = {395152, 357208, 396286},
-            cycle = {395160, 361469, 409311, 395160, 361469}},
+        heal = 1468,
+        start = {cycle = {361469, 356995}},
+        [1467] = {cd = {375087}, cycle = {356995, 361469, 362969}},
+        [1468] = {cycle = {361469, 356995}, heal = {cd = {363534}, cycle = {366155, 364343, 361469}}},
+        [1473] = {cycle = {395160, 361469, 409311}, cd = {395152, 404977}},
     },
 },
 Forever = {
-    -- Talent trees in client order. IDs are rank 1; the game casts the highest known rank.
     WARRIOR = {
-        start = {once = {772}, cycle = {284, 6343, 284}},
-        {once = {772}, cycle = {21551, 7384, 1240193, 284, 1240193}},
-        {once = {772}, cycle = {23892, 1680, 284, 23892, 284}},
-        {cycle = {23923, 6572, 7405, 2565, 284}},
+        start = {cycle = {78, 772}},
+        {cd = {2687}, cycle = {21551, 7384, 78}},
+        {cd = {12292}, cycle = {23892, 1680, 78}},
+        {cycle = {23922, 6572, 7405}, cd = {2565}},
     },
     PALADIN = {
+        attack = "melee",
         heal = 1,
-        start = {once = {20287}, cycle = {20271, 20287, 679}},
-        {
-            once = {20287}, cycle = {20271, 679, 20473, 679},
-            heal = {cycle = {20473, 19750, 639, 19750}},
-        },
-        {once = {20287}, cycle = {20927, 20271, 679, 26573, 679}},
-        {once = {{20915, 20287}}, cycle = {20271, {20915, 20287}, 679, 679}},
+        start = {once = {{21084, 20287}}, cycle = {20271, 679}},
+        {once = {{21084, 20287}}, cycle = {20271, 679},
+            heal = {cd = {20216}, cycle = {20473, 19750, 635}}},
+        {once = {{1311649, 21084, 20287}}, cycle = {679, 26573}, cd = {20925}},
+        {once = {{20375, 21084, 20287}}, cycle = {20271, 679, 24275}},
     },
     HUNTER = {
-        start = {once = {1978}, cycle = {3044, 14260}},
-        {once = {1130, 1978}, cycle = {3044, 2643}},
-        {once = {1130, 1978}, cycle = {20900, 3044, 1310785, 2643}},
-        {once = {1130, 1978}, cycle = {3044, 2643, 14260}},
+        attack = "ranged",
+        start = {once = {1978}, cycle = {{3044, 2973}}},
+        {once = {1978}, cycle = {1293241, 19434, 3044}, cd = {19574}},
+        {cd = {3045}, once = {1978}, cycle = {1310687, 19434, 3044}},
+        {cd = {3045}, once = {1978}, cycle = {3044, 2973, 2643}},
     },
     ROGUE = {
-        start = {cycle = {1757, 1757, 6760}},
-        {cycle = {{399956, 1757}, {399956, 1757}, 5171, {399956, 1757}, {399956, 1757}, 6760}},
-        {cycle = {1757, 1757, 5171, 1757, 1757, 6760}},
-        {cycle = {{16511, 1757}, {16511, 1757}, 5171, {16511, 1757}, {16511, 1757}, 6760}},
+        start = {cycle = {{1752, x = 2}, 2098}},
+        {cd = {14177}, cycle = {{399956, 1752, x = 2}, 2098}},
+        {cd = {13750}, cycle = {{1752, x = 2}, 5171, 2098}},
+        {cycle = {{1752, x = 2}, {1316709, bookOnly = true}, 2098}},
     },
     PRIEST = {
         heal = 1,
-        start = {once = {589}, cycle = {591, 8092, 591}},
-        {
-            once = {589}, cycle = {1240720, 8092, {591, x = 2}},
-            heal = {cycle = {17, 1240720, {2061, 2052}, 139, {2061, 2052}}},
-        },
-        {
-            once = {589}, cycle = {14914, 8092, {591, x = 2}},
-            heal = {cycle = {1240826, 139, {2060, 2054, 2052}, 2061, {2060, 2054, 2052}}},
-        },
-        {once = {589, 2944, 15286}, cycle = {8092, {17311, 591, x = 2}}},
+        start = {once = {589}, cycle = {585, 8092}},
+        {once = {589}, cycle = {1240720, 585}, heal = {cd = {10060}, cycle = {17, {2061, 2052}, 139}}},
+        {cycle = {14914, 585}, heal = {cd = {401859}, cycle = {139, {2060, 2054, 2052}, 2061}}},
+        {once = {589, 2944}, cycle = {8092, {15407, 17311, 585}}},
     },
     SHAMAN = {
         heal = 3,
-        start = {once = {8050}, cycle = {529, 8042, 529}},
-        {once = {8050}, cycle = {1238299, 529, 8042, 529}},
-        {once = {8050}, cycle = {17364, 8042, 17364}},
-        {
-            once = {8050}, cycle = {{529, x = 2}, 8042},
-            heal = {cycle = {1239242, {8004, 332}, 332, 1064, 332}},
-        },
+        start = {cycle = {403, 8042}},
+        {cd = {16166}, once = {8050}, cycle = {1238299, 403, 8042}},
+        {once = {8050}, cycle = {17364, 8042, 403}},
+        {once = {8050}, cycle = {403, 8042}, heal = {cd = {16188}, cycle = {{8004, 331}, 1064}}},
     },
     MAGE = {
-        start = {cycle = {116, 116, 2136}},
-        {cycle = {{1239696, 116, x = 2}, 5143}},
-        {cycle = {143, 143, 2136, 143, 12505}},
-        {cycle = {116, 116, 400640, 116, 2136}},
+        start = {cycle = {133, 2136}},
+        {cd = {12042}, cycle = {{1239696, 133}, 5143}},
+        {cd = {11129}, cycle = {133, 2136, 11366}},
+        {cycle = {116, 400640, 2136}},
     },
     WARLOCK = {
-        start = {once = {348, 172}, cycle = {695}},
-        {once = {172, 980, 18879}, cycle = {695}},
-        {once = {172, 980}, cycle = {695}},
-        {once = {348}, cycle = {1293818, {1293812, 695}, {1293812, 695}}},
+        start = {once = {348, 172}, cycle = {686}},
+        {cd = {18288}, once = {172, 980}, cycle = {686, 18879}},
+        {once = {172, 980}, cycle = {686}},
+        {once = {348}, cycle = {1293818, {1293812, 686}}},
     },
     DRUID = {
         heal = 3,
-        start = {once = {8921}, cycle = {5177}},
-        {once = {8921, 24974}, cycle = {{5177, x = 2}, 2912}},
-        {once = {1822}, cycle = {{3029, x = 4}, 9492, {3029, x = 4}, 22568}},
-        {
-            once = {8921}, cycle = {5177},
-            heal = {cycle = {774, 8936, 1238214, 18562, 5186}},
-        },
+        start = {once = {8921}, cycle = {5176}},
+        {once = {8921, 5570}, cycle = {5176, {2912, x = 2}}},
+        {cd = {5217}, once = {1822}, cycle = {{1082, 3029, x = 3}, 1079, 22568}},
+        {once = {8921}, cycle = {5176}, heal = {cd = {17116, 408120}, cycle = {774, {8936, 5185}, 18562}}},
     },
 },
 }
@@ -263,32 +191,39 @@ local function spellName(id)
     if type(name) == "string" then return name, icon end
 end
 
--- Spellbook names first; talent spells and overrides are also accepted by ID.
-local known = {}
-local function knownSpell(id)
+-- Match an active spellbook slot first, including slots replaced by talents.
+local known, knownByID = {}, {}
+local function knownSpell(id, activeOnly)
+    local slot = knownByID[id]
+    if slot == nil and C_Spell then
+        local override = call(C_Spell.GetOverrideSpell, id, 0, true)
+        if type(override) == "number" and override ~= id then slot = knownByID[override] end
+    end
+    if slot == false then return end
     local name, icon = spellName(id)
+    if slot then
+        -- Cast via the base spell so WoW follows replacement procs inside combat.
+        return slot.name, slot.icon or icon, name ~= slot.name and name or nil
+    end
     if not name then return end
     local book = known[name]
     if book then return name, book ~= true and book or icon end
+    if activeOnly then return end
     if call(IsPlayerSpell, id) or call(IsSpellKnownOrOverridesKnown, id)
         or (C_SpellBook and call(C_SpellBook.IsSpellKnown, id)) then
         return name, icon
     end
 end
 
-local function firstKnown(entry)
-    for _, id in ipairs(type(entry) == "table" and entry or {entry}) do
-        local name, icon = knownSpell(id)
-        if name then return id, name, icon end
+local function firstKnown(entry, activeOnly)
+    local alternatives = type(entry) == "table" and entry or {entry}
+    local needsSpellbook = activeOnly or alternatives.bookOnly
+    for _, id in ipairs(alternatives) do
+        local name, icon, castName = knownSpell(id, needsSpellbook)
+        if name then
+            return id, name, icon, castName
+        end
     end
-end
-
-local function templateScore(template)
-    local score = 0
-    for _, list in ipairs({template.once or {}, template.cycle or {}, template.cd or {}}) do
-        for _, entry in ipairs(list) do if firstKnown(entry) then score = score + 1 end end
-    end
-    return score
 end
 
 -- Returns the template for the current character, a readable label and the heal template.
@@ -305,15 +240,6 @@ local function currentTemplate()
             label = name
             if type(id) == "number" and data[id] then
                 key = id
-            elseif type(id) == "number" then
-                -- New or unknown spec (e.g. Devourer): the class template it knows best.
-                local best = 3
-                for candidate, template in pairs(data) do
-                    if candidate ~= "start" and type(template) == "table" then
-                        local score = templateScore(template)
-                        if score > best then best, key = score, candidate end
-                    end
-                end
             end
         end
     else
@@ -337,84 +263,88 @@ local function currentTemplate()
     local template = key and data[key]
     if not template then
         template = data.start
-        if type(template) ~= "table" then template = data[template] end
         label = UnitClass("player")
     end
-    -- Classes with a class-wide heal (Forever) keep a heal sequence in every tree and while levelling.
-    local heal = template and template.heal
-    if not heal and data.heal then heal = type(data.heal) == "table" and data.heal or (data[data.heal] or {}).heal end
-    return template, type(label) == "string" and label or tr("Standard", "Default"), heal
+    -- Classes with healing spells also have a small Mouseover sequence while levelling.
+    local heal = template.heal or (data.heal and data[data.heal].heal)
+    return template, type(label) == "string" and label or tr("Standard", "Default"), heal, data
 end
 
-local function buildSteps(template, mouseover)
+local function buildSteps(template, mouseover, attack)
     local steps = {}
-    local function add(entry, once)
-        local _, name, icon = firstKnown(entry)
+    local function add(entry, once, activeOnly)
+        local _, name, icon, castName = firstKnown(entry, activeOnly)
         if name then
             local x = type(entry) == "table" and entry.x or 1
             steps[#steps + 1] = {
-                name = name, icon = icon,
+                name = name, icon = icon, castName = castName,
                 repeats = not once and x > 1 and x or nil,
                 oncePerTarget = once or nil, mouseover = mouseover or nil,
             }
+            return true
         end
     end
     for _, entry in ipairs(template.once or {}) do add(entry, true) end
-    for _, entry in ipairs(template.cycle or {}) do add(entry, false) end
-    local cycles = 0
-    for _, step in ipairs(steps) do if not step.oncePerTarget then cycles = cycles + 1 end end
-    if cycles == 0 then return end
-    return steps
-end
-
-local function priority(template)
-    local ids = {}
-    for _, entry in ipairs(template.cd or {}) do
-        local id = firstKnown(entry)
-        if id then ids[#ids + 1] = id end
+    local hasCycle
+    for _, entry in ipairs(template.cycle) do
+        if add(entry, false) and not hasCycle then
+            hasCycle = true
+            -- Open with a core action, then give each learned cooldown its own press.
+            for _, cooldown in ipairs(template.cd or {}) do add(cooldown, false, true) end
+        end
     end
-    return #ids > 0 and ids or nil
+    if #steps > 0 and (attack or not steps[#steps].oncePerTarget) then return steps end
 end
 
 local function signature(want)
-    local parts = {want.label, tostring(want.fallback), table.concat(want.priority or {}, ",")}
+    local parts = {want.label}
     for _, s in ipairs(want.steps) do
         parts[#parts + 1] = s.name .. ":" .. (s.repeats or 1) .. (s.oncePerTarget and "o" or "")
-            .. (s.mouseover and "m" or "")
+            .. (s.mouseover and "m" or "") .. (s.assistant and ":assistant:" .. s.assistant or "")
+            .. (s.castName and ":cast:" .. s.castName or "")
     end
+    if want.attack then parts[#parts + 1] = want.attack end
     return table.concat(parts, "|")
 end
 
 local function scanSpellbook()
     known = {}
+    local spells, byID = NRF.GetRotationSpells()
+    knownByID = byID or {}
     local assistant
-    for _, spell in ipairs(NRF.GetRotationSpells()) do
-        if spell.assistant then assistant = spell else known[spell.name] = spell.icon or true end
+    for _, spell in ipairs(spells) do
+        if spell.assistant then
+            assistant = spell
+        else
+            known[spell.name] = spell.icon or true
+        end
     end
-    return assistant
+    return Project.client == "Retail" and assistant or nil
 end
 
--- Builds the wanted sequences for the current specialization: damage (on Retail with
--- cooldown priority lines and the Single-Button Assistant as fallback) and, for healers, heal.
+-- Builds the damage and optional mouseover heal sequence for the current specialization.
 local function wanted()
     local assistant = scanSpellbook()
-    local template, label, heal = currentTemplate()
+    local template, label, heal, data = currentTemplate()
     if not template then return {} end
     local result = {}
-    local steps = buildSteps(template, false)
-    if steps then
-        result.damage = {label = label, steps = steps, resetMode = "combat", priority = priority(template)}
+    local attack = template.attack or data.attack
+    local steps = buildSteps(template, template.mouseover, attack)
+    if not steps and template ~= data.start then
+        steps = buildSteps(data.start, template.mouseover, attack)
     end
-    -- Retail: Blizzard's Single-Button Assistant casts whenever the planned step cannot be cast.
-    if result.damage and assistant then
-        result.damage.fallback = assistant.assistant
-        result.damage.label = result.damage.label .. tr(" + Assistent", " + Assistant")
+    if steps then
+        if assistant then
+            steps[#steps + 1] = {name = assistant.name, icon = assistant.icon, assistant = assistant.assistant,
+                mouseover = template.mouseover}
+        end
+        result.damage = {label = label, steps = steps, resetMode = "combat", attack = attack}
     end
     if heal then
         steps = buildSteps(heal, true)
         if steps then
-            result.heal = {label = label .. tr(" – Heilung", " – Healing"), steps = steps, resetMode = "none",
-                priority = priority(heal)}
+            -- Move to the next heal on the next press even if the current one is on cooldown.
+            result.heal = {label = label .. tr(" – Heilung", " – Healing"), steps = steps, resetMode = "combat"}
         end
     end
     return result
@@ -427,9 +357,9 @@ local function report()
     if not template then return print("NRFRotation: " .. tr("Keine Vorlage für diese Klasse.", "No template for this class.")) end
     local missing = {}
     for _, t in ipairs({template, heal or {}}) do
-        for _, list in ipairs({t.once or {}, t.cd or {}, t.cycle or {}}) do
+        for index, list in ipairs({t.once or {}, t.cycle, t.cd or {}}) do
             for _, entry in ipairs(list) do
-                if not firstKnown(entry) then
+                if not firstKnown(entry, index == 3) then
                     local ids = type(entry) == "table" and entry or {entry}
                     local name = spellName(ids[1])
                     missing[#missing + 1] = (name or "?") .. "(" .. table.concat(ids, "/") .. ")"
@@ -473,10 +403,10 @@ local function refresh()
         local record = linked[slot]
         if want then
             local sig = signature(want)
-            if record and not record.presetCustom and record.presetSig ~= sig then
+            if record and not record.presetCustom and (record.presetSig ~= sig or record.resetMode ~= want.resetMode) then
                 record.label, record.steps, record.resetMode = want.label, want.steps, want.resetMode
-                record.fallback = want.fallback
-                record.priority = want.priority
+                record.fallback, record.priority, record.combatPriority = nil, nil, nil
+                record.attack = want.attack
                 record.presetSig = sig
                 local problem = api.sync(record)
                 if problem then print("NRFRotation (" .. record.label .. "): " .. problem) end
@@ -485,7 +415,7 @@ local function refresh()
                 local key = nextKey()
                 if key then
                     record = {label = want.label, steps = want.steps, key = key, resetMode = want.resetMode,
-                        preset = slot, presetSig = sig, fallback = want.fallback, priority = want.priority}
+                        preset = slot, presetSig = sig, attack = want.attack}
                     records[#records + 1] = record
                     local problem = api.sync(record)
                     if problem then
@@ -527,6 +457,7 @@ function NRF.StartRotationPresets(access)
     local events = CreateFrame("Frame")
     for _, event in ipairs({
         "SPELLS_CHANGED", "PLAYER_LEVEL_UP", "PLAYER_SPECIALIZATION_CHANGED", "PLAYER_TALENT_UPDATE",
+        "ACTIVE_COMBAT_CONFIG_CHANGED", "TRAIT_CONFIG_UPDATED",
         "CHARACTER_POINTS_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_REGEN_ENABLED", "UPDATE_MACROS",
     }) do
         pcall(events.RegisterEvent, events, event)
