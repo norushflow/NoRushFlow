@@ -41,7 +41,7 @@ German client.
 
 German client.
 
-![Forever HUD in combat with consumable bars, swing timers and damage meter](docs/forever-combat.jpg)
+![Forever HUD in combat with consumable bars and damage meter](docs/forever-combat.jpg)
 
 The guide window at the bottom left belongs to Zygor, a separate addon.
 
