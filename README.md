@@ -41,6 +41,10 @@ German client.
 
 German client.
 
+![Forever HUD in combat with consumable bars, swing timers and damage meter](docs/forever-combat.jpg)
+
+The guide window at the bottom left belongs to Zygor, a separate addon.
+
 ![Rotation window next to the Forever spellbook](docs/forever-rotation.jpg)
 
 | One-button setup | Consumable bars below the player frame |
