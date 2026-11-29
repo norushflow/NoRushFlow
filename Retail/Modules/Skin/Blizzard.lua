@@ -252,6 +252,24 @@ local function skinWindow(frame)
     if isTable(close) then skinChild(close, "CloseButton") end
 end
 
+-- The game menu builds its buttons from a pool after the frame is shown; they are plain buttons
+-- with red template art, so they are skinned as panel buttons whenever the menu opens.
+local function skinMenuButtons(frame)
+    for _, child in ipairs({frame:GetChildren()}) do
+        if UI.Public(child) and not skinned[child] then
+            UI.Foreign(child, function(button)
+                if button.IsObjectType and button:IsObjectType("Button") and button.GetText
+                    and button:GetText() and button:GetText() ~= "" then
+                    skinned[button] = true
+                    for _, key in ipairs(tabKeys) do fade(button[key]) end
+                    fade(button.Center); fade(button.Background); fade(button.BG)
+                    Style.Button(button)
+                end
+            end)
+        end
+    end
+end
+
 local function process(frame)
     if InCombatLockdown() and frame.IsProtected and frame:IsProtected() then
         queue[frame] = true
@@ -261,6 +279,12 @@ local function process(frame)
         skinWindow(f)
         walk(f, 1, {left = 400})
         if deep[f] then deepPass(f) end
+        if f == GameMenuFrame then
+            skinMenuButtons(f)
+            if C_Timer and C_Timer.After then
+                C_Timer.After(0, function() UI.Foreign(f, skinMenuButtons) end)
+            end
+        end
     end)
 end
 
