@@ -133,9 +133,9 @@ do
             frame.level = 1
             function frame:GetFrameLevel() return self.level end
             function frame:SetFrameLevel(v) self.level = v end
-            function frame:CreateMaskTexture() return { SetAllPoints = function() end, SetTexture = function() end } end
+            function frame:CreateMaskTexture() return { SetAllPoints = function() end, SetPoint = function() end, SetTexture = function() end } end
             function frame:GetStatusBarTexture() return { AddMaskTexture = function() end } end
-            function frame:CreateTexture() return { SetAllPoints = function() end, SetColorTexture = function() end, AddMaskTexture = function() end } end
+            function frame:CreateTexture() return { SetAllPoints = function() end, SetPoint = function() end, SetColorTexture = function() end, AddMaskTexture = function() end } end
             for _, method in ipairs({ "SetStatusBarTexture", "SetFrameStrata", "Hide", "Show" }) do frame[method] = frame[method] or function() end end
             for _, method in ipairs({ "SetSize", "ClearAllPoints", "SetStatusBarColor", "SetMinMaxValues" }) do
                 frame[method] = function() end

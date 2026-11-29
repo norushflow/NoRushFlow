@@ -34,8 +34,8 @@ function UI.CreateClassPower()
     end
     -- Die Leiste bleibt für alle Klassen am Spielerrahmen.
     holder:SetPoint("BOTTOMLEFT", UI.player, "TOPLEFT", Style.Spacing.gap, 5)
-    -- Combopunkte zusätzlich als gelbe Punkte mittig am unteren Rand der Ziel-Namensplakette in der Spielwelt.
-    local dots, step = nil, 13
+    -- Combopunkte zusätzlich als gelbe Punkte mittig am oberen Rand der Ziel-Namensplakette in der Spielwelt.
+    local dots, step = nil, 15
     if class == "ROGUE" or class == "DRUID" then
         local circle = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask"
         local size = 10
@@ -52,6 +52,16 @@ function UI.CreateClassPower()
             mask:SetAllPoints(dot)
             mask:SetTexture(circle, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
             dot:GetStatusBarTexture():AddMaskTexture(mask)
+            -- Schwarzer Ring hinter dem Punkt, damit er sich vom Hintergrund abhebt.
+            local ringMask = dot:CreateMaskTexture()
+            ringMask:SetPoint("TOPLEFT", dot, "TOPLEFT", -2, 2)
+            ringMask:SetPoint("BOTTOMRIGHT", dot, "BOTTOMRIGHT", 2, -2)
+            ringMask:SetTexture(circle, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+            local ring = dot:CreateTexture(nil, "BACKGROUND", nil, -1)
+            ring:SetPoint("TOPLEFT", dot, "TOPLEFT", -2, 2)
+            ring:SetPoint("BOTTOMRIGHT", dot, "BOTTOMRIGHT", 2, -2)
+            ring:SetColorTexture(0, 0, 0, .95)
+            ring:AddMaskTexture(ringMask)
             local track = dot:CreateTexture(nil, "BACKGROUND")
             track:SetAllPoints(dot)
             track:SetColorTexture(0, 0, 0, .75)
@@ -66,7 +76,7 @@ function UI.CreateClassPower()
         if not UI.Public(bar) or not bar or bar:IsForbidden() then return false end
         local anchor = UI.Public(bar.healthBar) and bar.healthBar or bar
         dots:ClearAllPoints()
-        dots:SetPoint("CENTER", anchor, "BOTTOM", 0, 0)
+        dots:SetPoint("CENTER", anchor, "TOP", 0, 0)
         return true
     end
     local function showDots(count, value)
