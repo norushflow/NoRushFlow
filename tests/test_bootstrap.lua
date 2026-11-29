@@ -322,6 +322,11 @@ for _, client in ipairs({ { 120105, "AzerothBuddyUI" }, { 16001, "Foreverbuddyui
     env.SlashCmdList.NORUSHFLOW("rotation")
     assert(opened)
     opened = false
+    env.PlayerSpellsUtil = { OpenToSpellBookTab = function() opened = true end }
+    env.SlashCmdList.NORUSHFLOW("rotation")
+    assert(opened, "current Blizzard spellbook function must be used")
+    env.PlayerSpellsUtil = { ToggleSpellBook = function() opened = true end }
+    opened = false
     env.SlashCmdList.NORUSHFLOW("rota")
     assert(opened, "/nrf rota must open the rotation editor")
     local frame = env.UIErrorsFrame

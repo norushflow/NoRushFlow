@@ -1412,11 +1412,30 @@ function NRF.InitializeRotation()
             return NRF.ImportRotationPresets(input:lower():match("^%s*%S+%s+(%S+)"))
         end
         if InCombatLockdown() then return end
-        for book in pairs(tabs) do if book:IsVisible() then toggle(book) return end end
-        if PlayerSpellsUtil and PlayerSpellsUtil.ToggleSpellBook then PlayerSpellsUtil.ToggleSpellBook()
+        local function openVisible()
+            for book, tab in pairs(tabs) do
+                if book:IsShown() or tab:IsVisible() then toggle(book) return true end
+            end
+        end
+        if openVisible() then return end
+        local util=PlayerSpellsUtil
+        if util and util.OpenToSpellBookTab then util.OpenToSpellBookTab()
+        elseif util and util.ToggleSpellBookFrame then util.ToggleSpellBookFrame()
+        elseif util and util.ToggleSpellBook then util.ToggleSpellBook()
         elseif ToggleSpellBook then ToggleSpellBook("spell") end
         attachBooks()
-        for book in pairs(tabs) do if book:IsVisible() then toggle(book) return end end
+        if openVisible() then return end
+        -- Blizzard can create or show the spellbook a moment later; try again before giving up.
+        if C_Timer and C_Timer.After then
+            C_Timer.After(0.15, function()
+                if InCombatLockdown() then return end
+                attachBooks()
+                if not openVisible() then
+                    print(tr("NoRushFlow: Zauberbuch nicht gefunden. Bitte mit P öffnen und den Reiter Rotation nutzen.",
+                        "NoRushFlow: Spellbook not found. Open it with P and use the Rotation button."))
+                end
+            end)
+        end
     end
     local events=CreateFrame("Frame")
     -- Switching specialization switches to that spec's shared list.
