@@ -56,8 +56,10 @@ end
 local function layout()
     if not state.ready or InCombatLockdown() then return end
     local items = GetMerchantNumItems and GetMerchantNumItems() or 0
+    local eleven = item(11)
+    -- Wide only if Blizzard really filled the second block: otherwise an empty panel would hang there.
     local wide = (MerchantFrame.selectedTab == nil or MerchantFrame.selectedTab == 1)
-        and type(items) == "number" and items > 10
+        and type(items) == "number" and items > 10 and eleven and eleven:IsShown()
     local frame = createPanel()
     if wide then
         local first, second = item(1), item(2)
@@ -105,6 +107,19 @@ local function setup()
     state.ready = true
     hooksecurefunc("MerchantFrame_Update", layout)
     if MerchantFrame:IsShown() then pcall(MerchantFrame_Update) end
+end
+
+-- /nrfmerchant: state of the second block, for a vendor with more than 10 items.
+SLASH_NRFMERCHANT1 = "/nrfmerchant"
+SlashCmdList.NRFMERCHANT = function()
+    local eleven = item(11)
+    local name = GetMerchantItemInfo and GetMerchantItemInfo(11)
+    local text = _G["MerchantItem11Name"]
+    print(("NoRushFlow Händler: ready=%s items=%s perPage=%s page=%s item11 exists=%s shown=%s name=%s label=%s tab=%s"):format(
+        tostring(state.ready), tostring(GetMerchantNumItems and GetMerchantNumItems()),
+        tostring(MERCHANT_ITEMS_PER_PAGE), tostring(MerchantFrame and MerchantFrame.page),
+        tostring(eleven ~= nil), tostring(eleven and eleven:IsShown()), tostring(name),
+        tostring(text and text:GetText()), tostring(MerchantFrame and MerchantFrame.selectedTab)))
 end
 
 local events = CreateFrame("Frame")

@@ -414,7 +414,9 @@ local function layoutMerchant()
     if not merchant.ready or InCombatLockdown() then return end
     local frame = MerchantFrame
     local items = GetMerchantNumItems and GetMerchantNumItems() or 0
+    local eleven = itemButton(11)
     local wide = (frame.selectedTab == nil or frame.selectedTab == 1) and type(items) == "number" and items > 10
+        and eleven and eleven:IsShown()
     if wide then
         local first, second = itemButton(1), itemButton(2)
         local blockWidth = (second:GetRight() and first:GetLeft()) and (second:GetRight() - first:GetLeft()) or 316

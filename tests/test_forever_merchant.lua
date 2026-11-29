@@ -23,7 +23,7 @@ env.CreateFrame = function(_, name, parent)
     local f = mock(name); if name then env[name] = f end; frames[#frames + 1] = f; return f
 end
 env.hooksecurefunc = function(n, fn) env["hook_" .. n] = fn end
-env.MERCHANT_ITEMS_PER_PAGE = 10
+env.MERCHANT_ITEMS_PER_PAGE = 10; env.SlashCmdList = {}; env.print = function() end
 local count = 18
 env.GetMerchantNumItems = function() return count end
 env.MerchantFrame = mock("MerchantFrame", {selectedTab = 1})
@@ -44,4 +44,5 @@ env.hook_MerchantFrame_Update()
 env.MerchantFrame.selectedTab = 2
 env.hook_MerchantFrame_Update()
 assert(env.MerchantItem20.hidden, "buyback hides extra items")
+env.SlashCmdList.NRFMERCHANT()
 print("forever merchant test pass")
