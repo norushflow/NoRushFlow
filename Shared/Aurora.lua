@@ -45,6 +45,17 @@ local Variants = {aurora = {}, dark = {
 }}
 for key, value in pairs(P) do Variants.aurora[key] = {value[1], value[2], value[3], value[4]} end
 
+-- Copy of one variant's colours, for previews. Independent of the variant that is active.
+function NRF.AuroraColors(name)
+    name = Variants[name] and name or "aurora"
+    local colors = {}
+    for key, value in pairs(Variants.aurora) do
+        local source = Variants[name][key] or value
+        colors[key] = {source[1], source[2], source[3], source[4]}
+    end
+    return colors
+end
+
 function NRF.SetAuroraVariant(name)
     name = Variants[name] and name or "aurora"
     for key, value in pairs(Variants.aurora) do

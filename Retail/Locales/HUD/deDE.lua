@@ -25,6 +25,7 @@ L["Aktionsleisten 1–4 aktiv, 5–8 aus. Abklingzeitmanager deaktiviert. /nrf u
 L["Aktiver Layoutindex: "] = "Aktiver Layoutindex: "
 L["NoRushFlow einrichten"] = "NoRushFlow einrichten"
 L["Design"] = "Design"
+L["Beispieltext"] = "Beispieltext"
 L["Aurora Dark"] = "Aurora Dark"
 L["Design gespeichert. Mit /reload anwenden."] = "Design gespeichert. Mit /reload anwenden."
 L["AzerothBuddyUI-Layout: "] = "AzerothBuddyUI-Layout: "
