@@ -62,8 +62,6 @@ local questAnchorPending
 local function anchorQuestDialog(dialog)
     UI.Foreign(dialog, function(frame)
         if not frame:IsShown() then return end
-        if frame == GossipFrame and C_GossipInfo.GetNumAvailableQuests() == 0
-            and C_GossipInfo.GetNumActiveQuests() == 0 then return end
         if InCombatLockdown() and frame:IsProtected() then
             questAnchorPending = true
             return

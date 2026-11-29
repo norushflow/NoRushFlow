@@ -133,6 +133,7 @@ events:SetScript("OnEvent", function(_, event)
     elseif UI.started and not InCombatLockdown() then
         if event == "PLAYER_REGEN_ENABLED" and questAnchorPending then
             anchorQuestDialog(QuestFrame)
+            anchorQuestDialog(GossipFrame)
         end
         if event == "GROUP_ROSTER_UPDATE" then
             UI.QueueNativeGroupMask()
@@ -204,6 +205,12 @@ function UI.Start()
     UI.Foreign(QuestFrame, function(dialog)
         dialog:HookScript("OnShow", anchorQuestDialog)
         -- Blizzard also positions the panel again while it is already open.
+        hooksecurefunc(dialog, "SetPoint", anchorQuestDialog)
+        anchorQuestDialog(dialog)
+    end)
+    -- NPC dialogs open at the same place as the quest panel.
+    UI.Foreign(GossipFrame, function(dialog)
+        dialog:HookScript("OnShow", anchorQuestDialog)
         hooksecurefunc(dialog, "SetPoint", anchorQuestDialog)
         anchorQuestDialog(dialog)
     end)
