@@ -132,7 +132,7 @@ local function backing(texture)
     fill:SetColorTexture(P.inset[1], P.inset[2], P.inset[3], .55)
 end
 
-local function deepRegion(region)
+local function deepRegion(region, root)
     if checked[region] or not region.IsObjectType then return end
     if region:IsObjectType("Texture") then
         checked[region] = true
@@ -144,7 +144,9 @@ local function deepRegion(region)
             and ((width >= 200 and height >= 24) or (width >= 120 and height >= 60)
                 or (calendar and width >= 60 and height >= 20)) then
             fade(region)
-            backing(region)
+            -- The talent and spellbook window keeps art far beyond its visible area. A fill behind
+            -- each piece showed as shaded boxes around it; the window's own backdrop is enough.
+            if root ~= PlayerSpellsFrame then backing(region) end
         end
     elseif region:IsObjectType("FontString") and region.GetTextColor then
         local r, g, b = region:GetTextColor()
@@ -171,7 +173,7 @@ local function deepPass(root)
         left = left - 1
         if frame.IsObjectType and frame:IsObjectType("StatusBar") then pcall(tintBar, frame) end
         for _, region in ipairs({frame:GetRegions()}) do
-            if UI.Public(region) then pcall(deepRegion, region) end
+            if UI.Public(region) then pcall(deepRegion, region, root) end
         end
         for _, child in ipairs({frame:GetChildren()}) do
             if UI.Public(child) then pcall(visit, child, depth + 1) end

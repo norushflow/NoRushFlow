@@ -8,6 +8,9 @@ local panel, title, nameBox, hint
 local controls = {rows={}, actions={}, mouseovers={}}
 local draft, editing, spells, resetMode
 local upcoming, previewOffset = {}, 0
+local extras, extraHeading = {}, nil
+local EXTRA_ROW, EXTRA_MAX = 26, 6
+local loadedSteps -- the saved step list the open draft was copied from
 local leftPage, rightPage = 0, 0
 local draw
 -- Rotations are stored per class and specialization in the account database, so every
@@ -255,10 +258,42 @@ end
 
 NRF.UpcomingRotationSpells = upcomingSpells
 
+-- Learned spells that deserve an own key next to the sequence, in the order of
+-- NRF.RotationExtras. This is only a hint; nothing is placed on the action bars.
+local function extraSpells(learned)
+    local list = {}
+    local classes = NRF.RotationExtras and NRF.RotationExtras[Project.client]
+    local data = classes and classes[currentClass() or ""]
+    if not data then return list end
+    local byName = {}
+    for _, spell in ipairs(learned) do byName[spell.name] = spell end
+    local seen = {}
+    for _, entry in ipairs(data) do
+        local id, name = entry[1], nil
+        if C_Spell and C_Spell.GetSpellInfo then
+            local ok, info = pcall(C_Spell.GetSpellInfo, id)
+            if ok and type(info) == "table" then name = info.name end
+        end
+        if not name and GetSpellInfo then
+            local ok, result = pcall(GetSpellInfo, id)
+            if ok then name = result end
+        end
+        local spell = Bars.Text(name) and byName[name]
+        if spell and not seen[name] then
+            seen[name] = true
+            list[#list + 1] = {id = id, name = name, icon = spell.icon, group = entry[2]}
+        end
+    end
+    return list
+end
+NRF.ExtraRotationSpells = extraSpells
+
 local function start(index)
     editing, draft, spells = index, {}, NRF.GetRotationSpells()
     local old = records()[index]
     upcoming, previewOffset = upcomingSpells(spells, old and old.preset), 0
+    extras = extraSpells(spells)
+    loadedSteps = old and old.steps
     resetMode=old and old.resetMode or "none"
     if old then
         for i, step in ipairs(old.steps) do draft[i] = step end
@@ -706,7 +741,7 @@ local spellCount, stepCount, sequenceCount, priorityText
 local previewHeading, previewCount, previewEmpty
 local PREVIEW_ROW, PREVIEW_H = 26, 120
 local STEP_TOP = HEADER + 98
-local insets, pools, modeButtons, footer = {}, {sequence={}, spell={}, step={}, preview={}}, {}, {}
+local insets, pools, modeButtons, footer = {}, {sequence={}, spell={}, step={}, preview={}, extra={}}, {}, {}
 local filter = ""
 local spellOffset = 0
 local visible
@@ -950,6 +985,50 @@ local function drawSpells()
     setCount(spellCount, #list, tr("Zauber", "spell"), tr("Zauber", "spells"))
 end
 
+local extraLabels = {
+    kick = tr("Unterbrechen", "Interrupt"), def = tr("Schutz", "Defence"), cc = tr("Kontrolle", "Control"),
+    move = tr("Bewegung", "Movement"), util = tr("Hilfe", "Utility"),
+}
+
+-- Sits below the spell list, which gives up as many rows as the hints need.
+local function drawExtras()
+    local used = {}
+    for _, step in ipairs(draft) do
+        used[step.name] = true
+        if step.castName then used[step.castName] = true end
+    end
+    local shown = {}
+    for _, spell in ipairs(extras) do
+        if not used[spell.name] and #shown < EXTRA_MAX then shown[#shown + 1] = spell end
+    end
+    local boxHeight = #shown * EXTRA_ROW + 8
+    local bottom = #shown > 0 and FOOT + boxHeight + 26 or FOOT
+    insets.spell:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", PAD, bottom)
+    insets.spell.bottom = bottom
+    insets.extra:SetHeight(boxHeight)
+    insets.extra:SetShown(#shown > 0)
+    extraHeading:SetShown(#shown > 0)
+    for slot, spell in ipairs(shown) do
+        local row = listRow("extra", insets.extra, slot)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", 4, -4 - (slot - 1) * EXTRA_ROW)
+        row:SetPoint("TOPRIGHT", -4, -4 - (slot - 1) * EXTRA_ROW)
+        row:SetHeight(EXTRA_ROW - 2)
+        row.icon:SetSize(20, 20)
+        row.icon:SetTexture(spell.icon or questionIcon)
+        row.label:SetText(spell.name)
+        row.label:SetPoint("RIGHT", row.detail, "LEFT", -6, 0)
+        row.detail:SetText(extraLabels[spell.group] or "")
+        row:SetScript("OnEnter", function(self)
+            if not (GameTooltip and GameTooltip.SetSpellByID) then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            if pcall(GameTooltip.SetSpellByID, GameTooltip, spell.id) then GameTooltip:Show() end
+        end)
+        row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        row:Show()
+    end
+end
+
 local function drawPreview()
     local rows = capacity(insets.preview, PREVIEW_ROW)
     previewOffset = math.max(0, math.min(previewOffset, math.max(0, #upcoming - rows)))
@@ -1092,6 +1171,7 @@ draw = function()
         hint:SetText(tr("Zauber links anklicken · Mausrad scrollt · Reihenfolge rechts anpassen",
             "Click spells on the left · mouse wheel scrolls · adjust the order on the right"))
     end
+    drawExtras()
     drawSpells()
     drawSteps()
     drawPreview()
@@ -1210,6 +1290,13 @@ local function build()
     insets.step = inset(RIGHT_X, STEP_TOP, RIGHT_W)
     scroll(insets.step, function(v) rightPage = v end, function() return rightPage end,
         function() return draft and #draft or 0 end, STEP_H)
+    insets.extra = inset(PAD, 0, LEFT_W)
+    insets.extra:ClearAllPoints()
+    insets.extra:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", PAD, FOOT)
+    insets.extra:EnableMouseWheel(false)
+    extraHeading = text(panel, "small", C.amber)
+    extraHeading:SetPoint("BOTTOMLEFT", insets.extra, "TOPLEFT", 2, 4)
+    extraHeading:SetText(tr("Extra auf die Leiste", "Extra for your action bar"))
     insets.preview = inset(RIGHT_X, 0, RIGHT_W)
     insets.preview:ClearAllPoints()
     insets.preview:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", RIGHT_X, FOOT)
@@ -1253,7 +1340,7 @@ local function build()
     footer.save:SetScript("OnClick", save)
     for _, region in ipairs({spellHeading, spellCount, searchBox, insets.spell, nameLabel, nameBox, resetLabel,
         insets.step, stepHeading, stepCount, priorityText, footer.back, footer.save,
-        insets.preview, previewHeading, previewCount}) do
+        insets.preview, previewHeading, previewCount, insets.extra, extraHeading}) do
         visible.edit[#visible.edit + 1] = region
     end
 
@@ -1456,7 +1543,36 @@ function NRF.InitializeRotation()
             end)
         end
     end
+    -- Keeps an open editor current after a level up or a talent change.
+    local editorPending
+    local function refreshEditor()
+        editorPending = false
+        if not (panel and panel:IsShown() and draft) or InCombatLockdown() then return end
+        spells = NRF.GetRotationSpells()
+        local record = editing and records()[editing]
+        upcoming = upcomingSpells(spells, record and record.preset)
+        extras = extraSpells(spells)
+        -- Follow an updated default sequence, but never drop changes made in the open draft.
+        if record and record.steps ~= loadedSteps and loadedSteps and #draft == #loadedSteps then
+            local untouched = true
+            for i, step in ipairs(loadedSteps) do untouched = untouched and draft[i] == step end
+            if untouched then
+                draft, loadedSteps = {}, record.steps
+                for i, step in ipairs(record.steps) do draft[i] = step end
+            end
+        end
+        draw()
+    end
+    local function scheduleEditorRefresh()
+        if editorPending or not C_Timer then return end
+        editorPending = true
+        -- The default sequences update two seconds after these events.
+        C_Timer.After(2.5, refreshEditor)
+    end
+    local editorEvents = {SPELLS_CHANGED = true, PLAYER_LEVEL_UP = true, PLAYER_TALENT_UPDATE = true,
+        CHARACTER_POINTS_CHANGED = true, TRAIT_CONFIG_UPDATED = true}
     local events=CreateFrame("Frame")
+    for event in pairs(editorEvents) do pcall(events.RegisterEvent, events, event) end
     -- Switching specialization switches to that spec's shared list.
     local function checkSpec(final)
         local key=currentSpec()
@@ -1488,6 +1604,7 @@ function NRF.InitializeRotation()
     events:RegisterEvent("PLAYER_REGEN_ENABLED")
     events:RegisterEvent("PLAYER_REGEN_DISABLED")
     events:SetScript("OnEvent",function(_,event)
+        if editorEvents[event] then scheduleEditorRefresh() end
         if event=="PLAYER_SPECIALIZATION_CHANGED" or event=="ACTIVE_TALENT_GROUP_CHANGED"
             or event=="PLAYER_TALENT_UPDATE" or event=="PLAYER_ENTERING_WORLD" then
             checkSpec(event=="PLAYER_ENTERING_WORLD")

@@ -3,6 +3,8 @@ NRF.Register("Retail", "UI", function(...)
 local _, addon = ...
 -- English is the default for enUS, enGB and all unsupported locales.
 addon.L = {
+    ["NoRushFlow-Layout für diese Spezialisierung wieder ausgewählt. Zum Abschließen die UI neu laden."] = "NoRushFlow layout selected again for this specialization. Reload the UI to finish.",
+    ["Später"] = "Later",
     ["Gruppenfenster aktivieren: /nrf ui groupframes on"] = "Enable group frames with /nrf ui groupframes on",
     ["Abklingzeitmanager konnte nicht deaktiviert werden. Bitte die WoW-Optionen prüfen."] = "Could not disable the Cooldown Manager. Check the WoW options.",
     ["Aktionsleisten 2 bis 4 wurden nicht bestätigt. Bitte die WoW-Optionen prüfen."] = "Action bars 2 through 4 could not be confirmed. Check the WoW options.",

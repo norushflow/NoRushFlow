@@ -94,4 +94,24 @@ env.hook_MerchantFrame_Update()
 assert(env.MerchantFrame.width == 336 and env.MerchantItem20.hidden, "buyback restores layout")
 env.CharacterFrame.scripts.OnShow(env.CharacterFrame)
 assert(env.CharacterFrame.auroraWindow, "CharacterFrame was not skinned")
+-- The talent window gets no fills behind its art; other deep windows keep them.
+do
+    local backed, faded = {}, {}
+    local function window(name)
+        local texture = mock("art", {types = {Texture = true}, width = 800})
+        texture.IsObjectType = function(_, kind) return kind == "Texture" end
+        texture.GetAtlas = function() return "spec-background" end
+        texture.GetHeight = function() return 400 end
+        texture.SetAlpha = function(_, value) if value == 0 then faded[name] = true end end
+        texture.GetDrawLayer = function() return "BACKGROUND", 0 end
+        texture.GetParent = function() return {CreateTexture = function() backed[name] = true; return mock("fill") end} end
+        env[name] = mock(name, {children = {}, GetRegions = function() return texture end})
+    end
+    window("PlayerSpellsFrame")
+    window("ProfessionsFrame")
+    UI.BlizzardSkin.Apply()
+    assert(faded.PlayerSpellsFrame and faded.ProfessionsFrame, "art must still be hidden")
+    assert(not backed.PlayerSpellsFrame, "no fills around the talent window")
+    assert(backed.ProfessionsFrame, "other windows keep their fills")
+end
 print("blizzard skin smoke test pass")

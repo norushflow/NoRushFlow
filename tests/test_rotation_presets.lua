@@ -61,7 +61,7 @@ do
     }
     local function learn(template, names, known)
         assert(#template.cycle >= 1 and #template.cycle <= 9)
-        assert(#(template.once or {}) <= 2 and #(template.cd or {}) <= 2)
+        assert(#(template.once or {}) <= 3 and #(template.cd or {}) <= 2)
         for _, list in ipairs({template.cycle, template.once or {}, template.cd or {}}) do
             for _, entry in ipairs(list) do
                 for _, spell in ipairs(type(entry) == "table" and entry or {entry}) do

@@ -4,7 +4,7 @@
 ## Notes: Custom interface, gameplay tools, and a rotation editor for WoW Retail and Forever.
 ## Notes-deDE: Eigenes Interface, Spielhilfen und Rotationseditor für WoW Retail und Forever.
 ## Author: norushflow
-## Version: 1.0.1-beta.1
+## Version: 1.0.1-beta.2
 ## X-Curse-Project-ID: 1836977
 ## X-Wago-ID: O67b2yN3
 ## SavedVariables: NoRushFlowDB

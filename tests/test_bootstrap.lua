@@ -674,6 +674,85 @@ do
     assert(names(nil) == "")
 end
 
+-- Extra action bar hints: only learned spells of the class, in list order.
+do
+    local env, namespaces = run(16001)
+    namespaces.NRF.Bars = namespaces.NRF.Bars or {}
+    namespaces.NRF.Bars.Text = function(value) return type(value) == "string" and value ~= "" end
+    namespaces.NRF.RotationExtras = { Forever = { ROGUE = { { 1, "kick" }, { 2, "def" }, { 3, "move" } } } }
+    env.UnitClass = function() return "Rogue", "ROGUE" end
+    env.C_Spell = { GetSpellInfo = function(id) return { name = "S" .. id } end }
+    local found = namespaces.NRF.ExtraRotationSpells({ { name = "S3", icon = 3 }, { name = "S1", icon = 1 }, { name = "X" } })
+    assert(#found == 2 and found[1].name == "S1" and found[1].group == "kick" and found[2].name == "S3")
+end
+
+-- Tooltip font objects have no "Font" in their name and must still get the bundled font.
+do
+    local function font(path)
+        local object = { path = path }
+        function object:GetObjectType() return "Font" end
+        function object:GetFont() return self.path, 12, "" end
+        function object:SetFont(file) self.path = file return true end
+        return object
+    end
+    for _, interface in ipairs({ 120105, 16001 }) do
+        local chunk = assert(loadfile("Shared/Modules/Fonts.lua"))
+        local env = setmetatable({ GetLocale = function() return "deDE" end, SlashCmdList = {},
+            CreateFont = function() return font("probe") end,
+            CreateFrame = function() return { RegisterEvent = function() end, SetScript = function() end } end,
+            GameTooltipText = font("Fonts\\SomethingNew.ttf"), GameTooltipHeaderText = font("Fonts\\FRIZQT__.TTF"),
+        }, { __index = _G })
+        env._G = env
+        if setfenv then setfenv(chunk, env) end
+        local loader
+        chunk("NoRushFlow", { Register = function(_, _, fn) loader = fn end })
+        loader("NoRushFlow", {}, { account = { ui = {} } })
+        assert(env.GameTooltipText.path:find("Barlow", 1, true), interface .. " tooltip text font")
+        assert(env.GameTooltipHeaderText.path:find("Barlow", 1, true), interface .. " tooltip header font")
+    end
+end
+
+-- After a specialization switch the NoRushFlow layout is selected again, but only for characters
+-- that used it, outside combat, and while the option is on.
+do
+    local activated, popups, combat, active, handler, timers = {}, 0, false, 3, nil, {}
+    local character, ui = {}, {}
+    local env = setmetatable({
+        CreateFrame = function() return { RegisterEvent = function() end, SetScript = function(_, _, fn) handler = fn end } end,
+        C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end },
+        InCombatLockdown = function() return combat end,
+        Enum = { EditModePresetLayoutsMeta = { NumValues = 2 } },
+        C_EditMode = {
+            GetLayouts = function() return { activeLayout = active, layouts = { { layoutName = "AzerothBuddyUI" }, { layoutName = "Other" } } } end,
+            SetActiveLayout = function(index) activated[#activated + 1] = index; active = index end,
+        },
+        StaticPopupDialogs = {}, StaticPopup_Show = function() popups = popups + 1 end,
+    }, { __index = _G })
+    local chunk = assert(loadfile("Retail/Modules/Setup/EditLayout.lua"))
+    if setfenv then setfenv(chunk, env) end
+    local loader
+    chunk("NoRushFlow", { Register = function(_, _, fn) loader = fn end })
+    local UI = { started = true, L = setmetatable({}, { __index = function(_, key) return key end }),
+        GetCharacterSettings = function() return character end, Message = function() end }
+    loader("NoRushFlow", UI, { account = { ui = ui } })
+    local function switch()
+        handler(nil, "PLAYER_SPECIALIZATION_CHANGED", "player")
+        active = 4
+        handler(nil, "EDIT_MODE_LAYOUTS_UPDATED")
+        table.remove(timers)()
+    end
+    active = 4; switch()
+    assert(#activated == 0, "a character that never used the layout stays untouched")
+    active = 3; handler(nil, "PLAYER_ENTERING_WORLD")
+    assert(character.usesLayout)
+    switch()
+    assert(#activated == 1 and activated[1] == 3 and popups == 1)
+    combat = true; switch(); assert(#activated == 1)
+    combat = false; handler(nil, "PLAYER_REGEN_ENABLED"); assert(#activated == 2)
+    ui.keepLayout = false; switch(); assert(#activated == 2)
+    ui.keepLayout = nil; handler(nil, "PLAYER_SPECIALIZATION_CHANGED", "party1"); assert(#timers == 0)
+end
+
 local _, unsupported = run(11508)
 assert(not unsupported.UI and not unsupported.NRF)
 print("NoRushFlow: Retail / Forever, UI off, legacy and standalone ownership, SavedVariables pass.")

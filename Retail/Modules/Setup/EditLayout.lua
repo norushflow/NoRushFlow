@@ -204,4 +204,67 @@ function UI.PrintEditLayoutStatus()
     end)
     if not ok then UI.Message(L["Layoutstatus: "] .. tostring(failure)) end
 end
+
+-- Retail remembers the active Edit Mode layout per specialization. Once this character has used
+-- the NoRushFlow layout, it is selected again after a switch. Only the selection changes; the
+-- preset is not applied again, so the player's own adjustments stay.
+local function layoutState()
+    if not (C_EditMode and C_EditMode.GetLayouts and Enum and Enum.EditModePresetLayoutsMeta) then return end
+    local info = C_EditMode.GetLayouts()
+    if type(info) ~= "table" or type(info.layouts) ~= "table" then return end
+    for slot, layout in ipairs(info.layouts) do
+        if layout.layoutName == layoutName then
+            local index = Enum.EditModePresetLayoutsMeta.NumValues + slot
+            return index, info.activeLayout == index
+        end
+    end
+end
+
+local restorePending
+function UI.RememberEditLayout()
+    local ok, _, active = pcall(layoutState)
+    if ok and active then UI.GetCharacterSettings().usesLayout = true end
+end
+
+function UI.RestoreEditLayout()
+    if not UI.started or uiDB.keepLayout == false or not UI.GetCharacterSettings().usesLayout then return end
+    if InCombatLockdown() then restorePending = true return end
+    restorePending = nil
+    local manager = EditModeManagerFrame
+    if manager and manager.IsShown and manager:IsShown() then return end
+    local ok, index, active = pcall(layoutState)
+    if not ok or not index or active then return end
+    local selected = xpcall(function() C_EditMode.SetActiveLayout(index) end, reportLayoutError)
+    if not selected then return end
+    -- Same finishing step as the setup: a reload gives Blizzard's frames a clean state.
+    StaticPopupDialogs.NORUSHFLOW_LAYOUT_RESTORED = {
+        text = L["NoRushFlow-Layout für diese Spezialisierung wieder ausgewählt. Zum Abschließen die UI neu laden."],
+        button1 = L["UI neu laden"],
+        button2 = L["Später"],
+        OnAccept = function() ReloadUI() end,
+        timeout = 0,
+        whileDead = true,
+        hideOnEscape = true,
+    }
+    StaticPopup_Show("NORUSHFLOW_LAYOUT_RESTORED")
+end
+
+local specSwitching
+local watcher = CreateFrame("Frame")
+for _, event in ipairs({"PLAYER_SPECIALIZATION_CHANGED", "PLAYER_REGEN_ENABLED", "PLAYER_ENTERING_WORLD",
+    "EDIT_MODE_LAYOUTS_UPDATED"}) do
+    pcall(watcher.RegisterEvent, watcher, event)
+end
+watcher:SetScript("OnEvent", function(_, event, unit)
+    if event == "PLAYER_SPECIALIZATION_CHANGED" then
+        if unit and unit ~= "player" or not C_Timer then return end
+        specSwitching = true
+        -- Blizzard switches to the layout of the new specialization first.
+        C_Timer.After(1.5, function() specSwitching = nil; UI.RestoreEditLayout() end)
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        if restorePending then UI.RestoreEditLayout() end
+    elseif UI.started and not specSwitching then
+        UI.RememberEditLayout()
+    end
+end)
 end)

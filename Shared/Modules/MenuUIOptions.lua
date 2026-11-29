@@ -58,6 +58,22 @@ function NRF.BuildUIOptions(parent)
         button:SetText(entry[1])
         button:SetScript("OnClick", function() raidTest(entry[2]()) end)
     end
+    -- Only Retail keeps one Edit Mode layout per specialization.
+    if Project.client == "Retail" then
+        local keep = CreateFrame("CheckButton", nil, section, "UICheckButtonTemplate")
+        style.Check(keep)
+        keep:SetSize(28, 28)
+        keep:SetPoint("TOPLEFT", -3, -80)
+        keep:SetChecked(uiDB.keepLayout ~= false)
+        keep:SetScript("OnClick", function(self)
+            uiDB.keepLayout = self:GetChecked() and true or false
+        end)
+        local keepLabel = style.Text(section, "body")
+        keepLabel:SetPoint("LEFT", keep, "RIGHT", 6, 0)
+        keepLabel:SetText(L["Layout nach Spec-Wechsel wiederherstellen"])
+        section:SetHeight(108)
+        section.extraHeight = 30
+    end
     return section
 end
 end)

@@ -13,6 +13,9 @@ if locale == "koKR" or locale == "zhCN" or locale == "zhTW" or locale == "ruRU" 
 local fontFile = "Interface\\AddOns\\NoRushFlow\\Shared\\Media\\BarlowSemiCondensed-SemiBold.ttf"
 local replace = {"frizqt__", "arialn", "morpheus", "skurri", "2002"}
 local done = setmetatable({}, {__mode = "k"})
+-- Tooltip font objects carry no "Font" in their name. They are replaced whatever file they use.
+local tooltipFonts = {"GameTooltipHeaderText", "GameTooltipText", "GameTooltipTextSmall",
+    "Tooltip_Med", "Tooltip_Small"}
 local applied, lastError
 
 local function replaceable(path)
@@ -41,6 +44,16 @@ local function apply()
                 return "Font", filePath, fontSize, fontFlags
             end)
             if fine and kind == "Font" and replaceable(path) and type(size) == "number" then
+                done[object] = true
+                if pcall(object.SetFont, object, fontFile, size, flags or "") then count = count + 1 end
+            end
+        end
+    end
+    for _, name in ipairs(tooltipFonts) do
+        local object = _G[name]
+        if object and not done[object] then
+            local fine, path, size, flags = pcall(function() return object:GetFont() end)
+            if fine and type(path) == "string" and path:lower() ~= fontFile:lower() and type(size) == "number" then
                 done[object] = true
                 if pcall(object.SetFont, object, fontFile, size, flags or "") then count = count + 1 end
             end

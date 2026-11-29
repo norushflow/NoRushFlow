@@ -1,3 +1,13 @@
+# NoRushFlow 1.0.1-beta.2
+
+- Forever: extended default rotations for most classes with more learned damage spells, for example Slice and Dice for Rogues and Execute for Warriors.
+- Retail: fixed Fire Blast in the Mage starter rotation and Unstable Affliction in the Affliction rotation.
+- New in the rotation editor: "Extra for your action bar" lists up to six learned spells worth their own key, such as interrupts, defensives and crowd control.
+- The open rotation editor now follows level ups and talent changes.
+- Retail: the NoRushFlow Edit Mode layout is selected again after a specialization change (can be turned off in the UI options).
+- Retail: removed the shaded boxes around the talent and spellbook window.
+- Tooltips now use the bundled Barlow font.
+
 # NoRushFlow 1.0.1-beta.1
 
 - Restored the UI options in the /nrf menu: raid preview and a switch for NoRushFlow group and raid frames (new on Retail).

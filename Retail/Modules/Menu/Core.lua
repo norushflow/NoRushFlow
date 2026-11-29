@@ -103,7 +103,7 @@ function NRF.Toggle()
         end
         local options = NRF.BuildUIOptions and NRF.BuildUIOptions(panel)
         local function fitMenu(barsHeight)
-            fitFooter(barsHeight + (options and 90 or 0))
+            fitFooter(barsHeight + (options and 90 + (options.extraHeight or 0) or 0))
         end
         local anchor, height
         if barsMenu then
