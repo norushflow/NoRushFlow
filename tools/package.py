@@ -24,7 +24,7 @@ def manifest():
             metadata[key] = value.strip()
         elif line and not line.startswith("#"):
             files.append(Path(line.replace("\\", "/")))
-    if not re.fullmatch(r"\d+\.\d+\.\d+", metadata["Version"]):
+    if not re.fullmatch(r"\d+\.\d+\.\d+(-beta\.\d+)?", metadata["Version"]):
         raise ValueError("Invalid TOC version")
     interfaces = [part.strip() for part in metadata["Interface"].split(",")]
     if (len(interfaces) < 2
