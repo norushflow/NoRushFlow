@@ -14,6 +14,7 @@ UI.BlizzardSkin = Skin
 
 local skinned = setmetatable({}, {__mode = "k"})
 local hooked = setmetatable({}, {__mode = "k"})
+local pages = setmetatable({}, {__mode = "k"})
 local queue = {}
 
 -- Window art that is hidden instead of hidden/shown, so Blizzard layout code stays untouched.
@@ -336,7 +337,6 @@ local deepNames = {PlayerSpellsFrame = true, SpellBookFrame = true, ProfessionsF
 -- Content pages of a window (no window frame of their own): only their art and controls are skinned.
 local pageNames = {["ReputationFrame"] = true, ["CharacterFrame.ReputationFrame"] = true,
     ["TokenFrame"] = true, ["CharacterFrame.TokenFrame"] = true}
-local pages = setmetatable({}, {__mode = "k"})
 
 local function resolve(name)
     local object = _G
