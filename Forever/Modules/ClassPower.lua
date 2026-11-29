@@ -110,7 +110,10 @@ function UI.CreateClassPower()
                 local anchored = UI.Foreign(plate, function(frame)
                     nameplatePoints:ClearAllPoints()
                     nameplatePoints:SetParent(frame)
-                    nameplatePoints:SetPoint("CENTER", frame, "TOP", 0, 0)
+                    -- Direkt auf den oberen Rand der Lebensleiste, nicht der ganzen Plakette.
+                    local unitFrame = frame.UnitFrame
+                    local bar = unitFrame and not unitFrame:IsForbidden() and unitFrame.healthBar
+                    nameplatePoints:SetPoint("CENTER", bar or frame, "TOP", 0, 0)
                 end)
                 nameplatePoints.nameplate = anchored and plate or nil
             end
