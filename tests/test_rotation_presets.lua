@@ -42,6 +42,8 @@ local function load(client, opts)
     local stored, synced = {}, 0
     NRF.StartRotationPresets({
         records = function() return stored end,
+        serial = function() return NRF.char.rotationSerial or 0 end,
+        setSerial = function(n) NRF.char.rotationSerial = n end,
         sync = function(record) synced = synced + 1; record.body = "macro"; opts.macros[record.key] = true end,
     })
     return NRF, stored, function() return synced end

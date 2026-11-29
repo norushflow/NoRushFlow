@@ -11,6 +11,10 @@ local function run(interface, opts)
         },
         C_Timer = { After = function(_, callback) deferred[#deferred + 1] = callback end },
         InCombatLockdown = function() return false end,
+        UnitClass = function() return "Mage", "MAGE" end,
+        GetSpecialization = function() return 1 end,
+        GetSpecializationInfo = function() return 62 end,
+        GetPrimaryTalentTree = function() return 1 end,
         SlashCmdList = {},
         WOW_PROJECT_MAINLINE = 1,
         WOW_PROJECT_ID = opts.project or 1,
@@ -269,7 +273,9 @@ for _, client in ipairs({ { 120105, "AzerothBuddyUI" }, { 16001, "Foreverbuddyui
     addon.InitializeGatherHighlight = nil
     fire("PLAYER_LOGIN")
 
-    assert(currentBody:find("\n/nq\n", 1, true) and legacy.body == currentBody)
+    local stored = addon.db.rotationStore.MAGE.specs[client[1] == 120105 and 62 or 1]
+    assert(#stored == 1 and stored[1].key == key and stored[1] ~= legacy and addon.char.rotations[1] == legacy)
+    assert(currentBody:find("\n/nq\n", 1, true) and stored[1].body == currentBody)
     assert(env.SLASH_NRFROTATION1 == "/nrfrotation" and env.SLASH_NRFROTATION2 == "/buddyrotation")
     assert(env.SLASH_NRFROTATIONQUIET2 == "/brq")
     local opened = false
@@ -336,6 +342,68 @@ do
     assert(macros.NRFRot2.body:find("/click NRFSequenceNRFRot2", 1, true))
     assert(secureButtons.NRFSequenceNRFRot2.step2 == assistantID)
     assert(not macros.NRFRot3)
+end
+
+-- Rotations belong to class and specialization: a second character of the same class and spec
+-- sees them, another spec starts empty and the old per-character list is migrated, not deleted.
+do
+    local specID = 62
+    local function login(account, character, class)
+        local env, namespaces, fire = run(120105, { storage = { NoRushFlowDB = account, NoRushFlowCharDB = character } })
+        env.UnitClass = function() return class, class end
+        env.GetSpecializationInfo = function() return specID end
+        local macros = {}
+        local addon = namespaces.NRF
+        addon.Bars.MacroLookup = function(key) return macros[key] and key or nil, macros[key] and "character" or "missing" end
+        env.CreateMacro = function(key, icon, body) macros[key] = { icon = icon, body = body } end
+        env.GetMacroInfo = function(key) return key, macros[key].icon, macros[key].body end
+        local create = env.CreateFrame
+        env.CreateFrame = function(kind, name, ...)
+            local frame = create(kind, name, ...)
+            if kind == "Button" then
+                frame.RegisterForClicks = function() end
+                function frame:SetAttribute(key, value) self[key] = value end
+                function frame:GetAttribute(key) return self[key] end
+            end
+            return frame
+        end
+        env.SecureHandlerWrapScript = function() end
+        return env, addon, macros, fire
+    end
+    local envA, addonA, macrosA = login(nil, nil, "MAGE")
+    local oldList = {{ key = "NRFRot1", label = "Alt", resetMode = "none", steps = {{name = "Zorn"}} }}
+    addonA.char.rotations, addonA.char.rotationSerial = oldList, 1
+    addonA.InitializeRotation()
+    local store = addonA.db.rotationStore.MAGE
+    assert(#store.specs[62] == 1 and store.specs[62][1].key == "NRFRot1" and store.serial >= 1)
+    assert(macrosA.NRFRot1 and #addonA.char.rotations == 1 and addonA.char.rotationsMigrated)
+    local accountA = envA.NoRushFlowDB
+
+    -- Character B of the same class and spec uses A's sequence and recreates the macro.
+    local envB, addonB, macrosB = login(accountA, nil, "MAGE")
+    addonB.InitializeRotation()
+    assert(addonB.db.rotationStore.MAGE.specs[62][1].label == "Alt" and macrosB.NRFRot1)
+    assert(#addonB.db.rotationStore.MAGE.specs[62] == 1)
+
+    -- A specialization switch swaps the list without errors and leaves the stored lists intact.
+    local envS, addonS, _, fireS = login(accountA, nil, "MAGE")
+    addonS.InitializeRotation()
+    specID = 63
+    fireS("PLAYER_SPECIALIZATION_CHANGED")
+    assert(#addonS.db.rotationStore.MAGE.specs[62] == 1 and addonS.db.rotationStore.MAGE.specs[63])
+    specID = 62
+
+    -- A different class does not see it.
+    local _, addonC = login(accountA, nil, "WARRIOR")
+    addonC.InitializeRotation()
+    assert(not addonC.db.rotationStore.WARRIOR.specs[62] or #addonC.db.rotationStore.WARRIOR.specs[62] == 0)
+
+    -- Another character brings a conflicting macro name: its sequence is kept under a new key.
+    local _, addonD = login(accountA, nil, "MAGE")
+    addonD.char.rotations = {{ key = "NRFRot1", label = "Anders", resetMode = "none", steps = {{name = "Frost"}} }}
+    addonD.InitializeRotation()
+    local list = addonD.db.rotationStore.MAGE.specs[62]
+    assert(#list == 2 and list[2].label == "Anders" and list[2].key ~= "NRFRot1")
 end
 
 local oldPosition = { x = 14, y = 15 }

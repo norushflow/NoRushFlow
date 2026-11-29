@@ -183,6 +183,7 @@ local function handOffRotation(nrf)
             if entry.key and not byKey[entry.key] then
                 rotations[#rotations + 1] = copy(entry)
                 byKey[entry.key] = true
+                standalone.rotationsMigrated = nil
             end
         end
         standalone.rotations = rotations
@@ -220,6 +221,7 @@ events:SetScript("OnEvent", function(self, event, name)
             self:SetScript("OnEvent", function()
                 nrf.char.rotations = copy(rotation.rotations)
                 nrf.char.rotationSerial = rotation.rotationSerial
+                nrf.char.rotationsMigrated = nil
             end)
         end
         loadComponent("NRF", nrf)
