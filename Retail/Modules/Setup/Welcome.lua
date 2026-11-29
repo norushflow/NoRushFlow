@@ -463,7 +463,7 @@ function UI.ShowWelcome(force)
     if InCombatLockdown() then return end
     if not UI.welcome then
         local panel = CreateFrame("Frame", nil, UIParent)
-        panel:SetSize(480, 424)
+        panel:SetSize(480, 494)
         Style.Window(panel, 56)
         panel:SetPoint("CENTER", UIParent, "CENTER", 0, 70)
         panel:SetFrameStrata("DIALOG")
@@ -480,6 +480,30 @@ function UI.ShowWelcome(force)
         local footer = Style.Divider(panel)
         footer:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", Style.Spacing.panel, 132)
         footer:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -Style.Spacing.panel, 132)
+        local variantLabel = Style.Text(panel, "small", Style.Color.muted)
+        variantLabel:SetPoint("BOTTOM", panel, "BOTTOM", 0, 176)
+        variantLabel:SetText(L["Design"])
+        local variantButtons = {}
+        local function refreshVariants()
+            local current = uiDB.auroraVariant == "dark" and "dark" or "aurora"
+            for key, button in pairs(variantButtons) do Style.Select(button, key == current) end
+        end
+        for index, entry in ipairs({{"aurora", "Aurora"}, {"dark", L["Aurora Dark"]}}) do
+            local key = entry[1]
+            local button = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+            button:SetSize(150, 28)
+            button:SetPoint("BOTTOM", panel, "BOTTOM", index == 1 and -80 or 80, 142)
+            button:SetText(entry[2])
+            Style.Button(button)
+            button:SetScript("OnClick", function()
+                if (uiDB.auroraVariant or "aurora") == key then return end
+                uiDB.auroraVariant = key
+                refreshVariants()
+                UI.Message(L["Design gespeichert. Mit /reload anwenden."])
+            end)
+            variantButtons[key] = button
+        end
+        refreshVariants()
         local setup = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
         setup:SetSize(220, 32)
         setup:SetPoint("BOTTOM", panel, "BOTTOM", 0, 42)

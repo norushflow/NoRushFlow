@@ -30,6 +30,32 @@ local Palette = {
 }
 local P = Palette
 
+-- Variants rewrite the shared colour tables in place, so styles created later (and the
+-- Color table of an existing style) pick them up. Call before the first window is built.
+local Variants = {aurora = {}, dark = {
+    night = {.012, .020, .024, .98},
+    petrol = {.030, .045, .050, .985},
+    surface = {.060, .090, .095, 1},
+    raised = {.095, .140, .145, 1},
+    sunken = {.022, .034, .038, 1},
+    inset = {.016, .026, .030, .97},
+    insetTop = {.008, .016, .020, .98},
+    rim = {.20, .34, .31, .9},
+    rimSoft = {.20, .34, .31, .45},
+}}
+for key, value in pairs(P) do Variants.aurora[key] = {value[1], value[2], value[3], value[4]} end
+
+function NRF.SetAuroraVariant(name)
+    name = Variants[name] and name or "aurora"
+    for key, value in pairs(Variants.aurora) do
+        local source = Variants[name][key] or value
+        local target = P[key]
+        target[1], target[2], target[3], target[4] = source[1], source[2], source[3], source[4]
+    end
+    NRF.auroraVariant = name
+    return name
+end
+
 local function alpha(color, value)
     return {color[1], color[2], color[3], value}
 end
@@ -174,6 +200,7 @@ function NRF.AuroraMenu(base)
         frame.auroraWindow = true
         if frame.SetBackdrop then frame:SetBackdrop(nil) end
         height = height or 38
+        frame.auroraHeader = height
         frame.auroraShadow = outerShadow(frame)
         gradient(layer(frame, "BACKGROUND", -7), "VERTICAL", P.night, P.petrol):SetAllPoints(frame)
 
@@ -296,14 +323,49 @@ function NRF.AuroraMenu(base)
         return button
     end
 
-    -- Independent of the base: the HUD base turns the close button into a plate with a glyph,
-    -- menus keep Blizzard's close atlas. Aurora keeps the native atlas and tints it everywhere.
-    function style.Close(button)
-        for _, method in ipairs({"GetNormalTexture", "GetPushedTexture", "GetDisabledTexture"}) do
-            local texture = button[method] and button[method](button)
-            tint(texture, method == "GetDisabledTexture" and P.disabled or P.glyph)
+    -- One close button for every menu window: an Aurora plate with its own cross, centred in
+    -- the header. Independent of the base styles, and callers do not size or place it.
+    local function closeState(button, hovered)
+        recolor(button.auroraRim, hovered and P.amber or P.rim)
+        for _, line in ipairs(button.auroraCross) do
+            line:SetColorTexture(rgba(hovered and P.amber or P.glyph))
         end
-        tint(button.GetHighlightTexture and button:GetHighlightTexture(), alpha(P.mint, .55))
+    end
+
+    function style.Close(button)
+        for _, method in ipairs({"GetNormalTexture", "GetPushedTexture", "GetDisabledTexture",
+            "GetHighlightTexture"}) do
+            local texture = button[method] and button[method](button)
+            if isRegion(texture) then texture:SetAlpha(0) end
+        end
+        if not button.auroraCross then
+            local plate = layer(button, "BACKGROUND", 1)
+            plate:SetPoint("TOPLEFT", button, "TOPLEFT", 1, -1)
+            plate:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -1, 1)
+            gradient(plate, "VERTICAL", P.surface, P.raised)
+            button.auroraRim = base.Border(button, P.rim, "OVERLAY", 1)
+            local cross = {}
+            for index, corners in ipairs({{"TOPLEFT", "BOTTOMRIGHT", -1}, {"BOTTOMLEFT", "TOPRIGHT", 1}}) do
+                local line = button:CreateLine(nil, "OVERLAY", nil, 2)
+                line:SetThickness(1.6)
+                line:SetStartPoint(corners[1], button, 8, 8 * corners[3])
+                line:SetEndPoint(corners[2], button, -8, -8 * corners[3])
+                cross[index] = line
+            end
+            button.auroraCross = cross
+            if button.HookScript then
+                button:HookScript("OnEnter", function(self) closeState(self, true) end)
+                button:HookScript("OnLeave", function(self) closeState(self, false) end)
+                button:HookScript("OnHide", function(self) closeState(self, false) end)
+            end
+        end
+        closeState(button, false)
+        button:SetSize(24, 24)
+        local window = button.GetParent and button:GetParent()
+        if window and window.auroraHeader then
+            button:ClearAllPoints()
+            button:SetPoint("TOPRIGHT", window, "TOPRIGHT", -12, -math.floor((window.auroraHeader - 24) / 2))
+        end
         return button
     end
 
@@ -349,15 +411,70 @@ function NRF.AuroraMenu(base)
     end
 
     -- Independent of the base as well: the HUD base would turn the check box into a button plate.
+    -- Check boxes share the plate, rim and hover of the close button. The client still shows and
+    -- hides the checked textures, so the state needs no hooks.
     function style.Check(button)
         local label = button.Text or button.text
         if isRegion(label) then base.Font(label, "body", nil, P.ink) end
-        for _, method in ipairs({"GetNormalTexture", "GetPushedTexture"}) do
-            tint(button[method] and button[method](button), P.frost)
+        for _, method in ipairs({"GetNormalTexture", "GetPushedTexture", "GetHighlightTexture"}) do
+            local texture = button[method] and button[method](button)
+            if isRegion(texture) then texture:SetAlpha(0) end
         end
-        tint(button.GetHighlightTexture and button:GetHighlightTexture(), alpha(P.mint, .45))
-        tint(button.GetCheckedTexture and button:GetCheckedTexture(), P.mint)
-        tint(button.GetDisabledCheckedTexture and button:GetDisabledCheckedTexture(), P.disabled)
+        if not button.auroraBox then
+            local box = layer(button, "BACKGROUND", 1)
+            box:SetSize(18, 18)
+            box:SetPoint("CENTER", button, "CENTER", 0, 0)
+            gradient(box, "VERTICAL", P.sunken, P.surface)
+            button.auroraBox = box
+            local rim = {}
+            for _, side in ipairs({"TOP", "BOTTOM", "LEFT", "RIGHT"}) do
+                local edge = flat(button, "BORDER", 1, P.rim)
+                local horizontal = side == "TOP" or side == "BOTTOM"
+                edge:SetPoint(horizontal and side .. "LEFT" or "TOP" .. side, box,
+                    horizontal and side .. "LEFT" or "TOP" .. side)
+                edge:SetPoint(horizontal and side .. "RIGHT" or "BOTTOM" .. side, box,
+                    horizontal and side .. "RIGHT" or "BOTTOM" .. side)
+                if horizontal then edge:SetHeight(1) else edge:SetWidth(1) end
+                rim[#rim + 1] = edge
+            end
+            button.auroraRim = rim
+            hookHover(button)
+        end
+        for method, color in pairs({GetCheckedTexture = P.mint, GetDisabledCheckedTexture = P.disabled}) do
+            local texture = button[method] and button[method](button)
+            if isRegion(texture) then
+                tint(texture, color)
+                texture:ClearAllPoints()
+                texture:SetPoint("CENTER", button, "CENTER", 1, 1)
+                texture:SetSize(22, 22)
+            end
+        end
+        leave(button)
+        return button
+    end
+
+    -- Own padlock on a button that already has the Aurora plate: amber and closed while
+    -- locked, mint with a lifted shackle while unlocked.
+    function style.Lock(button, locked)
+        if not button.auroraLock then
+            local parts = {}
+            for name, shape in pairs({body = {14, 10, 0, -9}, left = {2, 7, -4, 1}, right = {2, 7, 4, 1},
+                top = {10, 2, 0, 8}, keyhole = {2, 4, 0, -6}}) do
+                local part = flat(button, "ARTWORK", name == "keyhole" and 3 or 2, P.night)
+                part:SetSize(shape[1], shape[2])
+                part:SetPoint("BOTTOM", button, "CENTER", shape[3], shape[4])
+                parts[name] = part
+            end
+            button.auroraLock = parts
+        end
+        local parts = button.auroraLock
+        local color = locked and P.amber or P.mint
+        for name, part in pairs(parts) do
+            if name ~= "keyhole" then part:SetColorTexture(rgba(color)) end
+        end
+        parts.right:ClearAllPoints()
+        parts.right:SetSize(2, locked and 7 or 3)
+        parts.right:SetPoint("BOTTOM", button, "CENTER", 4, locked and 1 or 5)
         return button
     end
 

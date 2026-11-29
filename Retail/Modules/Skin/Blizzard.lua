@@ -1,0 +1,380 @@
+local _, NRF = ...
+NRF.Register("Retail", "UI", function(...)
+local _, UI, config = ...
+-- Aurora for the Blizzard interface: every listed frame is skinned once when it is first shown.
+-- All work on foreign frames runs inside pcall (UI.Foreign): a missing key or a changed template
+-- in a new patch skips that piece and never raises an error.
+local settings = config and config.account and config.account.ui or {}
+if settings.blizzardSkin == false then return end
+
+local Style = NRF.AuroraMenu(UI.Style)
+local P = Style.Palette
+local Skin = {}
+UI.BlizzardSkin = Skin
+
+local skinned = setmetatable({}, {__mode = "k"})
+local hooked = setmetatable({}, {__mode = "k"})
+local queue = {}
+
+-- Window art that is hidden instead of hidden/shown, so Blizzard layout code stays untouched.
+local artKeys = {"NineSlice", "Bg", "BG", "Background", "TitleBg", "TopTileStreaks", "PortraitContainer",
+    "PortraitFrame", "Border", "BorderFrame", "TopBorderBar", "BotLeftCorner", "BotRightCorner",
+    "TopLeftCorner", "TopRightCorner", "TopBorder", "BottomBorder", "LeftBorder", "RightBorder",
+    "Shadows", "TitleContainerBg", "Parchment", "Stone"}
+local artWords = {"ui%-frame", "framegeneral", "ui%-background", "dialogbox", "parchment", "marble",
+    "paperdoll", "questframe", "ui%-panel%-", "ui%-frame%-", "metalborder", "uipanelbutton"}
+local tabKeys = {"Left", "Middle", "Right", "LeftActive", "MiddleActive", "RightActive",
+    "LeftDisabled", "MiddleDisabled", "RightDisabled", "LeftHighlight", "MiddleHighlight", "RightHighlight"}
+
+local function isTable(value)
+    return type(value) == "table" and UI.Public(value)
+end
+
+local function fade(region)
+    if isTable(region) and region.SetAlpha then pcall(region.SetAlpha, region, 0) end
+end
+
+local function nameOf(texture)
+    local ok, atlas = pcall(texture.GetAtlas, texture)
+    if ok and type(atlas) == "string" and atlas ~= "" then return atlas:lower() end
+    local ok2, file = pcall(texture.GetTexture, texture)
+    if ok2 and type(file) == "string" then return file:lower() end
+    return ""
+end
+
+local function isArt(texture)
+    local name = nameOf(texture)
+    if name == "" or name:find("white8x8", 1, true) then return false end
+    for _, word in ipairs(artWords) do
+        if name:find(word) then return true end
+    end
+    return false
+end
+
+local function stripArt(frame)
+    for _, key in ipairs(artKeys) do fade(frame[key]) end
+    if frame.GetRegions then
+        for _, region in ipairs({frame:GetRegions()}) do
+            if UI.Public(region) and region.IsObjectType and region:IsObjectType("Texture") and isArt(region) then
+                fade(region)
+            end
+        end
+    end
+end
+
+local function tintThumb(bar)
+    local thumb, track = bar.Thumb, bar.Track
+    if isTable(thumb) then
+        for _, key in ipairs({"Begin", "Middle", "End"}) do
+            local piece = thumb[key]
+            if isTable(piece) and piece.SetVertexColor then
+                if piece.SetDesaturated then piece:SetDesaturated(true) end
+                piece:SetVertexColor(P.frost[1], P.frost[2], P.frost[3], 1)
+            end
+        end
+    end
+    if isTable(track) then
+        for _, key in ipairs({"Begin", "Middle", "End"}) do fade(track[key]) end
+    end
+end
+
+local function textureName(button, getter)
+    local texture = button[getter] and button[getter](button)
+    return isTable(texture) and nameOf(texture) or ""
+end
+
+local function kind(child, parentKey)
+    if not child.IsObjectType then return end
+    local name = child.GetName and child:GetName() or ""
+    if child:IsObjectType("Button") then
+        if parentKey == "CloseButton" or type(name) == "string" and name:find("CloseButton$") then return "close" end
+        if child:IsObjectType("CheckButton") and child.GetCheckedTexture and child:GetCheckedTexture() then
+            return "check"
+        end
+        if child.Left and child.Middle and child.Right then
+            return (type(name) == "string" and name:find("Tab")) and "tab" or "button"
+        end
+        local normal = textureName(child, "GetNormalTexture")
+        if normal:find("panel%-button") or normal:find("uipanelbutton") then return "button" end
+    elseif child:IsObjectType("EditBox") then
+        if child.Left or child.Middle or (type(name) == "string" and name:find("Box$")) then return "edit" end
+    elseif child.Thumb and child.Track then
+        return "scroll"
+    elseif parentKey == "Inset" and child.IsObjectType and child:IsObjectType("Frame") then
+        return "inset"
+    end
+end
+
+local walk
+local function skinChild(child, parentKey)
+    if skinned[child] then return end
+    local what = kind(child, parentKey)
+    if what == "button" or what == "tab" then
+        if what == "tab" then for _, key in ipairs(tabKeys) do fade(child[key]) end end
+        Style.Button(child)
+    elseif what == "close" then
+        Style.Close(child)
+    elseif what == "check" then
+        Style.Check(child)
+    elseif what == "edit" then
+        for _, key in ipairs({"Left", "Middle", "Right"}) do fade(child[key]) end
+        Style.Inset(child)
+        if child.SetTextColor then child:SetTextColor(P.ink[1], P.ink[2], P.ink[3], 1) end
+    elseif what == "scroll" then
+        tintThumb(child)
+    elseif what == "inset" then
+        fade(child.Bg); fade(child.NineSlice)
+        Style.Inset(child)
+    end
+    if what then skinned[child] = true end
+end
+
+-- Direct children first; named keys give the template role (Inset, CloseButton).
+function walk(frame, depth, budget)
+    if depth > 4 or budget.left <= 0 then return end
+    local named = {}
+    for key, value in pairs(frame) do
+        if type(key) == "string" and isTable(value) and value.GetObjectType then named[value] = key end
+    end
+    for _, child in ipairs({frame:GetChildren()}) do
+        if UI.Public(child) and not skinned[child] then
+            budget.left = budget.left - 1
+            UI.Foreign(child, function(f) skinChild(f, named[f]) end)
+        end
+        if UI.Public(child) and budget.left > 0 then
+            UI.Foreign(child, function(f)
+                -- Item buttons and pooled rows carry no window art; their children are not walked.
+                if not (f.IsObjectType and f:IsObjectType("ItemButton")) then walk(f, depth + 1, budget) end
+            end)
+        end
+    end
+end
+
+local function skinWindow(frame)
+    if skinned[frame] then return end
+    skinned[frame] = true
+    stripArt(frame)
+    Style.Window(frame, 30)
+    local close = frame.CloseButton or frame.ClosePanelButton
+    if isTable(close) then skinChild(close, "CloseButton") end
+end
+
+local function process(frame)
+    if InCombatLockdown() and frame.IsProtected and frame:IsProtected() then
+        queue[frame] = true
+        return
+    end
+    UI.Foreign(frame, function(f)
+        skinWindow(f)
+        walk(f, 1, {left = 400})
+    end)
+end
+
+-- Frames that exist at login, and load-on-demand frames listed with their addon.
+local frames = {
+    {"CharacterFrame"}, {"SpellBookFrame"}, {"PlayerSpellsFrame", "Blizzard_PlayerSpells"},
+    {"GossipFrame"}, {"QuestFrame"}, {"MerchantFrame"}, {"MailFrame"}, {"OpenMailFrame"}, {"TradeFrame"},
+    {"FriendsFrame"}, {"PVEFrame"}, {"ChannelFrame"}, {"HelpFrame"}, {"GameMenuFrame"}, {"DressUpFrame"},
+    {"ItemTextFrame"}, {"PetStableFrame"}, {"TaxiFrame"}, {"BankFrame"}, {"ColorPickerFrame"},
+    {"ChatConfigFrame"}, {"TimeManagerFrame"}, {"TokenFramePopup"}, {"QuestLogPopupDetailFrame"},
+    {"LootFrame"}, {"ReadyCheckFrame"}, {"ContainerFrameCombinedBags"}, {"AddonList"}, {"SplashFrame"},
+    {"StaticPopup1"}, {"StaticPopup2"}, {"StaticPopup3"}, {"StaticPopup4"},
+    {"WorldMapFrame", "Blizzard_WorldMap"}, {"EncounterJournal", "Blizzard_EncounterJournal"},
+    {"CollectionsJournal", "Blizzard_Collections"}, {"AchievementFrame", "Blizzard_AchievementUI"},
+    {"AuctionHouseFrame", "Blizzard_AuctionHouseUI"}, {"ProfessionsFrame", "Blizzard_Professions"},
+    {"ProfessionsCustomerOrdersFrame", "Blizzard_ProfessionsCustomerOrders"},
+    {"CommunitiesFrame", "Blizzard_Communities"}, {"InspectFrame", "Blizzard_InspectUI"},
+    {"CalendarFrame", "Blizzard_Calendar"}, {"MacroFrame", "Blizzard_MacroUI"},
+    {"ItemUpgradeFrame", "Blizzard_ItemUpgradeUI"}, {"GuildBankFrame", "Blizzard_GuildBankUI"},
+    {"ItemSocketingFrame", "Blizzard_ItemSocketingUI"}, {"ClassTrainerFrame", "Blizzard_TrainerUI"},
+    {"SettingsPanel", "Blizzard_Settings"}, {"ScrappingMachineFrame", "Blizzard_ScrappingMachineUI"},
+    {"ItemInteractionFrame", "Blizzard_ItemInteractionUI"}, {"VoidStorageFrame", "Blizzard_VoidStorageUI"},
+    {"PlayerChoiceFrame", "Blizzard_PlayerChoice"}, {"WeeklyRewardsFrame", "Blizzard_WeeklyRewards"},
+    {"GenericTraitFrame", "Blizzard_GenericTraitUI"}, {"HousingDashboardFrame", "Blizzard_HousingDashboard"},
+}
+for index = 1, 13 do frames[#frames + 1] = {"ContainerFrame" .. index} end
+
+local function hookFrame(name)
+    local frame = _G[name]
+    if not isTable(frame) or hooked[frame] or not frame.HookScript then return end
+    hooked[frame] = true
+    UI.Foreign(frame, function(f)
+        f:HookScript("OnShow", process)
+        if f:IsShown() then process(f) end
+    end)
+end
+
+function Skin.Apply()
+    for _, entry in ipairs(frames) do hookFrame(entry[1]) end
+end
+
+-- Dialog and menu buttons are created lazily by pools; skin them whenever the owner is shown again.
+local function hookTabs()
+    local function mark(tab, selected)
+        if isTable(tab) and skinned[tab] and Style.Select then Style.Select(tab, selected) end
+    end
+    if type(PanelTemplates_SelectTab) == "function" then
+        hooksecurefunc("PanelTemplates_SelectTab", function(tab) pcall(mark, tab, true) end)
+    end
+    if type(PanelTemplates_DeselectTab) == "function" then
+        hooksecurefunc("PanelTemplates_DeselectTab", function(tab) pcall(mark, tab, false) end)
+    end
+end
+
+----------------------------------------------------------------------------------------------
+-- Merchant: two pages side by side (items 1-10 left, 11-20 right).
+----------------------------------------------------------------------------------------------
+local merchant = {ready = false}
+local PER_PAGE, GAP = 20, 24
+
+local function itemButton(index) return _G["MerchantItem" .. index] end
+
+local function capture()
+    if merchant.captured then return true end
+    local frame = MerchantFrame
+    if not isTable(frame) or not itemButton(1) or not itemButton(2) or not itemButton(3) then return false end
+    merchant.width = frame:GetWidth()
+    merchant.second = {itemButton(2):GetPoint()}
+    merchant.third = {itemButton(3):GetPoint()}
+    merchant.buyback = {}
+    for index = 11, 12 do
+        local button = itemButton(index)
+        if button then merchant.buyback[index] = {button:GetPoint()} end
+    end
+    merchant.captured = true
+    return true
+end
+
+local function createButtons()
+    for index = 1, PER_PAGE do
+        if not itemButton(index) then
+            local ok = pcall(CreateFrame, "Frame", "MerchantItem" .. index, MerchantFrame, "MerchantItemTemplate")
+            if not ok or not itemButton(index) then return false end
+        end
+    end
+    return true
+end
+
+local function layoutMerchant()
+    if not merchant.ready or InCombatLockdown() then return end
+    local frame = MerchantFrame
+    local wide = frame.selectedTab == nil or frame.selectedTab == 1
+    if wide then
+        local first, second = itemButton(1), itemButton(2)
+        local blockWidth = (second:GetRight() and first:GetLeft()) and (second:GetRight() - first:GetLeft()) or 316
+        merchant.extent = merchant.extent or blockWidth + GAP
+        frame:SetWidth(merchant.width + merchant.extent)
+        for index = 11, PER_PAGE do
+            local button = itemButton(index)
+            button:ClearAllPoints()
+            local slot = index - 10
+            if slot == 1 then
+                button:SetPoint("TOPLEFT", second, "TOPRIGHT", GAP, 0)
+            elseif slot % 2 == 0 then
+                local p = merchant.second
+                button:SetPoint(p[1], itemButton(index - 1), p[3], p[4], p[5])
+            else
+                local p = merchant.third
+                button:SetPoint(p[1], itemButton(index - 2), p[3], p[4], p[5])
+            end
+        end
+    else
+        frame:SetWidth(merchant.width)
+        for index, p in pairs(merchant.buyback) do
+            local button = itemButton(index)
+            button:ClearAllPoints()
+            button:SetPoint(p[1], p[2], p[3], p[4], p[5])
+        end
+        for index = (BUYBACK_ITEMS_PER_PAGE or 12) + 1, PER_PAGE do
+            local button = itemButton(index)
+            if button then button:Hide() end
+        end
+    end
+end
+
+function Skin.SetupMerchant()
+    if merchant.ready or settings.merchantWide == false then return end
+    if InCombatLockdown() or type(MerchantFrame_Update) ~= "function" then return end
+    if not capture() or not createButtons() then return end
+    -- Only now is it safe to change the page size: all 20 buttons exist.
+    MERCHANT_ITEMS_PER_PAGE = PER_PAGE
+    merchant.ready = true
+    hooksecurefunc("MerchantFrame_Update", layoutMerchant)
+    if MerchantFrame:IsShown() then pcall(MerchantFrame_Update) end
+end
+
+----------------------------------------------------------------------------------------------
+-- Baganator: registers an Aurora skin through its skin API when the addon is present.
+----------------------------------------------------------------------------------------------
+local function skinBaganatorRegion(details)
+    if not isTable(details) or not isTable(details.region) then return end
+    local region, regionType = details.region, details.regionType
+    UI.Foreign(region, function(f)
+        if regionType == "ButtonFrame" then
+            stripArt(f)
+            if not skinned[f] then skinned[f] = true; Style.Window(f, 30) end
+            walk(f, 1, {left = 200})
+        elseif regionType == "Button" or regionType == "TabButton" or regionType == "TopTabButton"
+            or regionType == "SideTabButton" then
+            if not skinned[f] then skinned[f] = true; Style.Button(f) end
+        elseif regionType == "SearchBox" or regionType == "EditBox" then
+            if not skinned[f] then
+                skinned[f] = true
+                for _, key in ipairs({"Left", "Middle", "Right"}) do fade(f[key]) end
+                Style.Inset(f)
+            end
+        elseif regionType == "CheckBox" then
+            if not skinned[f] then skinned[f] = true; Style.Check(f) end
+        elseif regionType == "TrimScrollBar" or regionType == "ScrollBar" then
+            tintThumb(f)
+        end
+    end)
+end
+
+function Skin.SetupBaganator()
+    if settings.baganatorSkin == false or Skin.baganator then return end
+    local skins = Baganator and Baganator.API and Baganator.API.Skins
+    if not isTable(skins) then return end
+    Skin.baganator = true
+    local handler = function(details) pcall(skinBaganatorRegion, details) end
+    if type(skins.RegisterSkin) == "function" then
+        pcall(skins.RegisterSkin, "NoRushFlow Aurora", "norushflow", handler)
+        -- Select it once; afterwards the player's own choice in the Baganator options stays.
+        local baganator = Baganator
+        if not settings.baganatorSkinSelected and isTable(baganator.Config) and baganator.Config.Set then
+            settings.baganatorSkinSelected = true
+            local option = isTable(baganator.Config.Options) and baganator.Config.Options.CURRENT_SKIN
+                or "current_skin"
+            pcall(baganator.Config.Set, option, "norushflow")
+        end
+    elseif type(skins.RegisterListener) == "function" then
+        pcall(skins.RegisterListener, handler)
+        if type(skins.GetAllFrames) == "function" then
+            local ok, all = pcall(skins.GetAllFrames)
+            if ok and type(all) == "table" then
+                for _, details in ipairs(all) do handler(details) end
+            end
+        end
+    end
+end
+
+local events = CreateFrame("Frame")
+events:RegisterEvent("PLAYER_LOGIN")
+events:RegisterEvent("ADDON_LOADED")
+events:RegisterEvent("PLAYER_REGEN_ENABLED")
+events:SetScript("OnEvent", function(_, event, name)
+    if event == "PLAYER_REGEN_ENABLED" then
+        for frame in pairs(queue) do queue[frame] = nil; process(frame) end
+        Skin.SetupMerchant()
+    elseif event == "PLAYER_LOGIN" then
+        hookTabs()
+        Skin.Apply()
+        Skin.SetupMerchant()
+        Skin.SetupBaganator()
+    elseif name == "Baganator" then
+        Skin.SetupBaganator()
+    elseif type(name) == "string" and name:find("^Blizzard_") then
+        Skin.Apply()
+    end
+end)
+end)

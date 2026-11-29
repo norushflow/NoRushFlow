@@ -1,8 +1,10 @@
 local _, NRF = ...
 NRF.Register("Retail", "UI", function(...)
-local _, UI = ...
+local _, UI, config = ...
 local Style = UI.Style
-local Color = Style.Color
+-- Tooltips follow the Aurora skin of the Blizzard frames unless it is switched off.
+local skinOn = not (config and config.account and config.account.ui and config.account.ui.blizzardSkin == false)
+local Color = skinOn and NRF.AuroraMenu(Style).Color or Style.Color
 local L = UI.L
 local skins = setmetatable({}, {__mode="k"})
 local tooltipNames = {"GameTooltip", "ItemRefTooltip", "ShoppingTooltip1", "ShoppingTooltip2", "ItemRefShoppingTooltip1", "ItemRefShoppingTooltip2"}

@@ -1,6 +1,6 @@
 # NoRushFlow
 
-WoW Retail und Forever in einem Addon. TOC und `Bootstrap.lua` bestimmen Ladefolge und Client-Aufteilung. Aurora ist auf Menüs begrenzt. HUD-Designs, Unitframes, Gruppen-/Raidframes und Edit-Mode-Layouts bleiben client-spezifisch.
+WoW Retail und Forever in einem Addon. TOC und `Bootstrap.lua` bestimmen Ladefolge und Client-Aufteilung. Aurora gilt für Menüs und (nur Retail, abschaltbar mit `blizzardSkin=false`) für die Blizzard-Frames, Varianten „Aurora“ und „Aurora Dark“ (`auroraVariant`). HUD-Designs, Unitframes, Gruppen-/Raidframes und Edit-Mode-Layouts bleiben client-spezifisch.
 
 - Änderungen in `Retail/`, `Forever/` und `Shared/` in beiden betroffenen Clients prüfen. Legacy-Import, deaktivierbares HUD und Vorrang des eigenständigen NRFRotation erhalten. Die Addon-ID `BuddyRotation` sichert den Zugriff auf bestehende SavedVariables.
 - Lokale Prüfungen, Spieltest und Release-Ziele stehen in `DEVELOPMENT.md`. Gesicherte WTF- und Addon-Dateien bleiben lokal.

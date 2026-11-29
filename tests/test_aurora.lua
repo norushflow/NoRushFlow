@@ -35,6 +35,7 @@ local function newEnv(gradientMode)
     function Texture:ClearAllPoints() self.points = 0 end
     function Texture:SetAllPoints() self.points = 1 end
     function Texture:SetHeight(value) self.height = value end
+    function Texture:SetSize(w, h) self.width, self.height = w, h end
     function Texture:SetWidth(value) self.width = value end
     function Texture:SetDrawLayer(drawLayer, subLevel) self.layer, self.sub = drawLayer, subLevel end
     function Texture:SetDesaturated(value) self.desaturated = value end
@@ -97,6 +98,12 @@ local function newEnv(gradientMode)
     end
     function Frame:Fire(event)
         for _, handler in ipairs(self.hooks[event] or {}) do handler(self) end
+    end
+    function Frame:SetSize(width, height) self.width, self.height = width, height end
+    function Frame:GetParent() return self.parent end
+    function Frame:CreateLine()
+        return setmetatable({ SetThickness = function() end, SetStartPoint = function() end,
+            SetEndPoint = function() end, SetColorTexture = function() end }, { __index = function() return function() end end })
     end
     function Frame:IsEnabled() return not self.disabled end
     function Frame:SetFont(...) return Font.SetFont(self, ...) end
@@ -269,10 +276,11 @@ for _, gradientMode in ipairs({ "mixin", "alpha", "none" }) do
 
         local closeButton = style.Close(env.CreateFrame("Button", nil, window, "UIPanelCloseButton"))
         style.Close(closeButton)
-        assert(closeButton:GetNormalTexture().desaturated and closeButton:GetNormalTexture().atlas,
-            label .. ": close keeps the native glyph")
-        assert(sameColor(closeButton:GetNormalTexture().vertex, .74, .88, .83, 1), label .. ": close glyph tint")
-        assert(#closeButton.regions == 0, label .. ": close adds no plate")
+        assert(closeButton.auroraCross and #closeButton.auroraCross == 2, label .. ": close draws its own cross")
+        assert(closeButton.width == 24 and closeButton.height == 24, label .. ": close is 24 points")
+        local closeRegions = #closeButton.regions
+        style.Close(closeButton)
+        assert(#closeButton.regions == closeRegions and #closeButton.hooks.OnEnter == 1, label .. ": Close() is idempotent")
 
         local icon = env.CreateFrame("Button", nil, window)
         style.Icon(icon); style.Icon(icon)
@@ -281,9 +289,11 @@ for _, gradientMode in ipairs({ "mixin", "alpha", "none" }) do
 
         local check = env.CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
         style.Check(check); style.Check(check)
-        assert(#check.regions == 0, label .. ": check box stays a check box")
+        assert(check.auroraBox, label .. ": check box draws its own plate")
+        local checkRegions = #check.regions
+        style.Check(check)
+        assert(#check.regions == checkRegions, label .. ": Check() is idempotent")
         assert(sameColor(check:GetCheckedTexture().vertex, 148/255, 237/255, 205/255, 1), label .. ": mint tick")
-        assert(check:GetHighlightTexture().desaturated, label .. ": no gold check highlight")
         assert(check.Text.textColor[1] == .95, label .. ": check label is ink")
 
         if style.EditBox then

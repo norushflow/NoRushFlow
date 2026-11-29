@@ -200,6 +200,11 @@ events:SetScript("OnEvent", function(self, event, name)
     NoRushFlowDB, config.account = storage(NoRushFlowDB)
     NoRushFlowCharDB, config.character = storage(NoRushFlowCharDB)
     importLegacy()
+    if flavor == "Retail" and NRF.SetAuroraVariant then
+        -- Read only: a created table would block the deferred legacy import.
+        local ui = config.account.ui
+        NRF.SetAuroraVariant(type(ui) == "table" and ui.auroraVariant or nil)
+    end
     local legacyTools = isLoaded(previous.NRF[1])
     local oldUI = isLoaded(previous.UI[1])
 

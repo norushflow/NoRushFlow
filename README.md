@@ -4,6 +4,7 @@ One addon for **World of Warcraft Retail and Forever**. NoRushFlow combines the 
 
 ## Features
 
+- **Aurora everywhere (Retail):** Blizzard windows, tooltips, Baganator and Zygor (with ZygorRetailSkin) use the Aurora design. "Aurora Dark" is selectable in `/nrf setup`. Vendor windows show two pages side by side.
 - **Aurora menus:** gradient windows with matching buttons, check boxes, input fields and tooltips. Open the main menu with `/nrf`.
 - **Client HUD:** can be disabled with `/nrf ui off`. The other tools stay active.
 - **Tools in both clients:** character overview, action bar templates, damage and healing meter, transmog.

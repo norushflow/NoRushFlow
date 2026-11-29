@@ -1,0 +1,84 @@
+-- Smoke test for Retail/Modules/Skin/Blizzard.lua with permissive frame mocks:
+-- skinning must not raise, and the merchant must switch to 20 items per page with widened frame.
+local unpack = unpack or table.unpack
+local function mock(name, props)
+    local obj = props or {}
+    obj.name = name
+    local methods = {
+        GetName = function(self) return self.name end,
+        GetChildren = function(self) return unpack(self.children or {}) end,
+        GetRegions = function() return end,
+        IsObjectType = function(self, t) return self.types and self.types[t] or t == "Frame" end,
+        IsForbidden = function() return false end, IsProtected = function() return false end,
+        IsShown = function() return true end, GetWidth = function(self) return self.width or 100 end,
+        SetWidth = function(self, w) self.width = w end,
+        GetLeft = function() return 10 end, GetRight = function(self) return self.right or 170 end,
+        GetPoint = function() return "TOPLEFT", nil, "BOTTOMLEFT", 0, -8 end,
+        SetPoint = function(self, ...) self.points = (self.points or 0) + 1 end,
+        HookScript = function(self, event, fn) self.scripts = self.scripts or {}; self.scripts[event] = fn end,
+        GetNormalTexture = function() end, GetCheckedTexture = function() end,
+        CreateTexture = function() return mock("tex") end, CreateFontString = function() return mock("fs") end,
+        Hide = function(self) self.hidden = true end, Show = function(self) self.hidden = false end,
+    }
+    return setmetatable(obj, {__index = function(_, key)
+        if methods[key] then return methods[key] end
+        for _, verb in ipairs({"Set", "Get", "Register", "Unregister", "Clear", "Create", "Add", "Enable", "Is", "Disable"}) do
+            if type(key) == "string" and key:sub(1, #verb) == verb then return function() end end
+        end
+        return nil
+    end})
+end
+
+local env = setmetatable({}, {__index = _G})
+env._G, env.unpack = env, unpack
+env.InCombatLockdown = function() return false end
+env.CreateFrame = function(_, name, parent)
+    local f = mock(name); if name then env[name] = f end; return f
+end
+env.hooksecurefunc = function(name, fn) env["hook_" .. name] = fn end
+env.CreateFont = function() return mock("font") end
+env.GetLocale = function() return "deDE" end
+env.MERCHANT_ITEMS_PER_PAGE = 10
+env.MerchantFrame = mock("MerchantFrame", {width = 336, selectedTab = 1, children = {}})
+for i = 1, 12 do env["MerchantItem" .. i] = mock("MerchantItem" .. i) end
+env.MerchantFrame_Update = function() end
+env.CharacterFrame = mock("CharacterFrame", {children = {mock("CharacterFrameCloseButton", {types = {Button = true}}),
+    mock("Tab", {types = {Button = true}, Left = mock("l"), Middle = mock("m"), Right = mock("r")})}})
+
+local loader
+local NRF = {Register = function(_, _, fn) loader = fn end}
+local function load(path)
+    local chunk = assert(loadfile(path, "t", env) or loadfile(path))
+    if setfenv then setfenv(chunk, env) end
+    chunk("NoRushFlow", NRF)
+end
+load("Shared/Aurora.lua")
+assert(NRF.SetAuroraVariant("dark") == "dark" and NRF.SetAuroraVariant("nonsense") == "aurora")
+
+local base = {Spacing = {inset = 12}, Color = {}, WHITE = "x"}
+local function pass() return mock("r") end
+for _, key in ipairs({"Border", "Divider", "Text", "Font", "Button", "Window", "Inset", "Close", "Check", "Select"}) do
+    base[key] = function(a) return a end
+end
+base.Border = function() return {} end
+local UI = {Style = base, Public = function() return true end,
+    Foreign = function(frame, fn) return pcall(fn, frame) end}
+local config = {account = {ui = {}}}
+env.hooksecurefunc = env.hooksecurefunc
+local chunk = loadfile("Retail/Modules/Skin/Blizzard.lua")
+if setfenv then setfenv(chunk, env) end
+chunk("NoRushFlow", NRF)
+loader("NoRushFlow", UI, config)
+assert(UI.BlizzardSkin, "module did not load")
+UI.BlizzardSkin.Apply()
+UI.BlizzardSkin.SetupMerchant()
+assert(env.MERCHANT_ITEMS_PER_PAGE == 20, "merchant page size")
+assert(env.MerchantItem20)
+env.hook_MerchantFrame_Update()
+assert(env.MerchantItem11.points and env.MerchantItem11.points > 0)
+assert(env.MerchantFrame.width > 336, "merchant frame widened")
+env.MerchantFrame.selectedTab = 2
+env.hook_MerchantFrame_Update()
+assert(env.MerchantFrame.width == 336 and env.MerchantItem20.hidden, "buyback restores layout")
+env.CharacterFrame.scripts.OnShow(env.CharacterFrame)
+print("blizzard skin smoke test pass")

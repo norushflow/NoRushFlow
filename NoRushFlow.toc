@@ -37,6 +37,7 @@ Retail\Modules\HUD\Style.lua
 Retail\Modules\HUD\Core.lua
 Retail\Modules\Setup\EditLayout.lua
 Retail\Modules\Tooltips.lua
+Retail\Modules\Skin\Blizzard.lua
 Forever\Locales\Menu\enUS.lua
 Forever\Locales\Menu\deDE.lua
 Forever\Modules\Menu\Core.lua
