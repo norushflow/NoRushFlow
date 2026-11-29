@@ -16,6 +16,7 @@ local function item(index) return _G["MerchantItem" .. index] end
 local function capture()
     if state.captured then return true end
     if not MerchantFrame or not item(1) or not item(2) or not item(3) then return false end
+    state.first = {item(1):GetPoint()}
     state.second = {item(2):GetPoint()}
     state.third = {item(3):GetPoint()}
     state.buyback = {}
@@ -37,18 +38,57 @@ local function createButtons()
     return true
 end
 
+-- The right page is a copy of the vendor window's own art, shifted by the window width, so both pages
+-- look like one piece. Regions that are anchored to other regions and the portrait are left out.
+local function cloneArt(target)
+    local count = 0
+    for _, region in ipairs({MerchantFrame:GetRegions()}) do
+        pcall(function()
+            if not region.IsObjectType or not region:IsObjectType("Texture") then return end
+            local name = region.GetName and region:GetName() or ""
+            if type(name) == "string" and name:find("Portrait") then return end
+            local clone = target:CreateTexture(nil, (region:GetDrawLayer()))
+            local atlas = region.GetAtlas and region:GetAtlas()
+            if atlas and atlas ~= "" then
+                clone:SetAtlas(atlas)
+            else
+                local file = region:GetTexture()
+                if file == nil then clone:Hide() return end
+                clone:SetTexture(file)
+                clone:SetTexCoord(region:GetTexCoord())
+            end
+            for index = 1, region:GetNumPoints() do
+                local point, relative, relativePoint, x, y = region:GetPoint(index)
+                if relative ~= MerchantFrame and relative ~= nil then error("anchored to a region") end
+                clone:SetPoint(point, target, relativePoint or point, x or 0, y or 0)
+            end
+            if region:GetNumPoints() == 0 then error("no anchor") end
+            local width, height = region:GetWidth(), region:GetHeight()
+            if region:GetNumPoints() < 2 and width and height then clone:SetSize(width, height) end
+            count = count + 1
+        end)
+    end
+    return count
+end
+
 local function createPanel()
     if panel then return panel end
-    local ok, frame = pcall(CreateFrame, "Frame", nil, MerchantFrame, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    local ok, frame = pcall(CreateFrame, "Frame", nil, MerchantFrame)
     if not ok or not frame then return end
-    if frame.SetBackdrop then
-        frame:SetBackdrop({bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
-            edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 16,
-            insets = {left = 4, right = 4, top = 4, bottom = 4}})
-        frame:SetBackdropColor(.06, .05, .04, .96)
-        frame:SetBackdropBorderColor(.8, .7, .5, 1)
-    end
     frame:SetFrameLevel(math.max(0, MerchantFrame:GetFrameLevel() - 1))
+    frame.cloned = cloneArt(frame)
+    if frame.cloned == 0 then
+        -- Fallback: a flat Blizzard-style panel.
+        local okBackdrop, backdrop = pcall(CreateFrame, "Frame", nil, frame, BackdropTemplateMixin and "BackdropTemplate" or nil)
+        if okBackdrop and backdrop and backdrop.SetBackdrop then
+            backdrop:SetAllPoints(frame)
+            backdrop:SetBackdrop({bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+                edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 16,
+                insets = {left = 4, right = 4, top = 4, bottom = 4}})
+            backdrop:SetBackdropColor(.06, .05, .04, .96)
+            backdrop:SetBackdropBorderColor(.8, .7, .5, 1)
+        end
+    end
     panel = frame
     return frame
 end
@@ -60,29 +100,30 @@ local function layout()
         and type(items) == "number" and items > 10
     local frame = createPanel()
     if wide then
-        local first, second = item(1), item(2)
-        local blockWidth = (second:GetRight() and first:GetLeft()) and (second:GetRight() - first:GetLeft()) or 316
+        local width = MerchantFrame:GetWidth() or 336
         if frame then
             frame:ClearAllPoints()
-            frame:SetPoint("TOPLEFT", MerchantFrame, "TOPRIGHT", -2, -8)
-            frame:SetPoint("BOTTOMLEFT", MerchantFrame, "BOTTOMRIGHT", -2, 76)
-            frame:SetWidth(blockWidth + GAP + 12)
+            frame:SetPoint("TOPLEFT", MerchantFrame, "TOPRIGHT", 0, 0)
+            frame:SetSize(width, MerchantFrame:GetHeight() or 444)
             frame:Show()
         end
+        local count = items - ((MerchantFrame.page or 1) - 1) * PER_PAGE
         for index = 11, PER_PAGE do
             local button = item(index)
             button:ClearAllPoints()
-            -- Blizzard fills buttons 11-20 but does not show them in Forever: show what the page holds.
-            if index <= items - ((MerchantFrame.page or 1) - 1) * PER_PAGE then button:Show() end
+            -- Blizzard fills buttons 11-20 but does not show them in Forever: show what the page holds,
+            -- hide empty slots.
+            if index <= count then button:Show() else button:Hide() end
             local slot = index - 10
+            local p = state.first
             if slot == 1 then
-                button:SetPoint("TOPLEFT", second, "TOPRIGHT", GAP + 4, 0)
+                button:SetPoint(p[1], MerchantFrame, p[3], (p[4] or 0) + width, p[5])
             elseif slot % 2 == 0 then
-                local p = state.second
-                button:SetPoint(p[1], item(index - 1), p[3], p[4], p[5])
+                local q = state.second
+                button:SetPoint(q[1], item(index - 1), q[3], q[4], q[5])
             else
-                local p = state.third
-                button:SetPoint(p[1], item(index - 2), p[3], p[4], p[5])
+                local q = state.third
+                button:SetPoint(q[1], item(index - 2), q[3], q[4], q[5])
             end
         end
     else

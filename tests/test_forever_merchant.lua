@@ -26,7 +26,13 @@ env.hooksecurefunc = function(n, fn) env["hook_" .. n] = fn end
 env.MERCHANT_ITEMS_PER_PAGE = 10; env.SlashCmdList = {}; env.print = function() end
 local count = 18
 env.GetMerchantNumItems = function() return count end
-env.MerchantFrame = mock("MerchantFrame", {selectedTab = 1})
+env.MerchantFrame = mock("MerchantFrame", {selectedTab = 1, width = 336, height = 444})
+local art = {IsObjectType = function() return true end, GetName = function() return "MerchantFrameTopLeft" end,
+    GetDrawLayer = function() return "BACKGROUND" end, GetAtlas = function() return nil end,
+    GetTexture = function() return "Interface\\Foo" end, GetTexCoord = function() return 0, 1, 0, 1 end,
+    GetNumPoints = function() return 1 end, GetPoint = function() return "TOPLEFT", env.MerchantFrame, "TOPLEFT", 0, 0 end,
+    GetWidth = function() return 256 end, GetHeight = function() return 256 end}
+env.MerchantFrame.GetRegions = function() return art end
 for i = 1, 12 do env["MerchantItem" .. i] = mock("MerchantItem" .. i) end
 env.MerchantFrame_Update = function() end
 local loader
