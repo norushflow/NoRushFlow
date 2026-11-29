@@ -87,6 +87,13 @@ end
 local function collectArt()
     if state.art then return end
     state.art = {}
+    -- Frame-based art (nine-slice border, backgrounds, insets) hides the panel as well.
+    for _, key in ipairs({"NineSlice", "Bg", "Inset", "TopTileStreaks", "TitleBg", "TitleContainerBg", "Background"}) do
+        local part = MerchantFrame[key] or _G["MerchantFrame" .. key]
+        if type(part) == "table" and part.SetAlpha then
+            state.art[#state.art + 1] = {region = part, alpha = part:GetAlpha()}
+        end
+    end
     for _, region in ipairs({MerchantFrame:GetRegions()}) do
         pcall(function()
             if region.IsObjectType and region:IsObjectType("Texture") then
@@ -133,12 +140,14 @@ local function showWide(width, items)
     collectArt()
     setArt(false)
     frame:ClearAllPoints()
-    frame:SetPoint("TOPLEFT", MerchantFrame, "TOPLEFT", 12, -8)
-    frame:SetPoint("BOTTOMRIGHT", MerchantFrame, "BOTTOMRIGHT", width - 12, 6)
+    -- Flush with the window's own border box (its art may extend beyond MerchantFrame's bounds).
+    local anchor = MerchantFrame.NineSlice or MerchantFrame
+    frame:SetPoint("TOPLEFT", anchor, "TOPLEFT", 0, 0)
+    frame:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMRIGHT", width, 0)
     frame:Show()
     local close = _G.MerchantFrameCloseButton or MerchantFrame.CloseButton
-    moveTo(close, "closePoints", "TOPRIGHT", frame, "TOPRIGHT", -2, -4)
-    moveTo(title(), "titlePoints", "TOP", frame, "TOP", 0, -14)
+    moveTo(close, "closePoints", "TOPRIGHT", frame, "TOPRIGHT", -2, -2)
+    moveTo(title(), "titlePoints", "TOP", frame, "TOP", 0, -12)
 
     local count = items - ((MerchantFrame.page or 1) - 1) * PER_PAGE
     for index = 11, 20 do
