@@ -17,7 +17,7 @@ local function mock(name, props)
         SetPoint = function(self, ...) self.points = (self.points or 0) + 1 end,
         HookScript = function(self, event, fn) self.scripts = self.scripts or {}; self.scripts[event] = fn end,
         GetNormalTexture = function() end, GetCheckedTexture = function() end,
-        CreateTexture = function() return mock("tex") end, CreateFontString = function() return mock("fs") end,
+        CreateTexture = function() return mock("tex") end, CreateLine = function() return mock("line") end, CreateFontString = function() return mock("fs") end,
         Hide = function(self) self.hidden = true end, Show = function(self) self.hidden = false end,
     }
     return setmetatable(obj, {__index = function(_, key)
@@ -63,8 +63,14 @@ for _, key in ipairs({"Border", "Divider", "Text", "Font", "Button", "Window", "
     base[key] = function(a) return a end
 end
 base.Border = function() return {} end
+-- Errors inside foreign-frame calls must fail the test: a swallowed error means "nothing is skinned".
+base.Window = function(frame) frame.windowed = true; return frame end
 local UI = {Style = base, Public = function() return true end,
-    Foreign = function(frame, fn) return pcall(fn, frame) end}
+    Foreign = function(frame, fn)
+        local ok, err = pcall(fn, frame)
+        if not ok then error(err, 0) end
+        return true
+    end}
 local config = {account = {ui = {}}}
 env.hooksecurefunc = env.hooksecurefunc
 local chunk = loadfile("Retail/Modules/Skin/Blizzard.lua")
@@ -87,4 +93,5 @@ env.MerchantFrame.selectedTab = 2
 env.hook_MerchantFrame_Update()
 assert(env.MerchantFrame.width == 336 and env.MerchantItem20.hidden, "buyback restores layout")
 env.CharacterFrame.scripts.OnShow(env.CharacterFrame)
+assert(env.CharacterFrame.auroraWindow, "CharacterFrame was not skinned")
 print("blizzard skin smoke test pass")
