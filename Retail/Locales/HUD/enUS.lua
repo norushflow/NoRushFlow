@@ -8,6 +8,7 @@ addon.L = {
     ["Norushflow-Preset übernehmen"] = "Apply Norushflow preset",
     ["Übernehmen"] = "Apply",
     ["Ohne Preset"] = "Skip preset",
+    ["Leertaste bestätigt Quest- und Gesprächsfenster"] = "Space confirms quest and gossip windows",
     ["Die persönlichen NoRushFlow-Spielsettings überschreiben WoW-Optionen für Gameplay, Grafik, Audio und Netzwerk. Manche Änderungen können auch andere Charaktere betreffen. Möchtest du sie übernehmen?"] = "The personal NoRushFlow game settings overwrite WoW gameplay, graphics, audio, and network options. Some changes may also affect other characters. Apply these settings?",
     ["Norushflow-Preset: %d von %d Optionen bestätigt."] = "Norushflow preset: %d of %d options confirmed.",
     ["Nicht lesbar: "] = "Could not read: ",
