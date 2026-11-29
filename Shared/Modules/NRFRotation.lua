@@ -7,6 +7,7 @@ local function tr(german, english) return de and german or english end
 local panel, title, nameBox, hint
 local controls = {rows={}, actions={}, mouseovers={}}
 local draft, editing, spells, resetMode
+local upcoming, previewOffset = {}, 0
 local leftPage, rightPage = 0, 0
 local draw
 -- Rotations are stored per class and specialization in the account database, so every
@@ -191,11 +192,11 @@ function NRF.GetRotationSpells()
     return list, byID
 end
 
--- Forever: spells of the class presets that are not learned yet, with their level. They are
--- listed greyed out and cannot be picked until the character reaches that level.
+-- Spells of the default sequence for this class that are not learned yet, with their level.
+-- They are shown in the preview below the steps, never in the pickable spell list.
 local function upcomingSpells(learned)
     local list = {}
-    local classes = NRF.RotationPresets and NRF.RotationPresets.Forever
+    local classes = NRF.RotationPresets and NRF.RotationPresets[Project.client]
     local data = classes and classes[currentClass() or ""]
     local level = UnitLevel("player")
     local levelOf = (C_Spell and C_Spell.GetSpellLevelLearned) or GetSpellLevelLearned
@@ -233,7 +234,9 @@ local function upcomingSpells(learned)
         end
         walk(group.heal)
     end
-    for _, group in pairs(data) do walk(group) end
+    walk(data.start)
+    local spec = currentSpec()
+    if type(spec) == "number" then walk(data[spec]) end
     table.sort(list, function(a, b)
         if a.level ~= b.level then return a.level < b.level end
         return a.name < b.name
@@ -243,9 +246,7 @@ end
 
 local function start(index)
     editing, draft, spells = index, {}, NRF.GetRotationSpells()
-    if Project.client == "Forever" then
-        for _, spell in ipairs(upcomingSpells(spells)) do spells[#spells + 1] = spell end
-    end
+    upcoming, previewOffset = upcomingSpells(spells), 0
     local old = records()[index]
     resetMode=old and old.resetMode or "none"
     if old then
@@ -720,23 +721,17 @@ if NATIVE then
     function blizzard.Inset(frame)
         local layout = NineSliceUtil and NineSliceUtil.GetLayout and NineSliceUtil.GetLayout("InsetFrameTemplate")
         if not layout then return base.Inset(frame) end
-        local marble = frame:CreateTexture(nil, "BACKGROUND", nil, -6)
-        marble:SetPoint("TOPLEFT", 3, -3)
-        marble:SetPoint("BOTTOMRIGHT", -3, 3)
-        marble:SetTexture("Interface\\FrameGeneral\\UI-Background-Marble")
-        if marble.SetHorizTile then marble:SetHorizTile(true) end
-        if marble.SetVertTile then marble:SetVertTile(true) end
-        local shade = frame:CreateTexture(nil, "BACKGROUND", nil, -5)
+        local shade = frame:CreateTexture(nil, "BACKGROUND", nil, -6)
         shade:SetPoint("TOPLEFT", 3, -3)
         shade:SetPoint("BOTTOMRIGHT", -3, 3)
-        shade:SetColorTexture(0, 0, 0, .55)
+        shade:SetColorTexture(.04, .035, .03, .94)
         NineSliceUtil.ApplyLayout(frame, layout)
         return frame
     end
     Menu = blizzard
 end
 local C = Menu.Color
-local WIDTH, MIN_HEIGHT, HEADER = 680, 520, 50
+local WIDTH, MIN_HEIGHT, HEADER = 680, 600, 50
 local PAD, GAP, FOOT = 16, 16, 64
 local LEFT_W = 260
 local RIGHT_X = PAD + LEFT_W + GAP
@@ -748,8 +743,10 @@ local ICON_REMOVE = "Interface\\Buttons\\UI-GroupLoot-Pass-Up"
 local height = MIN_HEIGHT
 local subtitle, spellHeading, stepHeading, resetLabel, searchBox, emptyText
 local spellCount, stepCount, sequenceCount, priorityText
+local previewHeading, previewCount, previewEmpty
+local PREVIEW_ROW, PREVIEW_H = 26, 120
 local STEP_TOP = HEADER + 98
-local insets, pools, modeButtons, footer = {}, {sequence={}, spell={}, step={}}, {}, {}
+local insets, pools, modeButtons, footer = {}, {sequence={}, spell={}, step={}, preview={}}, {}, {}
 local filter = ""
 local spellOffset = 0
 local visible
@@ -796,7 +793,8 @@ local function inset(x, y, w)
 end
 
 local function capacity(frame, rowHeight)
-    return math.max(1, math.floor((height - frame.top - FOOT - 8) / rowHeight))
+    if frame.fixedRows then return frame.fixedRows end
+    return math.max(1, math.floor((height - frame.top - (frame.bottom or FOOT) - 8) / rowHeight))
 end
 
 local function scroll(frame, setter, getter, total, rowHeight)
@@ -976,18 +974,12 @@ local function drawSpells()
             row:SetHeight(ROW_H - 2)
             row.icon:SetTexture(spell.icon or questionIcon)
             row.label:SetText(spell.name)
-            row.label:SetTextColor(unpack(spell.locked and C.disabled or spell.assistant and C.mint or C.text))
-            row.icon:SetDesaturated(spell.locked and true or false)
-            row.icon:SetAlpha(spell.locked and .55 or 1)
-            row.label:SetPoint("RIGHT", spell.locked and row.detail or row, spell.locked and "LEFT" or "RIGHT",
-                spell.locked and -6 or -8, 0)
-            row.detail:SetText(spell.locked and tr("ab Stufe ", "level ") .. spell.level or "")
-            row.detail:SetTextColor(unpack(C.disabled))
-            row:SetEnabled(not spell.locked)
+            row.label:SetTextColor(unpack(spell.assistant and C.mint or C.text))
+            row.detail:SetText("")
             row:RegisterForDrag()
             row:SetScript("OnDragStart", nil)
             row:SetScript("OnClick", function()
-                if not draft or spell.locked then return end
+                if not draft then return end
                 draft[#draft + 1] = spell
                 rightPage = math.max(0, #draft - capacity(insets.step, STEP_H))
                 draw()
@@ -996,6 +988,33 @@ local function drawSpells()
         end
     end
     setCount(spellCount, #list, tr("Zauber", "spell"), tr("Zauber", "spells"))
+end
+
+local function drawPreview()
+    local rows = capacity(insets.preview, PREVIEW_ROW)
+    previewOffset = math.max(0, math.min(previewOffset, math.max(0, #upcoming - rows)))
+    for slot = 1, rows do
+        local spell = upcoming[previewOffset + slot]
+        if spell then
+            local row = listRow("preview", insets.preview, slot)
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", 4, -4 - (slot - 1) * PREVIEW_ROW)
+            row:SetPoint("TOPRIGHT", -4, -4 - (slot - 1) * PREVIEW_ROW)
+            row:SetHeight(PREVIEW_ROW - 2)
+            row.icon:SetTexture(spell.icon or questionIcon)
+            row.icon:SetDesaturated(true)
+            row.icon:SetAlpha(.6)
+            row.label:SetText(spell.name)
+            row.label:SetTextColor(unpack(C.disabled))
+            row.label:SetPoint("RIGHT", row.detail, "LEFT", -6, 0)
+            row.detail:SetText(tr("ab Stufe ", "level ") .. spell.level)
+            row.detail:SetTextColor(unpack(C.disabled))
+            row:EnableMouse(false)
+            row:Show()
+        end
+    end
+    setCount(previewCount, #upcoming, tr("Zauber", "spell"), tr("Zauber", "spells"))
+    previewEmpty:SetShown(#upcoming == 0)
 end
 
 local function replaceStep(i, changes)
@@ -1115,6 +1134,7 @@ draw = function()
     end
     drawSpells()
     drawSteps()
+    drawPreview()
 end
 
 local function build()
@@ -1182,10 +1202,7 @@ local function build()
     searchBox:SetScript("OnEscapePressed", function(self) self:SetText("") self:ClearFocus() end)
     searchBox:SetScript("OnEnterPressed", function(self)
         self:ClearFocus()
-        local first
-        for _, spell in ipairs(filteredSpells()) do
-            if not spell.locked then first = spell break end
-        end
+        local first = filteredSpells()[1]
         if first and draft then
             draft[#draft + 1] = first
             rightPage = math.max(0, #draft - capacity(insets.step, STEP_H))
@@ -1233,6 +1250,24 @@ local function build()
     insets.step = inset(RIGHT_X, STEP_TOP, RIGHT_W)
     scroll(insets.step, function(v) rightPage = v end, function() return rightPage end,
         function() return draft and #draft or 0 end, STEP_H)
+    insets.preview = inset(RIGHT_X, 0, RIGHT_W)
+    insets.preview:ClearAllPoints()
+    insets.preview:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", RIGHT_X, FOOT)
+    insets.preview:SetHeight(PREVIEW_H)
+    insets.preview.fixedRows = math.floor((PREVIEW_H - 8) / PREVIEW_ROW)
+    scroll(insets.preview, function(v) previewOffset = v end, function() return previewOffset end,
+        function() return #upcoming end, PREVIEW_ROW)
+    insets.step:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", RIGHT_X, FOOT + PREVIEW_H + 26)
+    insets.step.bottom = FOOT + PREVIEW_H + 26
+    previewHeading = text(panel, "small", C.amber)
+    previewHeading:SetPoint("BOTTOMLEFT", insets.preview, "TOPLEFT", 2, 4)
+    previewHeading:SetText(tr("Kommt später dazu · Standardfolge", "Added later · default sequence"))
+    previewCount = text(panel, "small", C.muted)
+    previewCount:SetJustifyH("RIGHT")
+    previewCount:SetPoint("BOTTOMRIGHT", insets.preview, "TOPRIGHT", -2, 4)
+    previewEmpty = text(insets.preview, "small", C.muted)
+    previewEmpty:SetPoint("CENTER")
+    previewEmpty:SetText(tr("Keine weiteren Zauber vorgesehen.", "No further spells planned."))
     stepHeading = text(panel, "small", C.amber)
     stepHeading:SetPoint("BOTTOMLEFT", insets.step, "TOPLEFT", 2, 4)
     stepHeading:SetWidth(RIGHT_W - 74)
@@ -1257,7 +1292,8 @@ local function build()
     footer.save:SetText(tr("Speichern", "Save"))
     footer.save:SetScript("OnClick", save)
     for _, region in ipairs({spellHeading, spellCount, searchBox, insets.spell, nameLabel, nameBox, resetLabel,
-        insets.step, stepHeading, stepCount, priorityText, footer.back, footer.save}) do
+        insets.step, stepHeading, stepCount, priorityText, footer.back, footer.save,
+        insets.preview, previewHeading, previewCount}) do
         visible.edit[#visible.edit + 1] = region
     end
 
