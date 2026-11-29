@@ -258,6 +258,15 @@ events:SetScript("OnEvent", function(self, event, name)
             rotationClaim = nrf.rotationClaim
             SlashCmdList.NRFROTATION = rotationClaim
         end
+        -- An older BuddyRotation that still got the rotation first is switched off for the next
+        -- login, so NoRushFlow is the main addon from then on.
+        nrf.DisableOlderBuddy = function()
+            local disable = C_AddOns and C_AddOns.DisableAddOn or DisableAddOn
+            if disable and isLoaded("BuddyRotation") then
+                disable("BuddyRotation")
+                return true
+            end
+        end
         if isLoaded("BuddyRotation") then importStandaloneRotation(nrf) end
         loadComponent("NRF", nrf)
         nrf.Initialize()

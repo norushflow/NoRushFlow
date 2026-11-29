@@ -1232,8 +1232,13 @@ function NRF.InitializeRotation()
     if SlashCmdList.BUDDYROTATION then
         -- An older BuddyRotation claimed the rotation before NoRushFlow could. Two editors would
         -- fight over the same macros, so stay dormant and ask for the update.
-        print(tr("NoRushFlow: Eine ältere BuddyRotation ist aktiv. Bitte BuddyRotation aktualisieren oder deaktivieren, dann übernimmt NoRushFlow die Rotationen.",
-            "NoRushFlow: An older BuddyRotation is active. Update or disable BuddyRotation so NoRushFlow can manage rotations."))
+        if NRF.DisableOlderBuddy and NRF.DisableOlderBuddy() then
+            print(tr("NoRushFlow: Eine ältere BuddyRotation war aktiv und wurde deaktiviert. Nach /reload übernimmt NoRushFlow die Rotationen.",
+                "NoRushFlow: An older BuddyRotation was active and has been disabled. After /reload NoRushFlow manages the rotations."))
+        else
+            print(tr("NoRushFlow: Eine ältere BuddyRotation ist aktiv. Bitte BuddyRotation aktualisieren oder deaktivieren, dann übernimmt NoRushFlow die Rotationen.",
+                "NoRushFlow: An older BuddyRotation is active. Update or disable BuddyRotation so NoRushFlow can manage rotations."))
+        end
         return
     end
     SLASH_NRFROTATIONQUIET1="/nq"

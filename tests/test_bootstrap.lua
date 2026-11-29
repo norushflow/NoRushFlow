@@ -470,6 +470,10 @@ for _, client in ipairs({ 16001, 120105 }) do
     assert(mine.rotations[1] ~= standaloneData.rotations[1] and #standaloneData.rotations == 1)
     assert(addon.rotationClaim and rotated.SlashCmdList.NRFROTATION == addon.rotationClaim,
         "NoRushFlow must claim the rotation before BuddyRotation's login handler runs")
+    local disabled
+    rotated.C_AddOns.DisableAddOn = function(name) disabled = name end
+    assert(addon.DisableOlderBuddy() and disabled == "BuddyRotation",
+        "an older BuddyRotation that took the rotation must be switched off")
     local started = 0
     addon.InitializeRotation = function() started = started + 1 end
     addon.InitializeGatherHighlight = nil
