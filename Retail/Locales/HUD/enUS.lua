@@ -25,6 +25,7 @@ addon.L = {
     ["Aktiver Layoutindex: "] = "Active layout index: ",
     ["NoRushFlow einrichten"] = "Set up NoRushFlow",
     ["Design"] = "Design",
+    ["Beispieltext"] = "Sample text",
     ["Aurora Dark"] = "Aurora Dark",
     ["Design gespeichert. Mit /reload anwenden."] = "Design saved. Apply it with /reload.",
     ["AzerothBuddyUI-Layout: "] = "AzerothBuddyUI layout: ",
