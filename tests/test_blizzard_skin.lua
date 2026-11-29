@@ -39,6 +39,8 @@ env.hooksecurefunc = function(name, fn) env["hook_" .. name] = fn end
 env.CreateFont = function() return mock("font") end
 env.GetLocale = function() return "deDE" end
 env.MERCHANT_ITEMS_PER_PAGE = 10
+local merchantItems = 18
+env.GetMerchantNumItems = function() return merchantItems end
 env.MerchantFrame = mock("MerchantFrame", {width = 336, selectedTab = 1, children = {}})
 for i = 1, 12 do env["MerchantItem" .. i] = mock("MerchantItem" .. i) end
 env.MerchantFrame_Update = function() end
@@ -77,6 +79,10 @@ assert(env.MerchantItem20)
 env.hook_MerchantFrame_Update()
 assert(env.MerchantItem11.points and env.MerchantItem11.points > 0)
 assert(env.MerchantFrame.width > 336, "merchant frame widened")
+merchantItems = 8
+env.MerchantFrame.selectedTab = 1
+env.hook_MerchantFrame_Update()
+assert(env.MerchantFrame.width == 336, "few items keep the normal width")
 env.MerchantFrame.selectedTab = 2
 env.hook_MerchantFrame_Update()
 assert(env.MerchantFrame.width == 336 and env.MerchantItem20.hidden, "buyback restores layout")
