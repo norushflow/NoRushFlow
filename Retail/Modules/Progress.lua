@@ -1,8 +1,19 @@
 local _, NRF = ...
 NRF.Register("Retail", "UI", function(...)
-local _, UI = ...
+local _, UI, config = ...
 local Style = UI.Style
-local Color = Style.Color
+local skinOn = not (config and config.account and config.account.ui and config.account.ui.blizzardSkin == false)
+local Aurora = NRF.AuroraMenu(Style)
+-- Aurora/Aurora Dark palette (tables follow the chosen variant); old colours when the skin is off.
+local P = Aurora.Palette
+local function soft(color, alpha) return {color[1], color[2], color[3], alpha} end
+local function xpColor(rested)
+    if not skinOn then return rested and {.25,.48,.72,.85} or {.55,.35,.70,.85} end
+    return soft(rested and P.info or P.mint, .85)
+end
+local function otherColor() return skinOn and soft(P.amber, .85) or Style.Color.bronze end
+local function backColor() return skinOn and P.sunken or Style.Color.inset end
+local function edgeColor() return skinOn and P.rim or Style.Color.border end
 local HEIGHT, GAP = 14, 4
 -- Retain Blizzard's XP, renown, friendship/paragon, visibility and tooltip logic.
 -- Only the two native display containers and their artwork are arranged here.
@@ -54,19 +65,18 @@ function UI.PositionProgress()
             end
             if status then
                 status:SetStatusBarTexture(Style.WHITE)
-                if bar.isExpBar then
-                    if GetRestState()==1 then status:SetStatusBarColor(.25,.48,.72,.85)
-                    else status:SetStatusBarColor(.55,.35,.70,.85) end
-                else status:SetStatusBarColor(unpack(Color.bronze)) end
+                if bar.isExpBar then status:SetStatusBarColor(unpack(xpColor(GetRestState()==1)))
+                else status:SetStatusBarColor(unpack(otherColor())) end
                 if status.Background then
                     status.Background:SetTexture(Style.WHITE)
-                    status.Background:SetVertexColor(unpack(Color.inset))
+                    status.Background:SetVertexColor(unpack(backColor()))
                 end
                 if not bar.abuiProgressBorder then
                     local border=UI.Panel(bar,1,1)
-                    border:SetAllPoints(bar);border:SetBackdropColor(unpack(Color.transparent))
+                    border:SetAllPoints(bar);border:SetBackdropColor(unpack(Style.Color.transparent))
                     border:EnableMouse(false);bar.abuiProgressBorder=border
                 end
+                bar.abuiProgressBorder:SetBackdropBorderColor(unpack(edgeColor()))
             end
             if bar.OverlayFrame and bar.OverlayFrame.Text then
                 Style.Font(bar.OverlayFrame.Text, "small", "OUTLINE")
@@ -85,6 +95,7 @@ function UI.PositionProgress()
     end
     end)
     UI.progressBusy = nil
+    if UI.MinimapBar then UI.MinimapBar.Anchor() end
 end
 
 function UI.CreateHolyPower()
@@ -144,7 +155,7 @@ function UI.StyleRestedXP(bar)
     end
     tick:SetAlpha(1)
     fill:SetTexture(Style.WHITE)
-    fill:SetVertexColor(.25,.48,.72,.35)
+    fill:SetVertexColor(unpack(skinOn and soft(P.info, .30) or {.25,.48,.72,.35}))
     fill:SetAlpha(1)
     fill:ClearAllPoints()
     fill:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", 0, 0)

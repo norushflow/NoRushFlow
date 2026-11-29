@@ -67,6 +67,7 @@ Retail\Modules\UnitFrames\Units.lua
 Retail\Modules\NameplateQuestProgress.lua
 Retail\Modules\QuestSpace.lua
 Retail\Modules\Progress.lua
+Retail\Modules\MinimapButtons.lua
 Retail\Modules\Castbars.lua
 Retail\Modules\ClassPower.lua
 Retail\Modules\Skyriding.lua

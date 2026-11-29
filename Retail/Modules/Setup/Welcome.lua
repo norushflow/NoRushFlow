@@ -463,7 +463,7 @@ function UI.ShowWelcome(force)
     if InCombatLockdown() then return end
     if not UI.welcome then
         local panel = CreateFrame("Frame", nil, UIParent)
-        panel:SetSize(480, 560)
+        panel:SetSize(480, 592)
         Style.Window(panel, 56)
         panel:SetPoint("CENTER", UIParent, "CENTER", 0, 70)
         panel:SetFrameStrata("DIALOG")
@@ -491,6 +491,19 @@ function UI.ShowWelcome(force)
         questSpace:SetChecked(not UI.QuestSpace or UI.QuestSpace.IsEnabled())
         questSpace:SetScript("OnClick", function(self)
             if UI.QuestSpace then UI.QuestSpace.SetEnabled(self:GetChecked()) else uiDB.questSpace = self:GetChecked() and true or false end
+        end)
+        local minimapBar = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+        Style.Check(minimapBar)
+        minimapBar:SetSize(26, 26)
+        minimapBar:SetPoint("BOTTOM", panel, "BOTTOM", -130, 298)
+        local bar = UI.MinimapBar
+        local conflict = bar and bar.Conflict()
+        minimapBar.Text:SetText(conflict and (L["Minimap-Knopfleiste"] .. " (" .. conflict .. ")") or L["Minimap-Knopfleiste (Addon-Icons einsammeln)"])
+        minimapBar:SetChecked(bar and bar.IsEnabled() or false)
+        if conflict or not bar then minimapBar:Disable() end
+        minimapBar:SetScript("OnClick", function(self)
+            if bar then bar.SetEnabled(self:GetChecked()) end
+            UI.Message(L["Design gespeichert. Mit /reload anwenden."])
         end)
         local variantButtons = {}
         -- Miniature window in the colours of one variant, so the choice is visible before the reload.
