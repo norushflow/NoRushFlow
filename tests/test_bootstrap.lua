@@ -226,7 +226,8 @@ do
         function frame:Hide() self.shown = false end
         return frame
     end
-    local style = foreverProject.AuroraMenu(foreverNS.UI.Style)
+    local style = foreverProject.NativeMenu(foreverNS.UI.Style)
+    foreverProject.WindowPortrait = function() end
     style.Window = function(frame, height) frame.headerHeight = height end
     style.Text = widget
     style.Button = function(button) return button end
