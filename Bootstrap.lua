@@ -183,6 +183,7 @@ local function handOffRotation(nrf)
             if entry.key and not byKey[entry.key] then
                 rotations[#rotations + 1] = copy(entry)
                 byKey[entry.key] = true
+                standalone.rotationsMigrated = nil
             end
         end
         standalone.rotations = rotations
