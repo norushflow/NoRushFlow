@@ -191,8 +191,61 @@ function NRF.GetRotationSpells()
     return list, byID
 end
 
+-- Forever: spells of the class presets that are not learned yet, with their level. They are
+-- listed greyed out and cannot be picked until the character reaches that level.
+local function upcomingSpells(learned)
+    local list = {}
+    local classes = NRF.RotationPresets and NRF.RotationPresets.Forever
+    local data = classes and classes[currentClass() or ""]
+    local level = UnitLevel("player")
+    local levelOf = (C_Spell and C_Spell.GetSpellLevelLearned) or GetSpellLevelLearned
+    if type(data) ~= "table" or not Bars.Number(level) or not levelOf then return list end
+    local seen = {}
+    for _, spell in ipairs(learned) do seen[spell.name] = true end
+    local function consider(id)
+        if not Bars.Number(id) then return end
+        local ok, required = pcall(levelOf, id)
+        if not (ok and Bars.Number(required) and required > level) then return end
+        local name, icon
+        if C_Spell and C_Spell.GetSpellInfo then
+            local okInfo, info = pcall(C_Spell.GetSpellInfo, id)
+            if okInfo and type(info) == "table" then name, icon = info.name, info.iconID end
+        end
+        if not name and GetSpellInfo then
+            local okInfo, n, _, i = pcall(GetSpellInfo, id)
+            if okInfo then name, icon = n, i end
+        end
+        if Bars.Text(name) and not seen[name] then
+            seen[name] = true
+            list[#list + 1] = {name = name, icon = icon, level = required, locked = true}
+        end
+    end
+    local function walk(group)
+        if type(group) ~= "table" then return end
+        for _, key in ipairs({"once", "cycle", "cd"}) do
+            for _, entry in ipairs(group[key] or {}) do
+                if type(entry) == "table" then
+                    for _, id in ipairs(entry) do consider(id) end
+                else
+                    consider(entry)
+                end
+            end
+        end
+        walk(group.heal)
+    end
+    for _, group in pairs(data) do walk(group) end
+    table.sort(list, function(a, b)
+        if a.level ~= b.level then return a.level < b.level end
+        return a.name < b.name
+    end)
+    return list
+end
+
 local function start(index)
     editing, draft, spells = index, {}, NRF.GetRotationSpells()
+    if Project.client == "Forever" then
+        for _, spell in ipairs(upcomingSpells(spells)) do spells[#spells + 1] = spell end
+    end
     local old = records()[index]
     resetMode=old and old.resetMode or "none"
     if old then
@@ -621,6 +674,67 @@ end
 -- searchable spell list on the left and the ordered steps on the right. All lists scroll with
 -- the mouse wheel; one click on a spell appends it as the next step.
 local Menu = Project.AuroraMenu(NRF.Style)
+-- Forever keeps the classic Blizzard look: native frame, buttons, check boxes and fonts in
+-- gold and parchment tones. Retail keeps Aurora. Only the look differs, never the behaviour.
+local NATIVE = Project.client == "Forever"
+if NATIVE then
+    local base = NRF.Style
+    local gold, white, grey = {1, .82, 0, 1}, {1, 1, 1, 1}, {.5, .5, .5, 1}
+    local fonts = {title = "GameFontNormalLarge", heading = "GameFontNormal", body = "GameFontHighlight",
+        small = "GameFontHighlightSmall"}
+    local blizzard = setmetatable({}, {__index = base})
+    blizzard.Color = setmetatable({
+        gold = gold, amber = gold, text = white, muted = {.78, .72, .6, 1}, disabled = grey,
+        mint = {.4, .82, 1, 1}, highlight = {1, .82, 0, .22},
+    }, {__index = base.Color})
+    function blizzard.Text(parent, role, color)
+        local fs = parent:CreateFontString(nil, "OVERLAY", fonts[role] or fonts.body)
+        local heading = role == "title" or role == "heading"
+        local tint = color or (heading and gold or white)
+        fs:SetTextColor(tint[1], tint[2], tint[3], tint[4] or 1)
+        return fs
+    end
+    function blizzard.Button(button)
+        if button.SetNormalFontObject then
+            button:SetNormalFontObject(GameFontNormal)
+            button:SetHighlightFontObject(GameFontHighlight)
+            button:SetDisabledFontObject(GameFontDisable)
+        end
+        return button
+    end
+    function blizzard.Select(button, selected)
+        if selected then button:LockHighlight() else button:UnlockHighlight() end
+    end
+    function blizzard.Close(button) return button end
+    function blizzard.EditBox(box) return box end
+    function blizzard.Check(button)
+        local label = button.Text or button.text
+        if label and type(label) ~= "function" and label.SetFontObject then label:SetFontObject(GameFontHighlightSmall) end
+        return button
+    end
+    -- Window and inset use Blizzard's own bevelled frame pieces where the client has them.
+    function blizzard.Window(frame, headerHeight)
+        base.Window(frame, headerHeight)
+        return frame
+    end
+    function blizzard.Inset(frame)
+        local layout = NineSliceUtil and NineSliceUtil.GetLayout and NineSliceUtil.GetLayout("InsetFrameTemplate")
+        if not layout then return base.Inset(frame) end
+        local marble = frame:CreateTexture(nil, "BACKGROUND", nil, -6)
+        marble:SetPoint("TOPLEFT", 3, -3)
+        marble:SetPoint("BOTTOMRIGHT", -3, 3)
+        marble:SetTexture("Interface\\FrameGeneral\\UI-Background-Marble")
+        if marble.SetHorizTile then marble:SetHorizTile(true) end
+        if marble.SetVertTile then marble:SetVertTile(true) end
+        local shade = frame:CreateTexture(nil, "BACKGROUND", nil, -5)
+        shade:SetPoint("TOPLEFT", 3, -3)
+        shade:SetPoint("BOTTOMRIGHT", -3, 3)
+        shade:SetColorTexture(0, 0, 0, .55)
+        NineSliceUtil.ApplyLayout(frame, layout)
+        return frame
+    end
+    Menu = blizzard
+end
 local C = Menu.Color
 local WIDTH, MIN_HEIGHT, HEADER = 680, 520, 50
 local PAD, GAP, FOOT = 16, 16, 64
@@ -704,7 +818,12 @@ local function listRow(pool, parent, index)
     row.stripe:SetColorTexture(C.inset[1], C.inset[2], C.inset[3], index % 2 == 0 and .9 or .35)
     local hover = row:CreateTexture(nil, "HIGHLIGHT")
     hover:SetAllPoints()
-    hover:SetColorTexture(unpack(C.highlight))
+    if NATIVE then
+        hover:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+        hover:SetBlendMode("ADD")
+    else
+        hover:SetColorTexture(unpack(C.highlight))
+    end
     row.icon = row:CreateTexture(nil, "ARTWORK")
     row.icon:SetSize(22, 22)
     row.icon:SetPoint("LEFT", 6, 0)
@@ -725,10 +844,12 @@ local function iconButton(parent, texture, tip)
     b:SetNormalTexture(texture)
     b:SetHighlightTexture(texture, "ADD")
     local normal, highlight = b:GetNormalTexture(), b:GetHighlightTexture()
-    normal:SetDesaturated(true)
-    normal:SetVertexColor(.74, .88, .83, 1)
-    highlight:SetDesaturated(true)
-    highlight:SetVertexColor(unpack(C.highlight))
+    if not NATIVE then
+        normal:SetDesaturated(true)
+        normal:SetVertexColor(.74, .88, .83, 1)
+        highlight:SetDesaturated(true)
+        highlight:SetVertexColor(unpack(C.highlight))
+    end
     tooltip(b, tip)
     return b
 end
@@ -855,12 +976,18 @@ local function drawSpells()
             row:SetHeight(ROW_H - 2)
             row.icon:SetTexture(spell.icon or questionIcon)
             row.label:SetText(spell.name)
-            row.label:SetTextColor(unpack(spell.assistant and C.mint or C.text))
-            row.detail:SetText("")
+            row.label:SetTextColor(unpack(spell.locked and C.disabled or spell.assistant and C.mint or C.text))
+            row.icon:SetDesaturated(spell.locked and true or false)
+            row.icon:SetAlpha(spell.locked and .55 or 1)
+            row.label:SetPoint("RIGHT", spell.locked and row.detail or row, spell.locked and "LEFT" or "RIGHT",
+                spell.locked and -6 or -8, 0)
+            row.detail:SetText(spell.locked and tr("ab Stufe ", "level ") .. spell.level or "")
+            row.detail:SetTextColor(unpack(C.disabled))
+            row:SetEnabled(not spell.locked)
             row:RegisterForDrag()
             row:SetScript("OnDragStart", nil)
             row:SetScript("OnClick", function()
-                if not draft then return end
+                if not draft or spell.locked then return end
                 draft[#draft + 1] = spell
                 rightPage = math.max(0, #draft - capacity(insets.step, STEP_H))
                 draw()
@@ -999,10 +1126,16 @@ local function build()
     title = Menu.Text(panel, "title")
     title:SetPoint("TOPLEFT", PAD, -12)
     title:SetText("NoRushFlow · Rotation")
+    if NATIVE then
+        -- Centred in Blizzard's own title bar.
+        title:SetFontObject(GameFontNormal)
+        title:ClearAllPoints()
+        title:SetPoint("TOP", panel, "TOP", 0, -5)
+    end
     subtitle = text(panel, "small", C.muted)
     subtitle:SetPoint("TOPLEFT", PAD, -34)
     local close = Menu.Close(CreateFrame("Button", nil, panel, "UIPanelCloseButton"))
-    close:SetPoint("TOPRIGHT", -3, -3)
+    close:SetPoint("TOPRIGHT", NATIVE and 2 or -3, NATIVE and 1 or -3)
     close:SetScript("OnClick", function() panel:Hide() end)
     visible = {list = {}, edit = {}}
 
@@ -1049,7 +1182,10 @@ local function build()
     searchBox:SetScript("OnEscapePressed", function(self) self:SetText("") self:ClearFocus() end)
     searchBox:SetScript("OnEnterPressed", function(self)
         self:ClearFocus()
-        local first = filteredSpells()[1]
+        local first
+        for _, spell in ipairs(filteredSpells()) do
+            if not spell.locked then first = spell break end
+        end
         if first and draft then
             draft[#draft + 1] = first
             rightPage = math.max(0, #draft - capacity(insets.step, STEP_H))
@@ -1186,7 +1322,7 @@ local function attach(book)
     local resize=header.MaximizeMinimizeButton or header.MaximizeMinimizeFrame
     -- The title controls can sit outside the clipped spellbook content frame.
     local owner=close and close:GetParent() or header
-    local tab=Menu.Button(CreateFrame("Button",nil,owner))
+    local tab=Menu.Button(CreateFrame("Button",nil,owner,NATIVE and "UIPanelButtonTemplate" or nil))
     tab:SetSize(112,22)
     tab:SetText("Rotation")
     tab:SetFrameStrata(close and close:GetFrameStrata() or header:GetFrameStrata())
