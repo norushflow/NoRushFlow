@@ -113,7 +113,7 @@ function UI.CreateClassPower()
                     -- Direkt auf den oberen Rand der Lebensleiste, nicht der ganzen Plakette.
                     local unitFrame = frame.UnitFrame
                     local bar = unitFrame and not unitFrame:IsForbidden() and unitFrame.healthBar
-                    nameplatePoints:SetPoint("CENTER", bar or frame, "TOP", 0, 0)
+                    nameplatePoints:SetPoint("CENTER", bar or frame, "TOP", 0, 7)
                 end)
                 nameplatePoints.nameplate = anchored and plate or nil
             end
