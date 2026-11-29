@@ -305,6 +305,12 @@ SlashCmdList.AZEROTHBUDDYUI = function(message)
         ReloadUI()
     elseif not UI.started then
         UI.Message(L["Deaktiviert. Mit /nrf setup einschalten."])
+    elseif command == "groupframes off" or command == "groupframes on" then
+        local enabled = command == "groupframes on"
+        if (uiDB.groupFrames ~= false) ~= enabled then
+            uiDB.groupFrames = enabled
+            ReloadUI()
+        end
     elseif command == "raidtest" or command:match("^raidtest%s") then
         UI.RaidTest(command:match("^raidtest%s*(.*)$"))
     elseif command == "skyriding" then
@@ -313,7 +319,7 @@ SlashCmdList.AZEROTHBUDDYUI = function(message)
         uiDB.positions = {}
         UI.ApplyLayout()
     else
-        UI.Message(L["/nrf ui reset · raidtest 20 · raidtest off · blizzard · off · on · layoutstatus · presetstatus."])
+        UI.Message(L["/nrf ui reset · groupframes off/on · raidtest 20 · raidtest off · blizzard · off · on · layoutstatus · presetstatus."])
     end
 end
 end)

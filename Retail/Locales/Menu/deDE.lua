@@ -255,4 +255,9 @@ L["Übernahme wird geprüft; weiter vorgemerkt."] = "Übernahme wird geprüft; w
 L["Übersicht"] = "Übersicht"
 
 addon.L["/nrf delves · /nrf delves valeera · /nrf delves entspannt|sicher|tempo · /nrf delves auto · /nrf delves unlock|lock · /nrf delves scale 1.1 · /nrf delves combat 12 · /nrf delves alpha 95 · /nrf delves reset"] = "/nrf delves · /nrf delves valeera · /nrf delves entspannt|sicher|tempo · /nrf delves auto · /nrf delves unlock|lock · /nrf delves scale 1.1 · /nrf delves combat 12 · /nrf delves alpha 95 · /nrf delves reset"
+addon.L["UI-Optionen"] = "UI-Optionen"
+addon.L["Gruppenfenster gespeichert. Mit /reload anwenden."] = "Gruppenfenster gespeichert. Mit /reload anwenden."
+addon.L["Eigene Gruppen- und Raidfenster"] = "Eigene Gruppen- und Raidfenster"
+addon.L["Raidtest"] = "Raidtest"
+addon.L["Aus"] = "Aus"
 end)

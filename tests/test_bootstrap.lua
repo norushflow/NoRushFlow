@@ -1,3 +1,38 @@
+-- Permissive widget for tests that build real windows. Template regions such as
+-- button.Left stay absent; visibility and parents are tracked.
+local numbers = { GetWidth = 1920, GetHeight = 1080, GetStringHeight = 24, GetStringWidth = 100,
+    GetFrameLevel = 1, GetEffectiveScale = 1, GetRight = 1000, NumLines = 0 }
+local function widget(kind)
+    local object = { kind = kind, scripts = {}, shown = true }
+    return setmetatable(object, { __index = function(self, key)
+        if type(key) ~= "string" or not key:match("^%u") then return nil end
+        if key == "Text" and kind == "CheckButton" then
+            local label = widget("FontString")
+            rawset(self, key, label)
+            return label
+        end
+        if numbers[key] then return function() return numbers[key] end end
+        if key == "SetScript" then return function(_, name, handler) self.scripts[name] = handler end end
+        if key == "SetText" then return function(_, text) rawset(self, "label", text) end end
+        if key == "GetText" then return function() return rawget(self, "label") or "" end end
+        if key == "Show" then return function() self.shown = true end end
+        if key == "Hide" then return function() self.shown = false end end
+        if key == "SetShown" then return function(_, value) self.shown = value and true or false end end
+        if key == "IsShown" or key == "IsVisible" then return function() return self.shown end end
+        if key == "SetParent" then return function(_, value) rawset(self, "parent", value) end end
+        if key == "GetParent" then return function() return rawget(self, "parent") end end
+        if key:match("^Create") then return function() return widget(key) end end
+        if key:match("^Get.*Texture$") or key == "GetFontString" then
+            return function() return widget(key) end
+        end
+        if key:match("^Get") or key:match("^Is") then return function() return nil end end
+        if key:match("^Set") or key:match("^Clear") or key:match("^Register") or key:match("^Enable")
+            or key:match("^Hook") or key:match("^Add") or key:match("^Start") or key:match("^Stop") then
+            return function() return true end
+        end
+    end })
+end
+
 local function run(interface, opts)
     opts = opts or {}
     local frames, deferred, namespaces = {}, {}, {}
@@ -235,6 +270,7 @@ end
 
 -- The Forever setup warning belongs below the Aurora header and disappears on success.
 do
+    local logo
     local function widget()
         local frame = {}
         for _, method in ipairs({ "SetSize", "SetFrameStrata", "EnableMouse", "SetClampedToScreen",
@@ -243,6 +279,11 @@ do
         end
         frame.SetChecked = frame.SetScript
         frame.Text = { SetText = function() end }
+        function frame:CreateTexture()
+            local texture = widget()
+            texture.SetTexture = function(_, file) logo = file end
+            return texture
+        end
         function frame:SetPoint(...) self.point = { ... } end
         function frame:ClearAllPoints() self.point = nil end
         function frame:SetText(value) self.text = value end
@@ -251,7 +292,6 @@ do
         return frame
     end
     local style = foreverProject.NativeMenu(foreverNS.UI.Style)
-    foreverProject.WindowPortrait = function() end
     style.Window = function(frame, height) frame.headerHeight = height end
     style.Text = widget
     style.Button = function(button) return button end
@@ -261,6 +301,7 @@ do
 
     foreverNS.UI.ShowWelcome(true)
     local panel = foreverNS.UI.welcome
+    assert(logo == "Interface\\AddOns\\NoRushFlow\\Shared\\Media\\NoRushFlowMark.tga")
     assert(panel.warning.shown and panel.warning.point[2] == panel)
     assert(panel.warning.point[5] == -panel.headerHeight - style.Spacing.gap)
     assert(panel.description.point[2] == panel.warning)
@@ -535,6 +576,103 @@ local rotated = run(16001, {
 assert(#char.Forever.buddy.rotations == 2 and char.Forever.buddy.rotations[2].key == "BuddyRot5")
 assert(rotated.NoRushFlowDB.Forever.ui.enabled == false)
 rotated.SlashCmdList.FOREVERBUDDYUI("off")
+
+-- Open the whole /nrf menu through the real TOC load order. Locales load after
+-- the shared files, so anything captured at load time would still be missing.
+for _, interface in ipairs({ 120105, 16001 }) do
+    local env, namespaces = run(interface)
+    local created = {}
+    env.CreateFrame = function(kind)
+        local frame = widget(kind)
+        created[#created + 1] = frame
+        return frame
+    end
+    env.CreateFont = function() return widget("Font") end
+    env.UIParent, env.UISpecialFrames = widget("Frame"), {}
+    namespaces.NRF.Toggle()
+    local labels = {}
+    for _, frame in ipairs(created) do
+        local label = rawget(frame, "label")
+        if label then labels[label] = true end
+    end
+    for _, label in ipairs({ "5", "10", "20", "-", "+", "Off", "Open rotation", "Reload interface" }) do
+        assert(labels[label], interface .. " menu is missing " .. label)
+    end
+    assert(interface ~= 16001 or labels["Herbs / Ore: Off"])
+end
+
+-- Start the whole HUD through the real TOC load order, with the group frames on
+-- and off. A nil upvalue anywhere on this path leaves the player without frames.
+for _, interface in ipairs({ 120105, 16001 }) do
+    for _, groupFrames in ipairs({ true, false }) do
+        local profile = interface == 16001 and "Forever" or "Retail"
+        local env, namespaces = run(interface, {
+            storage = { NoRushFlowDB = { [profile] = { ui = { groupFrames = groupFrames, positions = {} } } } },
+        })
+        local ui = namespaces.UI
+        env.CreateFrame = function(kind) return widget(kind) end
+        env.CreateFont = function() return widget("Font") end
+        for _, name in ipairs({ "UIParent", "Minimap", "MinimapCluster", "GameTooltip", "PlayerFrame",
+            "TargetFrame", "PartyFrame", "CompactPartyFrame", "CompactRaidFrameContainer" }) do
+            env[name] = widget(name)
+        end
+        env.RegisterStateDriver, env.RegisterUnitWatch, env.hooksecurefunc = function() end, function() end,
+            function() end
+        env.C_Timer = { After = function() end, NewTicker = function() return widget("Ticker") end }
+        env.UnitHealth, env.UnitHealthMax = function() return 1 end, function() return 1 end
+        env.UnitPower, env.UnitPowerMax = function() return 1 end, function() return 1 end
+        env.UnitPowerType = function() return 0, "MANA" end
+        env.UnitClass = function() return "Druid", "DRUID" end
+        env.UnitName = function() return "Test" end
+        env.UnitExists, env.UnitIsPlayer = function() return false end, function() return false end
+        env.UnitGroupRolesAssigned = function() return "NONE" end
+        env.GetNumGroupMembers, env.IsInRaid = function() return 0 end, function() return false end
+        env.GetGameTime = function() return 12, 0 end
+        env.C_SpecializationInfo = { GetSpecialization = function() return 1 end }
+        env.Enum = { PowerType = {} }
+        env.UnitCastingInfo, env.UnitChannelInfo = function() end, function() end
+        env.GetZoneText, env.GetSubZoneText = function() return "Zone" end, function() return "" end
+        env.PowerBarColor, env.RAID_CLASS_COLORS = {}, {}
+        ui.Start()
+        assert(ui.started and ui.player and ui.target, profile .. " HUD did not start")
+        assert((ui.group ~= nil) == groupFrames and (ui.raid ~= nil) == groupFrames)
+        ui.ApplyLayout()
+        env.SlashCmdList.NORUSHFLOW("ui raidtest 20")
+        assert((ui.raidPreview ~= nil) == groupFrames, profile .. " raid preview")
+        env.SlashCmdList.NORUSHFLOW("ui raidtest off")
+        ui.ShowWelcome(true)
+        assert(ui.welcome, profile .. " setup window")
+    end
+end
+
+-- The editor previews only what the edited default sequence still gets: a healing
+-- sequence must not list damage spells.
+do
+    local env, namespaces = run(16001)
+    namespaces.NRF.char = namespaces.NRF.char or {}
+    namespaces.NRF.Bars = namespaces.NRF.Bars or {}
+    namespaces.NRF.Bars.Number = function(value) return type(value) == "number" end
+    namespaces.NRF.Bars.Text = function(value) return type(value) == "string" and value ~= "" end
+    namespaces.NRF.Bars.Call = function(fn, ...) if fn then return fn(...) end end
+    namespaces.NRF.RotationPresets = { Forever = { DRUID = {
+        heal = 3, start = { once = { 1 }, cycle = { 2 } },
+        { cycle = { 3 } }, { cycle = { 4 } },
+        { cycle = { 5 }, heal = { cd = { 6 }, cycle = { 7 } } },
+    } } }
+    env.UnitClass = function() return "Druid", "DRUID" end
+    env.UnitLevel = function() return 1 end
+    env.GetSpellLevelLearned = function() return 20 end
+    env.C_Spell = { GetSpellInfo = function(id) return { name = "S" .. id, iconID = id } end }
+    env.GetTalentTabInfo = function(tree) return "Tree", "icon", tree == 1 and 5 or 0 end
+    local function names(kind)
+        local found = {}
+        for _, spell in ipairs(namespaces.NRF.UpcomingRotationSpells({}, kind)) do found[#found + 1] = spell.name end
+        return table.concat(found, " ")
+    end
+    assert(names("damage") == "S1 S2 S3", names("damage"))
+    assert(names("heal") == "S6 S7", names("heal"))
+    assert(names(nil) == "")
+end
 
 local _, unsupported = run(11508)
 assert(not unsupported.UI and not unsupported.NRF)

@@ -8,6 +8,8 @@ from zipfile import ZIP_DEFLATED, ZipFile
 ROOT = Path(__file__).resolve().parent.parent
 ADDON = "NoRushFlow"
 TOC = f"{ADDON}.toc"
+# The bundled font and its licence; named one by one so local fonts never ship.
+FONT_FILES = (Path("Shared/Media/BarlowSemiCondensed-SemiBold.ttf"), Path("Shared/Media/OFL-Barlow.txt"))
 
 
 def manifest():
@@ -44,6 +46,10 @@ def manifest():
         for path in (ROOT / directory).glob("Media/**/*"):
             if path.is_file() and path.suffix.lower() in {".tga", ".png", ".blp"}:
                 paths.add(path.relative_to(ROOT))
+    for path in FONT_FILES:
+        if not (ROOT / path).is_file():
+            raise ValueError(f"Missing bundled font file: {path}")
+        paths.add(path)
     return metadata["Version"], sorted(paths | {Path(TOC), Path("THIRD_PARTY.md")})
 
 

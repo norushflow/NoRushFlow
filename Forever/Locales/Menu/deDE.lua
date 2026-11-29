@@ -197,4 +197,9 @@ addon.L["Verbrauchsgüter · Bearbeitungsmodus"] = "Verbrauchsgüter · Bearbeit
 addon.L["Essen und Trinken"] = "Essen und Trinken"
 addon.L["Verbrauchsgüter"] = "Verbrauchsgüter"
 addon.L["Verbrauchsgüterleisten sind in diesem Client nicht verfügbar."] = "Verbrauchsgüterleisten sind in diesem Client nicht verfügbar."
+addon.L["UI-Optionen"] = "UI-Optionen"
+addon.L["Gruppenfenster gespeichert. Mit /reload anwenden."] = "Gruppenfenster gespeichert. Mit /reload anwenden."
+addon.L["Eigene Gruppen- und Raidfenster"] = "Eigene Gruppen- und Raidfenster"
+addon.L["Raidtest"] = "Raidtest"
+addon.L["Aus"] = "Aus"
 end)

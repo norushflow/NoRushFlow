@@ -1,5 +1,7 @@
 local _, NRF = ...
 NRF.Register("Retail", "UI", function(...)
+local _, _, config = ...
+local uiDB = config.account.ui
 local _, UI = ...
 local Style = UI.Style
 local Color = Style.Color
@@ -231,7 +233,7 @@ function UI.CreateLayout()
     hideNative(OverlayPlayerCastingBarFrame)
     for i=1,#UI.bosses do hideNative(_G["Boss"..i.."TargetFrame"]) end
     hideNative(PetFrame)
-    hideNative(PartyFrame)
+    if uiDB.groupFrames ~= false then hideNative(PartyFrame) end
     -- Own group and raid grids replace the native ones. Keep the native
     -- hierarchy and secure show/hide callbacks untouched; suppress only
     -- rendering and mouse input, outside combat.
@@ -311,7 +313,7 @@ function UI.ApplyLayout()
 end
 
 function UI.MaskNativeGroupFrames()
-    if InCombatLockdown() then return end
+    if InCombatLockdown() or uiDB.groupFrames == false then return end
     local function mask(frame)
         -- Selection highlights and ready-check icons ignore parent alpha in
         -- Blizzard's template. Restore inheritance for every region and child.

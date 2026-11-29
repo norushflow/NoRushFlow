@@ -55,11 +55,11 @@ function NRF.Toggle()
         panel:SetScript("OnDragStop", panel.StopMovingOrSizing)
         style.Window(panel,66)
         local title = style.Text(panel,"title")
-        title:SetPoint("TOPLEFT",style.Spacing.panel,-25); title:SetText("NoRushFlow")
+        title:SetPoint("TOPLEFT",90,-25); title:SetText("NoRushFlow")
+        Project.SetMenuLogo(panel)
         local sub = style.Text(panel,"small",style.Color.muted)
-        sub:SetPoint("TOPLEFT",style.Spacing.panel,-44); sub:SetText(L["Dein Begleiter durch Azeroth"])
+        sub:SetPoint("TOPLEFT",90,-44); sub:SetText(L["Dein Begleiter durch Azeroth"])
         local close = style.Close(CreateFrame("Button",nil,panel,"UIPanelCloseButton"))
-        close:SetPoint("TOPRIGHT",-3,-3)
         for index,module in ipairs(NRF.modules) do
             local entry = module
             local check = CreateFrame("CheckButton",nil,panel,"UICheckButtonTemplate")
@@ -94,16 +94,30 @@ function NRF.Toggle()
                 + (hint:GetStringHeight() or 0)
             local minimum = baseHeight + (menuHeight > 0 and menuHeight + 24 or 0)
             -- Keep eight points between the text and the 36-point reload area.
-            panel:SetHeight(math.max(minimum, math.ceil(hintBottom + 44)))
+            local total = math.max(minimum, math.ceil(hintBottom + 44))
+            panel:SetHeight(total)
+            local width, availableHeight = UIParent:GetWidth(), UIParent:GetHeight()
+            if width > 40 and availableHeight > 40 then
+                panel:SetScale(math.min(1, (width - 40) / 390, (availableHeight - 40) / total))
+            end
         end
+        local options = NRF.BuildUIOptions and NRF.BuildUIOptions(panel)
+        local function fitMenu(barsHeight)
+            fitFooter(barsHeight + (options and 90 or 0))
+        end
+        local anchor, height
         if barsMenu then
-            local height = NRF.Bars.BuildMenu(panel,hintTop,fitFooter)
-            hint:SetPoint("TOPLEFT",NRF.Bars.menu,"BOTTOMLEFT",0,-hintGap)
-            fitFooter(height)
-        else
-            hint:SetPoint("TOPLEFT",22,hintTop)
-            fitFooter(0)
+            height = NRF.Bars.BuildMenu(panel,hintTop,fitMenu)
+            anchor = NRF.Bars.menu
         end
+        if options then
+            if anchor then options:SetPoint("TOPLEFT",anchor,"BOTTOMLEFT",0,-12)
+            else options:SetPoint("TOPLEFT",22,hintTop) end
+            anchor = options
+        end
+        if anchor then hint:SetPoint("TOPLEFT",anchor,"BOTTOMLEFT",0,-hintGap)
+        else hint:SetPoint("TOPLEFT",22,hintTop) end
+        fitMenu(height or 0)
         local reload = style.Button(CreateFrame("Button",nil,panel,"UIPanelButtonTemplate"))
         reload:SetSize(170,24); reload:SetPoint("BOTTOMRIGHT",-16,12)
         -- Second entry point next to the spellbook tab: opens the spellbook with the rotation editor.

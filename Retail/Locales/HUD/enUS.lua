@@ -3,6 +3,7 @@ NRF.Register("Retail", "UI", function(...)
 local _, addon = ...
 -- English is the default for enUS, enGB and all unsupported locales.
 addon.L = {
+    ["Gruppenfenster aktivieren: /nrf ui groupframes on"] = "Enable group frames with /nrf ui groupframes on",
     ["Abklingzeitmanager konnte nicht deaktiviert werden. Bitte die WoW-Optionen prüfen."] = "Could not disable the Cooldown Manager. Check the WoW options.",
     ["Aktionsleisten 2 bis 4 wurden nicht bestätigt. Bitte die WoW-Optionen prüfen."] = "Action bars 2 through 4 could not be confirmed. Check the WoW options.",
     ["Norushflow-Preset übernehmen"] = "Apply Norushflow preset",
@@ -23,7 +24,7 @@ addon.L = {
     [". Nach Reload aktiv: "] = ". Active after reload: ",
     [". Nach Reload nicht bestätigt; aktives Layout: "] = ". Not confirmed after reload; active layout: ",
     ["/nrf ui raidtest 1–40 (z. B. 10, 20, 25, 30, 40) · /nrf ui raidtest off"] = "/nrf ui raidtest 1–40 (e.g. 10, 20, 25, 30, 40) · /nrf ui raidtest off",
-    ["/nrf ui reset · raidtest 20 · raidtest off · blizzard · off · on · layoutstatus · presetstatus."] = "/nrf ui reset · raidtest 20 · raidtest off · blizzard · off · on · layoutstatus · presetstatus.",
+    ["/nrf ui reset · groupframes off/on · raidtest 20 · raidtest off · blizzard · off · on · layoutstatus · presetstatus."] = "/nrf ui reset · groupframes off/on · raidtest 20 · raidtest off · blizzard · off · on · layoutstatus · presetstatus.",
     ["Aktionsleisten 1–4 aktiv, 5–8 aus. Abklingzeitmanager deaktiviert. /nrf ui hilfe zeigt die Befehle."] = "Action bars 1–4 on, 5–8 off. Cooldown manager disabled. /nrf ui help shows commands.",
     ["Aktiver Layoutindex: "] = "Active layout index: ",
     ["NoRushFlow einrichten"] = "Set up NoRushFlow",

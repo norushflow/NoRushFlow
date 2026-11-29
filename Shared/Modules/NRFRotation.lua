@@ -192,10 +192,12 @@ function NRF.GetRotationSpells()
     return list, byID
 end
 
--- Spells of the default sequence for this class that are not learned yet, with their level.
+-- Spells of the edited default sequence that are not learned yet, with their level. kind is
+-- the record's preset ("damage" or "heal"); own sequences follow no default and list none.
 -- They are shown in the preview below the steps, never in the pickable spell list.
-local function upcomingSpells(learned)
+local function upcomingSpells(learned, kind)
     local list = {}
+    if kind ~= "damage" and kind ~= "heal" then return list end
     local classes = NRF.RotationPresets and NRF.RotationPresets[Project.client]
     local data = classes and classes[currentClass() or ""]
     local level = UnitLevel("player")
@@ -232,11 +234,18 @@ local function upcomingSpells(learned)
                 end
             end
         end
-        walk(group.heal)
     end
-    walk(data.start)
     local spec = currentSpec()
-    if type(spec) == "number" then walk(data[spec]) end
+    local template = type(spec) == "number" and data[spec] or nil
+    if kind == "damage" then
+        walk(data.start)
+        walk(template)
+    else
+        -- Without an own heal template the class heal sequence applies, as in the presets.
+        local own = (template or data.start or {}).heal
+        local shared = data.heal and data[data.heal]
+        walk(type(own) == "table" and own or shared and shared.heal)
+    end
     table.sort(list, function(a, b)
         if a.level ~= b.level then return a.level < b.level end
         return a.name < b.name
@@ -244,10 +253,12 @@ local function upcomingSpells(learned)
     return list
 end
 
+NRF.UpcomingRotationSpells = upcomingSpells
+
 local function start(index)
     editing, draft, spells = index, {}, NRF.GetRotationSpells()
-    upcoming, previewOffset = upcomingSpells(spells), 0
     local old = records()[index]
+    upcoming, previewOffset = upcomingSpells(spells, old and old.preset), 0
     resetMode=old and old.resetMode or "none"
     if old then
         for i, step in ipairs(old.steps) do draft[i] = step end

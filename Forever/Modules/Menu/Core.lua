@@ -82,10 +82,11 @@ function NRF.Toggle()
         panel:SetScript("OnDragStop", panel.StopMovingOrSizing)
         style.Window(panel,66)
         local title = style.Text(panel,"title")
-        title:SetPoint("TOPLEFT",48,-25); title:SetText("NoRushFlow")
-        Project.WindowPortrait(panel)
+        title:SetPoint("TOPLEFT",90,-25); title:SetText("NoRushFlow")
+        -- Blizzard's title bar covers the top of the window; keep the logo below it.
+        Project.SetMenuLogo(panel, 64, -45)
         local sub = style.Text(panel,"small",style.Color.muted)
-        sub:SetPoint("TOPLEFT",style.Spacing.panel,-49); sub:SetText(L["Dein Begleiter in Forever"])
+        sub:SetPoint("TOPLEFT",90,-49); sub:SetText(L["Dein Begleiter in Forever"])
         local close = style.Close(CreateFrame("Button",nil,panel,"UIPanelCloseButton"))
         close:ClearAllPoints()
         close:SetPoint("TOPRIGHT",panel,"TOPRIGHT",-4,1)
@@ -141,8 +142,9 @@ function NRF.Toggle()
             end
         end
         local gather = NRF.BuildGatherMenu and NRF.BuildGatherMenu(panel)
+        local options = NRF.BuildUIOptions and NRF.BuildUIOptions(panel)
         local function fitMenu(barsHeight)
-            fitFooter(barsHeight + (gather and 34 or 0))
+            fitFooter(barsHeight + (gather and 34 or 0) + (options and 90 or 0))
         end
         local anchor, height
         if barsMenu then
@@ -153,6 +155,11 @@ function NRF.Toggle()
             if anchor then gather:SetPoint("TOPLEFT",anchor,"BOTTOMLEFT",0,-8)
             else gather:SetPoint("TOPLEFT",22,hintTop) end
             anchor = gather
+        end
+        if options then
+            if anchor then options:SetPoint("TOPLEFT",anchor,"BOTTOMLEFT",0,-12)
+            else options:SetPoint("TOPLEFT",22,hintTop) end
+            anchor = options
         end
         if anchor then hint:SetPoint("TOPLEFT",anchor,"BOTTOMLEFT",0,-hintGap)
         else hint:SetPoint("TOPLEFT",22,hintTop) end

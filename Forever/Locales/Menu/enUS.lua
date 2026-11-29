@@ -3,6 +3,11 @@ Project.Register("Forever", "NRF", function(...)
 local _, addon = ...
 -- English is the default for enUS, enGB and all unsupported locales.
 addon.L = {
+    ["UI-Optionen"] = "UI options",
+    ["Gruppenfenster gespeichert. Mit /reload anwenden."] = "Group frame setting saved. Apply with /reload.",
+    ["Eigene Gruppen- und Raidfenster"] = "NoRushFlow group and raid frames",
+    ["Raidtest"] = "Raid preview",
+    ["Aus"] = "Off",
     ["  [Zuordnung offen]"] = "  [Assignment pending]",
     [" Charaktere · Spaltenüberschrift zum Sortieren anklicken"] = " characters · Click a column heading to sort",
     [" Klassen · Erfasste Spielzeit pro Klasse"] = " classes · Recorded playtime per class",

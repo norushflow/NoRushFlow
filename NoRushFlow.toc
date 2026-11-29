@@ -13,6 +13,7 @@
 
 Bootstrap.lua
 Shared\Aurora.lua
+Shared\Modules\MenuUIOptions.lua
 Retail\Locales\Menu\enUS.lua
 Retail\Locales\Menu\deDE.lua
 Retail\Modules\Menu\Core.lua
