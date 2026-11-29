@@ -64,9 +64,15 @@ function UI.PositionProgress()
                 end
             end
             if status then
-                status:SetStatusBarTexture(Style.WHITE)
-                if bar.isExpBar then status:SetStatusBarColor(unpack(xpColor(GetRestState()==1)))
-                else status:SetStatusBarColor(unpack(otherColor())) end
+                UI.ApplyProgressFill(bar, status)
+                if not bar.nrfFillHooked then
+                    bar.nrfFillHooked = true
+                    -- Blizzard swaps in its atlas fill (blue XP, beige reputation) on every update: put ours back.
+                    local function again() UI.QueueProgressFill(bar, status) end
+                    hooksecurefunc(status, "SetStatusBarTexture", again)
+                    if type(bar.UpdateStatusBarTextures) == "function" then hooksecurefunc(bar, "UpdateStatusBarTextures", again) end
+                    if type(bar.SetBarColorFromKeyValue) == "function" then hooksecurefunc(bar, "SetBarColorFromKeyValue", again) end
+                end
                 if status.Background then
                     status.Background:SetTexture(Style.WHITE)
                     status.Background:SetVertexColor(unpack(backColor()))
@@ -96,6 +102,34 @@ function UI.PositionProgress()
     end)
     UI.progressBusy = nil
     if UI.MinimapBar then UI.MinimapBar.Anchor() end
+end
+
+function UI.ApplyProgressFill(bar, status)
+    if bar.nrfFilling then return end
+    bar.nrfFilling = true
+    pcall(function()
+        local color = bar.isExpBar and xpColor(GetRestState()==1) or otherColor()
+        status:SetStatusBarTexture(Style.WHITE)
+        local fill = status:GetStatusBarTexture()
+        if fill then
+            fill:SetTexture(Style.WHITE)
+            fill:SetTexCoord(0, 1, 0, 1)
+            if fill.SetDesaturated then fill:SetDesaturated(false) end
+            fill:SetVertexColor(unpack(color))
+            fill:SetAlpha(1)
+        end
+        status:SetStatusBarColor(unpack(color))
+    end)
+    bar.nrfFilling = nil
+end
+
+function UI.QueueProgressFill(bar, status)
+    if bar.nrfFilling or bar.nrfFillQueued then return end
+    bar.nrfFillQueued = true
+    C_Timer.After(0, function()
+        bar.nrfFillQueued = nil
+        UI.ApplyProgressFill(bar, status)
+    end)
 end
 
 function UI.CreateHolyPower()
@@ -155,7 +189,7 @@ function UI.StyleRestedXP(bar)
     end
     tick:SetAlpha(1)
     fill:SetTexture(Style.WHITE)
-    fill:SetVertexColor(unpack(skinOn and soft(P.info, .30) or {.25,.48,.72,.35}))
+    fill:SetVertexColor(unpack(skinOn and soft(P.info, .38) or {.25,.48,.72,.35}))
     fill:SetAlpha(1)
     fill:ClearAllPoints()
     fill:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", 0, 0)
