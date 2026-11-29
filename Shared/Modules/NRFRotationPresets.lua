@@ -374,14 +374,14 @@ end
 local api, pending
 local failed = {} -- one macro warning per sequence and session
 local function nextKey()
-    local serial = NRF.char.rotationSerial or 0
+    local serial = api.serial()
     local Bars = NRF.Bars
     repeat
         serial = serial + 1
         local _, scope = Bars.MacroLookup("NRFRot" .. serial)
         if scope == "api" or not scope then return end
     until scope == "missing"
-    NRF.char.rotationSerial = serial
+    api.setSerial(serial)
     return "NRFRot" .. serial
 end
 
@@ -392,6 +392,7 @@ end
 local function refresh()
     if not api or not NRF.char or InCombatLockdown() then pending = true return end
     pending = false
+    if api.ready and not api.ready() then return end
     local records, Bars = api.records(), NRF.Bars
     local linked = {}
     for _, record in ipairs(records) do
@@ -448,6 +449,11 @@ local function schedule()
     if pending == "timer" then return end
     pending = "timer"
     C_Timer.After(2, function() if pending == "timer" then refresh() end end)
+end
+
+-- Lets the module trigger a refresh after a specialization switch or finished migration.
+function NRF.RefreshRotationPresets()
+    if api then schedule() end
 end
 
 -- Called by NRF.InitializeRotation with the module's record access and macro sync.

@@ -215,6 +215,7 @@ events:SetScript("OnEvent", function(self, event, name)
             self:SetScript("OnEvent", function()
                 nrf.char.rotations = copy(rotation.rotations)
                 nrf.char.rotationSerial = rotation.rotationSerial
+                nrf.char.rotationsMigrated = nil
             end)
         end
         loadComponent("NRF", nrf)
