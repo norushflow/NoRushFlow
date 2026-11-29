@@ -4,7 +4,10 @@ local _, UI = ...
 local Style = UI.Style
 local Aurora = NRF.AuroraMenu(Style)
 local Color = Aurora.Color
-local WIDTH, SEGMENT_HEIGHT, SPEED_HEIGHT, PAD, GAP = 264, 14, 14, 5, 3
+local Palette = Aurora.Palette
+local function soft(color, alpha) return {color[1], color[2], color[3], alpha} end
+local FULL, CHARGING, SPEED = soft(Palette.frost, .8), soft(Palette.amber, .7), soft(Palette.rimBright, .6)
+local WIDTH, SEGMENT_HEIGHT, SPEED_HEIGHT, PAD, GAP = 190, 6, 3, 4, 3
 local MAX_SEGMENTS, SPEED_MAX, BASE_SPEED = 6, 1100, 7
 -- Die Vigor-Aufladungen hängen an den Himmelsreiten-Fähigkeiten (Vorwärtsschub,
 -- Himmelwärts, Wirbelschub). Die erste Fähigkeit mit Aufladungen zählt.
@@ -38,9 +41,8 @@ function UI.CreateSkyriding()
     if UI.skyriding then return UI.skyriding end
     local bar = UI.Panel(UIParent, WIDTH, PAD * 2 + SEGMENT_HEIGHT + GAP + SPEED_HEIGHT)
     bar:SetFrameStrata("MEDIUM")
-    bar:SetBackdropColor(unpack(Color.background))
-    bar:SetBackdropBorderColor(unpack(Color.border))
-    pcall(Aurora.AuroraLine, bar, 2)
+    bar:SetBackdropColor(Color.background[1], Color.background[2], Color.background[3], .55)
+    bar:SetBackdropBorderColor(Color.border[1], Color.border[2], Color.border[3], .5)
     bar:EnableMouse(false)
     bar:Hide()
 
@@ -73,15 +75,14 @@ function UI.CreateSkyriding()
     bar.speed:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -PAD, PAD)
     bar.speed:SetHeight(SPEED_HEIGHT)
     bar.speed:SetStatusBarTexture(Style.WHITE)
-    bar.speed:SetStatusBarColor(unpack(Color.mint))
+    bar.speed:SetStatusBarColor(unpack(SPEED))
     bar.speed:SetMinMaxValues(0, SPEED_MAX)
     local speedTrack = bar.speed:CreateTexture(nil, "BACKGROUND")
     speedTrack:SetAllPoints(bar.speed)
     speedTrack:SetColorTexture(unpack(Color.inset))
-    local overlay = CreateFrame("Frame", nil, bar.speed)
-    overlay:SetAllPoints(bar.speed)
-    overlay:SetFrameLevel(bar.speed:GetFrameLevel() + 2)
-    bar.speedText = UI.Text(overlay, "hud", "CENTER", nil, 0, 0, Color.text, "OUTLINE")
+    bar.speedText = UI.Text(bar, "small", "LEFT", nil, 0, 0, Color.muted)
+    bar.speedText:ClearAllPoints()
+    bar.speedText:SetPoint("LEFT", bar, "RIGHT", 6, 0)
 
     local function update()
         local gliding, speed = readGliding()
@@ -103,10 +104,10 @@ function UI.CreateSkyriding()
         for i = 1, maximum do
             local segment = bar.segments[i]
             if i <= current then
-                segment:SetStatusBarColor(unpack(Color.mint))
+                segment:SetStatusBarColor(unpack(FULL))
                 segment:SetValue(1)
             elseif i == current + 1 then
-                segment:SetStatusBarColor(unpack(Color.amber))
+                segment:SetStatusBarColor(unpack(CHARGING))
                 segment:SetValue(fraction)
             else segment:SetValue(0) end
         end
@@ -155,11 +156,11 @@ function UI.CreateSkyriding()
     return bar
 end
 
--- Mittig im unteren Drittel, über dem Spielerfenster-Block und ohne Überlappung
--- mit Combopunkten (Spielerrahmen links, Zielplakette in der Spielwelt).
+-- Mittig direkt über dem Aktionsleisten-Block, zwischen Spieler- und Zielrahmen
+-- (die Rahmen sitzen 20 Punkte links und rechts davon).
 function UI.PositionSkyriding()
     if not UI.skyriding then return end
-    UI.Anchor(UI.skyriding, "skyriding", "CENTER", 0, -170, UIParent, "CENTER")
+    UI.Anchor(UI.skyriding, "skyriding", "BOTTOM", 0, 16, UI.combatAnchor, "TOP")
 end
 
 -- /abui skyriding: Vorschau ohne Himmelsreit-Reittier ein- und ausschalten.
