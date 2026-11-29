@@ -13,7 +13,7 @@ if locale == "koKR" or locale == "zhCN" or locale == "zhTW" or locale == "ruRU" 
 local fontFile = "Interface\\AddOns\\NoRushFlow\\Shared\\Media\\BarlowSemiCondensed-SemiBold.ttf"
 local replace = {"frizqt__", "arialn", "morpheus", "skurri", "2002"}
 local done = setmetatable({}, {__mode = "k"})
-local applied
+local applied, lastError
 
 local function replaceable(path)
     if type(path) ~= "string" then return false end
@@ -32,15 +32,17 @@ local function apply()
     if not ok or loaded == false then return end
     local count = 0
     for name, object in pairs(_G) do
-        if type(name) == "string" and type(object) == "table" and not done[object] and object.GetObjectType
-            and name:find("Font", 1, true) then
-            local isFont = pcall(function() return object:GetObjectType() == "Font" and object:GetFont() end)
-            if isFont then
-                local path, size, flags = object:GetFont()
-                if replaceable(path) and type(size) == "number" then
-                    done[object] = true
-                    if pcall(object.SetFont, object, fontFile, size, flags or "") then count = count + 1 end
-                end
+        if type(name) == "string" and type(object) == "table" and not done[object] and name:find("Font", 1, true) then
+            -- One protected call reads everything: other tables with "Font" in their name must not
+            -- abort the loop.
+            local fine, kind, path, size, flags = pcall(function()
+                if object:GetObjectType() ~= "Font" then return end
+                local filePath, fontSize, fontFlags = object:GetFont()
+                return "Font", filePath, fontSize, fontFlags
+            end)
+            if fine and kind == "Font" and replaceable(path) and type(size) == "number" then
+                done[object] = true
+                if pcall(object.SetFont, object, fontFile, size, flags or "") then count = count + 1 end
             end
         end
     end
@@ -50,16 +52,25 @@ local function apply()
     applied = (applied or 0) + count
 end
 
-function NRF.FontStatus()
-    return applied or 0, fontFile
+-- /nrffont reports what happened: loaded or not, how many font objects were replaced, current font.
+SLASH_NRFFONT1 = "/nrffont"
+SlashCmdList.NRFFONT = function()
+    local probe = CreateFont("NoRushFlowFontProbe2")
+    local ok, loaded = pcall(probe.SetFont, probe, fontFile, 12, "")
+    print("NoRushFlow Font: file " .. ((ok and loaded ~= false) and "loads" or "MISSING or not loadable")
+        .. ", " .. (applied or 0) .. " font objects replaced, GameFontNormal = "
+        .. tostring((GameFontNormal and GameFontNormal:GetFont()) or "?")
+        .. (lastError and (", error: " .. tostring(lastError)) or ""))
 end
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:SetScript("OnEvent", function(self, event)
-    pcall(apply)
+    local ran, err = pcall(apply)
+    if not ran then lastError = err end
     if event == "PLAYER_ENTERING_WORLD" then self:UnregisterEvent(event) end
 end)
-pcall(apply)
+local ran, err = pcall(apply)
+if not ran then lastError = err end
 end)
