@@ -6,6 +6,7 @@ local defaultColor = {r=.2,g=.55,b=.9}
 local bloodColor = {r=.8,g=.16,b=.24}
 local unholyColor = {r=.35,g=.8,b=.25}
 local frostColor = {r=.3,g=.7,b=1}
+local comboColor = {r=1,g=.82,b=.1}
 local staggerColor = {r=.35,g=.8,b=.3}
 
 function UI.CreateClassPower()
@@ -126,6 +127,7 @@ function UI.CreateClassPower()
         holder:Show()
         local color = UI.Public(token) and token and PowerBarColor[token] or defaultColor
         if kind then color = PowerBarColor[kind] or RAID_CLASS_COLORS[class] or color end
+        if kind == Enum.PowerType.ComboPoints then color = comboColor end
         if mode == "runes" then
             color = spec==1 and bloodColor or spec==3 and unholyColor or frostColor
         elseif mode == "stagger" then color = staggerColor end
