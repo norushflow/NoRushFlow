@@ -25,9 +25,11 @@ def manifest():
     if not re.fullmatch(r"\d+\.\d+\.\d+", metadata["Version"]):
         raise ValueError("Invalid TOC version")
     interfaces = [part.strip() for part in metadata["Interface"].split(",")]
-    if (len(interfaces) != 2 or not re.fullmatch(r"\d{6}", interfaces[0])
-            or not re.fullmatch(r"1[6-9]\d{3}", interfaces[1])):
-        raise ValueError("Exactly one Retail and one Forever interface are required")
+    if (len(interfaces) < 2
+            or not all(re.fullmatch(r"\d{6}", i) for i in interfaces[:-1])
+            or not re.fullmatch(r"1[6-9]\d{3}", interfaces[-1])
+            or len(set(interfaces)) != len(interfaces)):
+        raise ValueError("At least one Retail and exactly one Forever interface (last) are required")
     paths = set(files)
     if len(paths) != len(files) or not files or files[0] != Path("Bootstrap.lua"):
         raise ValueError("Invalid TOC order or duplicate sources")

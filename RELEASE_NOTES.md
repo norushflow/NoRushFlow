@@ -1,3 +1,13 @@
+# NoRushFlow 0.1.2
+
+- Added Aurora and Aurora Dark skins for Retail Blizzard frames (spell book, professions, guild, merchant, game menu, reputation, calendar, meters), with Zygor and Baganator support and a preview card for each variant in the setup.
+- Ships Barlow Semi Condensed SemiBold (OFL) as the default UI font on Retail and Forever. `/nrffont` shows diagnostics.
+- Rotations are stored per class and specialization. NoRushFlow takes priority over BuddyRotation, and rotations re-migrate after a standalone hand-off.
+- Retail: yellow combo points at the target frame, a Skyriding bar with Vigor and speed, and a minimap button bar that also collects the Zygor button.
+- Retail and Forever: the gossip window opens at the quest window position, and the space bar confirms quest and gossip windows (can be turned off in the setup).
+- Retail: experience and reputation bars keep the Aurora fill.
+- Added the Retail interface 12.1.7 (120107) alongside 12.1.5 for the upcoming patch.
+
 # NoRushFlow 0.1.1
 
 - Updated default rotations for 40 Retail specializations and 27 Forever talent trees. Learned cooldowns appear as individual steps, and Retail damage rotations include Blizzard's Single-Button Assistant when available.
