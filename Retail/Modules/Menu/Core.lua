@@ -113,7 +113,9 @@ function NRF.Toggle()
         rotation:SetScript("OnClick",function()
             if InCombatLockdown() then NRF.Message(L["Bitte das Kampfende abwarten."]); return end
             panel:Hide()
-            SlashCmdList.NORUSHFLOW("rotation")
+            -- Let Blizzard finish closing the menu before the spellbook opens.
+            local open = function() SlashCmdList.NORUSHFLOW("rotation") end
+            if C_Timer and C_Timer.After then C_Timer.After(0.1, open) else open() end
         end)
         reload:SetText(L["Oberfläche neu laden"])
         reload:SetScript("OnClick",function()
