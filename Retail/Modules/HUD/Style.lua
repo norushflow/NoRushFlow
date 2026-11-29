@@ -31,7 +31,7 @@ Style.Color = Color
 Style.Spacing = {small = 4, gap = 8, inset = 12, panel = 16}
 Style.WHITE = "Interface\\Buttons\\WHITE8X8"
 local sizes = {title = 20, heading = 15, body = 13, small = 11, button = 13, hud = 12, tooltip = 13}
-local expressway = "Interface\\AddOns\\NoRushFlow\\Retail\\Media\\Expressway.ttf"
+local fontFile = "Interface\\AddOns\\NoRushFlow\\Shared\\Media\\BarlowSemiCondensed-SemiBold.ttf"
 local fontPath
 
 function Style.Hex(color)
@@ -47,8 +47,8 @@ function Style.Font(region, role, flags, color)
         local locale = GetLocale and GetLocale()
         if locale ~= "koKR" and locale ~= "zhCN" and locale ~= "zhTW" then
             -- Probe the optional font once. Some clients raise for missing assets.
-            local ok, loaded = pcall(region.SetFont, region, expressway, size, flags)
-            if ok and loaded then fontPath = expressway end
+            local ok, loaded = pcall(region.SetFont, region, fontFile, size, flags)
+            if ok and loaded then fontPath = fontFile end
         end
         if not fontPath then
             fontPath = (GameFontNormal and GameFontNormal:GetFont()) or STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
