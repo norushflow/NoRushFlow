@@ -56,10 +56,8 @@ end
 local function layout()
     if not state.ready or InCombatLockdown() then return end
     local items = GetMerchantNumItems and GetMerchantNumItems() or 0
-    local eleven = item(11)
-    -- Wide only if Blizzard really filled the second block: otherwise an empty panel would hang there.
     local wide = (MerchantFrame.selectedTab == nil or MerchantFrame.selectedTab == 1)
-        and type(items) == "number" and items > 10 and eleven and eleven:IsShown()
+        and type(items) == "number" and items > 10
     local frame = createPanel()
     if wide then
         local first, second = item(1), item(2)
@@ -74,6 +72,8 @@ local function layout()
         for index = 11, PER_PAGE do
             local button = item(index)
             button:ClearAllPoints()
+            -- Blizzard fills buttons 11-20 but does not show them in Forever: show what the page holds.
+            if index <= items - ((MerchantFrame.page or 1) - 1) * PER_PAGE then button:Show() end
             local slot = index - 10
             if slot == 1 then
                 button:SetPoint("TOPLEFT", second, "TOPRIGHT", GAP + 4, 0)
