@@ -423,6 +423,7 @@ local function layoutMerchant()
         for index = 11, PER_PAGE do
             local button = itemButton(index)
             button:ClearAllPoints()
+            if index <= items - ((frame.page or 1) - 1) * PER_PAGE then button:Show() end
             local slot = index - 10
             if slot == 1 then
                 button:SetPoint("TOPLEFT", second, "TOPRIGHT", GAP, 0)

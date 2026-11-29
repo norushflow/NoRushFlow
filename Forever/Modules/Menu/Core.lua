@@ -66,7 +66,7 @@ end
 
 function NRF.Toggle()
     if not NRF.panel then
-        local style = Project.AuroraMenu(NRF.Style)
+        local style = Project.NativeMenu(NRF.Style)
         local panel = CreateFrame("Frame", "ForeverbuddyPanel", UIParent, "BackdropTemplate")
         NRF.panel = panel
         local barsMenu = NRF.loaded.bars and NRF.Bars and NRF.Bars.BuildMenu
@@ -82,7 +82,8 @@ function NRF.Toggle()
         panel:SetScript("OnDragStop", panel.StopMovingOrSizing)
         style.Window(panel,66)
         local title = style.Text(panel,"title")
-        title:SetPoint("TOPLEFT",style.Spacing.panel,-25); title:SetText("NoRushFlow")
+        title:SetPoint("TOPLEFT",48,-25); title:SetText("NoRushFlow")
+        Project.WindowPortrait(panel)
         local sub = style.Text(panel,"small",style.Color.muted)
         sub:SetPoint("TOPLEFT",style.Spacing.panel,-49); sub:SetText(L["Dein Begleiter in Forever"])
         local close = style.Close(CreateFrame("Button",nil,panel,"UIPanelCloseButton"))
