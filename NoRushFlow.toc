@@ -79,6 +79,7 @@ Forever\Modules\NameplateQuestProgress.lua
 Forever\Modules\QuestSpace.lua
 Forever\Modules\Progress.lua
 Forever\Modules\Castbars.lua
+Forever\Modules\SwingTimers.lua
 Forever\Modules\ClassPower.lua
 Forever\Modules\HUD\Layout.lua
 Forever\Modules\UnitFrames\RaidTest.lua

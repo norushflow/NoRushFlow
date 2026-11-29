@@ -107,6 +107,7 @@ function UI.CreateLayout()
     UI.targetCast = UI.CreateCastBar(UI.target, "target", 260)
     UI.focusCast = UI.CreateCastBar(UI.focus, "focus", 220)
     for _, boss in ipairs(UI.bosses) do boss.cast = UI.CreateCastBar(boss, boss.unit, 220) end
+    if UI.InstallSwingTimers then UI.InstallSwingTimers() end
     UI.CreateHolyPower()
     UI.CreateSoulShards()
     UI.CreateClassPower()
