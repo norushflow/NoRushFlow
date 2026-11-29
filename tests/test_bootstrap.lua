@@ -224,6 +224,15 @@ do
     assert(opened, "the early command must start the rotation and open it")
 end
 
+do
+    local env = run(120105)
+    local printed
+    env.print = function(text) printed = text end
+    env.InCombatLockdown = function() return false end
+    env.SlashCmdList.NORUSHFLOW("rotdiag")
+    assert(printed and printed:find("started=", 1, true), "/nrf rotdiag must report the rotation state")
+end
+
 -- The Forever setup warning belongs below the Aurora header and disappears on success.
 do
     local function widget()

@@ -1347,6 +1347,17 @@ local function attachBooks()
     if PlayerSpellsFrame then attach(PlayerSpellsFrame.SpellBookFrame or PlayerSpellsFrame) end
 end
 
+-- Status line for /nrf rotdiag: shows whether the editor started and where it attached.
+function NRF.RotationDiag()
+    local count=0
+    for book in pairs(tabs) do count=count+1 end
+    return ("started=%s command=%s tabs=%d panel=%s PlayerSpellsFrame=%s SpellBookFrame=%s combat=%s"):format(
+        tostring(SlashCmdList.NRFROTATION~=nil and SlashCmdList.NRFROTATION~=NRF.rotationClaim),
+        SLASH_NRFROTATION1 or "-", count, tostring(panel~=nil), tostring(PlayerSpellsFrame~=nil),
+        tostring(PlayerSpellsFrame and PlayerSpellsFrame.SpellBookFrame~=nil),
+        tostring(InCombatLockdown()))
+end
+
 function NRF.InitializeRotation()
     local taken=SlashCmdList.NRFROTATION
     if taken and taken~=NRF.rotationClaim then return end
