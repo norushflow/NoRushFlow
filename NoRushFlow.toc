@@ -61,7 +61,6 @@ Forever\Modules\HUD\Style.lua
 Forever\Modules\HUD\Core.lua
 Forever\Modules\Setup\EditLayout.lua
 Forever\Modules\Tooltips.lua
-Forever\Modules\Skin\Merchant.lua
 Shared\Modules\Equipment.lua
 Shared\Modules\GroupDebuffs.lua
 Retail\Modules\UnitFrames\Units.lua
