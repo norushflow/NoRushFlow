@@ -26,6 +26,7 @@ local function run(interface, opts)
         function frame:UnregisterEvent(event) self.events[event] = nil end
         function frame:SetScript(_, handler) self.handler = handler end
         function frame:GetScript() return self.handler end
+        function frame:RegisterForClicks() end
         function frame:RegisterUnitEvent(event) self.events[event] = true end
         frames[#frames + 1] = frame
         return frame

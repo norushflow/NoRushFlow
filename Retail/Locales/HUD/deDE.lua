@@ -41,6 +41,7 @@ L["Blizzard-Vorlagen bleiben unverändert"] = "Blizzard-Vorlagen bleiben unverä
 L["Blizzards Gruppen-Debuff-Anzeige ist in diesem Client nicht verfügbar."] = "Blizzards Gruppen-Debuff-Anzeige ist in diesem Client nicht verfügbar."
 L["Blizzards Gruppen-Debuff-Anzeige konnte nicht eingerichtet werden."] = "Blizzards Gruppen-Debuff-Anzeige konnte nicht eingerichtet werden."
 L["Deaktiviert. Mit /nrf setup einschalten."] = "Deaktiviert. Mit /nrf setup einschalten."
+L["Leertaste bestätigt Quest- und Gesprächsfenster"] = "Leertaste bestätigt Quest- und Gesprächsfenster"
 L["Erneut öffnen: /nrf setup"] = "Erneut öffnen: /nrf setup"
 L["Layout eingerichtet. Bitte jetzt /reload eingeben."] = "Layout eingerichtet. Bitte jetzt /reload eingeben."
 L["Layout erfolgreich eingerichtet.\n\nBitte jetzt /reload im Chat eingeben, um die Einrichtung abzuschließen."] = "Layout erfolgreich eingerichtet.\n\nBitte jetzt /reload im Chat eingeben, um die Einrichtung abzuschließen."

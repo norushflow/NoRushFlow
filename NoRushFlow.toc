@@ -65,6 +65,7 @@ Shared\Modules\Equipment.lua
 Shared\Modules\GroupDebuffs.lua
 Retail\Modules\UnitFrames\Units.lua
 Retail\Modules\NameplateQuestProgress.lua
+Retail\Modules\QuestSpace.lua
 Retail\Modules\Progress.lua
 Retail\Modules\Castbars.lua
 Retail\Modules\ClassPower.lua

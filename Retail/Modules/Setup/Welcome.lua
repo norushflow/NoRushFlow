@@ -483,6 +483,15 @@ function UI.ShowWelcome(force)
         local variantLabel = Style.Text(panel, "small", Style.Color.muted)
         variantLabel:SetPoint("BOTTOM", panel, "BOTTOM", 0, 242)
         variantLabel:SetText(L["Design"])
+        local questSpace = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+        Style.Check(questSpace)
+        questSpace:SetSize(26, 26)
+        questSpace:SetPoint("BOTTOM", panel, "BOTTOM", -130, 268)
+        questSpace.Text:SetText(L["Leertaste bestätigt Quest- und Gesprächsfenster"])
+        questSpace:SetChecked(not UI.QuestSpace or UI.QuestSpace.IsEnabled())
+        questSpace:SetScript("OnClick", function(self)
+            if UI.QuestSpace then UI.QuestSpace.SetEnabled(self:GetChecked()) else uiDB.questSpace = self:GetChecked() and true or false end
+        end)
         local variantButtons = {}
         -- Miniature window in the colours of one variant, so the choice is visible before the reload.
         local function preview(key, x)
