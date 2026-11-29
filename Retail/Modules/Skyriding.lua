@@ -160,7 +160,7 @@ end
 -- (die Rahmen sitzen 20 Punkte links und rechts davon).
 function UI.PositionSkyriding()
     if not UI.skyriding then return end
-    UI.Anchor(UI.skyriding, "skyriding", "BOTTOM", 0, 16, UI.combatAnchor, "TOP")
+    UI.Anchor(UI.skyriding, "skyriding", "BOTTOM", 0, 56, UI.combatAnchor, "TOP")
 end
 
 -- /abui skyriding: Vorschau ohne Himmelsreit-Reittier ein- und ausschalten.
