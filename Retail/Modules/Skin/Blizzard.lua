@@ -154,11 +154,21 @@ local function deepRegion(region)
     end
 end
 
+-- Bars (reputation, professions, ...) take the Aurora mint instead of Blizzard's blue and green.
+local function tintBar(bar)
+    local texture = bar.GetStatusBarTexture and bar:GetStatusBarTexture()
+    if isTable(texture) and texture.SetVertexColor then
+        if texture.SetDesaturated then texture:SetDesaturated(true) end
+        texture:SetVertexColor(P.mint[1], P.mint[2], P.mint[3], .85)
+    end
+end
+
 local function deepPass(root)
     local left = 800
     local function visit(frame, depth)
         if left <= 0 or depth > 9 then return end
         left = left - 1
+        if frame.IsObjectType and frame:IsObjectType("StatusBar") then pcall(tintBar, frame) end
         for _, region in ipairs({frame:GetRegions()}) do
             if UI.Public(region) then pcall(deepRegion, region) end
         end
@@ -276,7 +286,7 @@ local function process(frame)
         return
     end
     UI.Foreign(frame, function(f)
-        skinWindow(f)
+        if pages[f] then stripArt(f) else skinWindow(f) end
         walk(f, 1, {left = 400})
         if deep[f] then deepPass(f) end
         if f == GameMenuFrame then
@@ -290,7 +300,9 @@ end
 
 -- Frames that exist at login, and load-on-demand frames listed with their addon.
 local frames = {
-    {"CharacterFrame"}, {"SpellBookFrame"}, {"PlayerSpellsFrame", "Blizzard_PlayerSpells"},
+    {"CharacterFrame"}, {"ReputationFrame"}, {"CharacterFrame.ReputationFrame"}, {"ReputationDetailFrame"},
+    {"ReputationFrame.ReputationDetailFrame"}, {"CharacterFrame.ReputationFrame.ReputationDetailFrame"},
+    {"TokenFrame"}, {"CharacterFrame.TokenFrame"}, {"SpellBookFrame"}, {"PlayerSpellsFrame", "Blizzard_PlayerSpells"},
     {"GossipFrame"}, {"QuestFrame"}, {"MerchantFrame"}, {"MailFrame"}, {"OpenMailFrame"}, {"TradeFrame"},
     {"FriendsFrame"}, {"PVEFrame"}, {"ChannelFrame"}, {"HelpFrame"}, {"GameMenuFrame"}, {"DressUpFrame"},
     {"ItemTextFrame"}, {"PetStableFrame"}, {"TaxiFrame"}, {"BankFrame"}, {"ColorPickerFrame"},
@@ -316,13 +328,31 @@ for index = 1, 13 do frames[#frames + 1] = {"ContainerFrame" .. index} end
 local deepNames = {PlayerSpellsFrame = true, SpellBookFrame = true, ProfessionsFrame = true,
     ProfessionsBookFrame = true, CommunitiesFrame = true, CollectionsJournal = true, EncounterJournal = true,
     AchievementFrame = true, MerchantFrame = true, CalendarFrame = true, ProfessionsCustomerOrdersFrame = true, FriendsFrame = true,
-    QuestFrame = true, GossipFrame = true, GuildFrame = true}
+    QuestFrame = true, GossipFrame = true, GuildFrame = true, ReputationFrame = true, TokenFrame = true,
+    ["CharacterFrame.ReputationFrame"] = true, ["CharacterFrame.TokenFrame"] = true,
+    ["ReputationFrame.ReputationDetailFrame"] = true, ReputationDetailFrame = true,
+    ["CharacterFrame.ReputationFrame.ReputationDetailFrame"] = true}
+
+-- Content pages of a window (no window frame of their own): only their art and controls are skinned.
+local pageNames = {["ReputationFrame"] = true, ["CharacterFrame.ReputationFrame"] = true,
+    ["TokenFrame"] = true, ["CharacterFrame.TokenFrame"] = true}
+local pages = setmetatable({}, {__mode = "k"})
+
+local function resolve(name)
+    local object = _G
+    for part in name:gmatch("[^.]+") do
+        if not isTable(object) then return end
+        object = object[part]
+    end
+    return object
+end
 
 local function hookFrame(name)
-    local frame = _G[name]
+    local frame = resolve(name)
     if not isTable(frame) or hooked[frame] or not frame.HookScript then return end
     hooked[frame] = true
     if deepNames[name] then deep[frame] = true end
+    if pageNames[name] then pages[frame] = true end
     UI.Foreign(frame, function(f)
         f:HookScript("OnShow", process)
         if f:IsShown() then process(f) end
