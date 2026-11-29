@@ -7,6 +7,7 @@ local function tr(german, english) return de and german or english end
 local panel, title, nameBox, hint
 local controls = {rows={}, actions={}, mouseovers={}}
 local draft, editing, spells, resetMode
+local upcoming, previewOffset = {}, 0
 local leftPage, rightPage = 0, 0
 local draw
 -- Rotations are stored per class and specialization in the account database, so every
@@ -191,8 +192,61 @@ function NRF.GetRotationSpells()
     return list, byID
 end
 
+-- Spells of the default sequence for this class that are not learned yet, with their level.
+-- They are shown in the preview below the steps, never in the pickable spell list.
+local function upcomingSpells(learned)
+    local list = {}
+    local classes = NRF.RotationPresets and NRF.RotationPresets[Project.client]
+    local data = classes and classes[currentClass() or ""]
+    local level = UnitLevel("player")
+    local levelOf = (C_Spell and C_Spell.GetSpellLevelLearned) or GetSpellLevelLearned
+    if type(data) ~= "table" or not Bars.Number(level) or not levelOf then return list end
+    local seen = {}
+    for _, spell in ipairs(learned) do seen[spell.name] = true end
+    local function consider(id)
+        if not Bars.Number(id) then return end
+        local ok, required = pcall(levelOf, id)
+        if not (ok and Bars.Number(required) and required > level) then return end
+        local name, icon
+        if C_Spell and C_Spell.GetSpellInfo then
+            local okInfo, info = pcall(C_Spell.GetSpellInfo, id)
+            if okInfo and type(info) == "table" then name, icon = info.name, info.iconID end
+        end
+        if not name and GetSpellInfo then
+            local okInfo, n, _, i = pcall(GetSpellInfo, id)
+            if okInfo then name, icon = n, i end
+        end
+        if Bars.Text(name) and not seen[name] then
+            seen[name] = true
+            list[#list + 1] = {name = name, icon = icon, level = required, locked = true}
+        end
+    end
+    local function walk(group)
+        if type(group) ~= "table" then return end
+        for _, key in ipairs({"once", "cycle", "cd"}) do
+            for _, entry in ipairs(group[key] or {}) do
+                if type(entry) == "table" then
+                    for _, id in ipairs(entry) do consider(id) end
+                else
+                    consider(entry)
+                end
+            end
+        end
+        walk(group.heal)
+    end
+    walk(data.start)
+    local spec = currentSpec()
+    if type(spec) == "number" then walk(data[spec]) end
+    table.sort(list, function(a, b)
+        if a.level ~= b.level then return a.level < b.level end
+        return a.name < b.name
+    end)
+    return list
+end
+
 local function start(index)
     editing, draft, spells = index, {}, NRF.GetRotationSpells()
+    upcoming, previewOffset = upcomingSpells(spells), 0
     local old = records()[index]
     resetMode=old and old.resetMode or "none"
     if old then
@@ -621,8 +675,63 @@ end
 -- searchable spell list on the left and the ordered steps on the right. All lists scroll with
 -- the mouse wheel; one click on a spell appends it as the next step.
 local Menu = Project.AuroraMenu(NRF.Style)
+-- Forever keeps the classic Blizzard look: native frame, buttons, check boxes and fonts in
+-- gold and parchment tones. Retail keeps Aurora. Only the look differs, never the behaviour.
+local NATIVE = Project.client == "Forever"
+if NATIVE then
+    local base = NRF.Style
+    local gold, white, grey = {1, .82, 0, 1}, {1, 1, 1, 1}, {.5, .5, .5, 1}
+    local fonts = {title = "GameFontNormalLarge", heading = "GameFontNormal", body = "GameFontHighlight",
+        small = "GameFontHighlightSmall"}
+    local blizzard = setmetatable({}, {__index = base})
+    blizzard.Color = setmetatable({
+        gold = gold, amber = gold, text = white, muted = {.78, .72, .6, 1}, disabled = grey,
+        mint = {.4, .82, 1, 1}, highlight = {1, .82, 0, .22},
+    }, {__index = base.Color})
+    function blizzard.Text(parent, role, color)
+        local fs = parent:CreateFontString(nil, "OVERLAY", fonts[role] or fonts.body)
+        local heading = role == "title" or role == "heading"
+        local tint = color or (heading and gold or white)
+        fs:SetTextColor(tint[1], tint[2], tint[3], tint[4] or 1)
+        return fs
+    end
+    function blizzard.Button(button)
+        if button.SetNormalFontObject then
+            button:SetNormalFontObject(GameFontNormal)
+            button:SetHighlightFontObject(GameFontHighlight)
+            button:SetDisabledFontObject(GameFontDisable)
+        end
+        return button
+    end
+    function blizzard.Select(button, selected)
+        if selected then button:LockHighlight() else button:UnlockHighlight() end
+    end
+    function blizzard.Close(button) return button end
+    function blizzard.EditBox(box) return box end
+    function blizzard.Check(button)
+        local label = button.Text or button.text
+        if label and type(label) ~= "function" and label.SetFontObject then label:SetFontObject(GameFontHighlightSmall) end
+        return button
+    end
+    -- Window and inset use Blizzard's own bevelled frame pieces where the client has them.
+    function blizzard.Window(frame, headerHeight)
+        base.Window(frame, headerHeight)
+        return frame
+    end
+    function blizzard.Inset(frame)
+        local layout = NineSliceUtil and NineSliceUtil.GetLayout and NineSliceUtil.GetLayout("InsetFrameTemplate")
+        if not layout then return base.Inset(frame) end
+        local shade = frame:CreateTexture(nil, "BACKGROUND", nil, -6)
+        shade:SetPoint("TOPLEFT", 3, -3)
+        shade:SetPoint("BOTTOMRIGHT", -3, 3)
+        shade:SetColorTexture(.04, .035, .03, .94)
+        NineSliceUtil.ApplyLayout(frame, layout)
+        return frame
+    end
+    Menu = blizzard
+end
 local C = Menu.Color
-local WIDTH, MIN_HEIGHT, HEADER = 680, 520, 50
+local WIDTH, MIN_HEIGHT, HEADER = 680, 600, 50
 local PAD, GAP, FOOT = 16, 16, 64
 local LEFT_W = 260
 local RIGHT_X = PAD + LEFT_W + GAP
@@ -634,8 +743,10 @@ local ICON_REMOVE = "Interface\\Buttons\\UI-GroupLoot-Pass-Up"
 local height = MIN_HEIGHT
 local subtitle, spellHeading, stepHeading, resetLabel, searchBox, emptyText
 local spellCount, stepCount, sequenceCount, priorityText
+local previewHeading, previewCount, previewEmpty
+local PREVIEW_ROW, PREVIEW_H = 26, 120
 local STEP_TOP = HEADER + 98
-local insets, pools, modeButtons, footer = {}, {sequence={}, spell={}, step={}}, {}, {}
+local insets, pools, modeButtons, footer = {}, {sequence={}, spell={}, step={}, preview={}}, {}, {}
 local filter = ""
 local spellOffset = 0
 local visible
@@ -682,7 +793,8 @@ local function inset(x, y, w)
 end
 
 local function capacity(frame, rowHeight)
-    return math.max(1, math.floor((height - frame.top - FOOT - 8) / rowHeight))
+    if frame.fixedRows then return frame.fixedRows end
+    return math.max(1, math.floor((height - frame.top - (frame.bottom or FOOT) - 8) / rowHeight))
 end
 
 local function scroll(frame, setter, getter, total, rowHeight)
@@ -704,7 +816,12 @@ local function listRow(pool, parent, index)
     row.stripe:SetColorTexture(C.inset[1], C.inset[2], C.inset[3], index % 2 == 0 and .9 or .35)
     local hover = row:CreateTexture(nil, "HIGHLIGHT")
     hover:SetAllPoints()
-    hover:SetColorTexture(unpack(C.highlight))
+    if NATIVE then
+        hover:SetTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
+        hover:SetBlendMode("ADD")
+    else
+        hover:SetColorTexture(unpack(C.highlight))
+    end
     row.icon = row:CreateTexture(nil, "ARTWORK")
     row.icon:SetSize(22, 22)
     row.icon:SetPoint("LEFT", 6, 0)
@@ -725,10 +842,12 @@ local function iconButton(parent, texture, tip)
     b:SetNormalTexture(texture)
     b:SetHighlightTexture(texture, "ADD")
     local normal, highlight = b:GetNormalTexture(), b:GetHighlightTexture()
-    normal:SetDesaturated(true)
-    normal:SetVertexColor(.74, .88, .83, 1)
-    highlight:SetDesaturated(true)
-    highlight:SetVertexColor(unpack(C.highlight))
+    if not NATIVE then
+        normal:SetDesaturated(true)
+        normal:SetVertexColor(.74, .88, .83, 1)
+        highlight:SetDesaturated(true)
+        highlight:SetVertexColor(unpack(C.highlight))
+    end
     tooltip(b, tip)
     return b
 end
@@ -871,6 +990,33 @@ local function drawSpells()
     setCount(spellCount, #list, tr("Zauber", "spell"), tr("Zauber", "spells"))
 end
 
+local function drawPreview()
+    local rows = capacity(insets.preview, PREVIEW_ROW)
+    previewOffset = math.max(0, math.min(previewOffset, math.max(0, #upcoming - rows)))
+    for slot = 1, rows do
+        local spell = upcoming[previewOffset + slot]
+        if spell then
+            local row = listRow("preview", insets.preview, slot)
+            row:ClearAllPoints()
+            row:SetPoint("TOPLEFT", 4, -4 - (slot - 1) * PREVIEW_ROW)
+            row:SetPoint("TOPRIGHT", -4, -4 - (slot - 1) * PREVIEW_ROW)
+            row:SetHeight(PREVIEW_ROW - 2)
+            row.icon:SetTexture(spell.icon or questionIcon)
+            row.icon:SetDesaturated(true)
+            row.icon:SetAlpha(.6)
+            row.label:SetText(spell.name)
+            row.label:SetTextColor(unpack(C.disabled))
+            row.label:SetPoint("RIGHT", row.detail, "LEFT", -6, 0)
+            row.detail:SetText(tr("ab Stufe ", "level ") .. spell.level)
+            row.detail:SetTextColor(unpack(C.disabled))
+            row:EnableMouse(false)
+            row:Show()
+        end
+    end
+    setCount(previewCount, #upcoming, tr("Zauber", "spell"), tr("Zauber", "spells"))
+    previewEmpty:SetShown(#upcoming == 0)
+end
+
 local function replaceStep(i, changes)
     if not (draft and draft[i]) then return end
     local updated = {}
@@ -988,6 +1134,7 @@ draw = function()
     end
     drawSpells()
     drawSteps()
+    drawPreview()
 end
 
 local function build()
@@ -999,10 +1146,16 @@ local function build()
     title = Menu.Text(panel, "title")
     title:SetPoint("TOPLEFT", PAD, -12)
     title:SetText("NoRushFlow · Rotation")
+    if NATIVE then
+        -- Centred in Blizzard's own title bar.
+        title:SetFontObject(GameFontNormal)
+        title:ClearAllPoints()
+        title:SetPoint("TOP", panel, "TOP", 0, -5)
+    end
     subtitle = text(panel, "small", C.muted)
     subtitle:SetPoint("TOPLEFT", PAD, -34)
     local close = Menu.Close(CreateFrame("Button", nil, panel, "UIPanelCloseButton"))
-    close:SetPoint("TOPRIGHT", -3, -3)
+    close:SetPoint("TOPRIGHT", NATIVE and 2 or -3, NATIVE and 1 or -3)
     close:SetScript("OnClick", function() panel:Hide() end)
     visible = {list = {}, edit = {}}
 
@@ -1097,6 +1250,24 @@ local function build()
     insets.step = inset(RIGHT_X, STEP_TOP, RIGHT_W)
     scroll(insets.step, function(v) rightPage = v end, function() return rightPage end,
         function() return draft and #draft or 0 end, STEP_H)
+    insets.preview = inset(RIGHT_X, 0, RIGHT_W)
+    insets.preview:ClearAllPoints()
+    insets.preview:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", RIGHT_X, FOOT)
+    insets.preview:SetHeight(PREVIEW_H)
+    insets.preview.fixedRows = math.floor((PREVIEW_H - 8) / PREVIEW_ROW)
+    scroll(insets.preview, function(v) previewOffset = v end, function() return previewOffset end,
+        function() return #upcoming end, PREVIEW_ROW)
+    insets.step:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", RIGHT_X, FOOT + PREVIEW_H + 26)
+    insets.step.bottom = FOOT + PREVIEW_H + 26
+    previewHeading = text(panel, "small", C.amber)
+    previewHeading:SetPoint("BOTTOMLEFT", insets.preview, "TOPLEFT", 2, 4)
+    previewHeading:SetText(tr("Kommt später dazu · Standardfolge", "Added later · default sequence"))
+    previewCount = text(panel, "small", C.muted)
+    previewCount:SetJustifyH("RIGHT")
+    previewCount:SetPoint("BOTTOMRIGHT", insets.preview, "TOPRIGHT", -2, 4)
+    previewEmpty = text(insets.preview, "small", C.muted)
+    previewEmpty:SetPoint("CENTER")
+    previewEmpty:SetText(tr("Keine weiteren Zauber vorgesehen.", "No further spells planned."))
     stepHeading = text(panel, "small", C.amber)
     stepHeading:SetPoint("BOTTOMLEFT", insets.step, "TOPLEFT", 2, 4)
     stepHeading:SetWidth(RIGHT_W - 74)
@@ -1121,7 +1292,8 @@ local function build()
     footer.save:SetText(tr("Speichern", "Save"))
     footer.save:SetScript("OnClick", save)
     for _, region in ipairs({spellHeading, spellCount, searchBox, insets.spell, nameLabel, nameBox, resetLabel,
-        insets.step, stepHeading, stepCount, priorityText, footer.back, footer.save}) do
+        insets.step, stepHeading, stepCount, priorityText, footer.back, footer.save,
+        insets.preview, previewHeading, previewCount}) do
         visible.edit[#visible.edit + 1] = region
     end
 
@@ -1186,7 +1358,7 @@ local function attach(book)
     local resize=header.MaximizeMinimizeButton or header.MaximizeMinimizeFrame
     -- The title controls can sit outside the clipped spellbook content frame.
     local owner=close and close:GetParent() or header
-    local tab=Menu.Button(CreateFrame("Button",nil,owner))
+    local tab=Menu.Button(CreateFrame("Button",nil,owner,NATIVE and "UIPanelButtonTemplate" or nil))
     tab:SetSize(112,22)
     tab:SetText("Rotation")
     tab:SetFrameStrata(close and close:GetFrameStrata() or header:GetFrameStrata())
