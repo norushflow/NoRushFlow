@@ -32,23 +32,50 @@ function UI.CreateClassPower()
         end
         holder.count = count
     end
-    local positionedAboveTarget
-    local function position(aboveTarget)
-        if positionedAboveTarget == aboveTarget then return true end
-        if InCombatLockdown() then return false end
-        local parent = aboveTarget and UI.target or UI.player
-        holder:SetParent(parent)
-        holder:ClearAllPoints()
-        if aboveTarget then
-            -- Leave space for the cast bar and the target-of-target at the right.
-            holder:SetPoint("BOTTOMLEFT", parent, "TOPLEFT", 0, 26)
-        else
-            holder:SetPoint("BOTTOMLEFT", parent, "TOPLEFT", Style.Spacing.gap, 5)
+    -- Die Leiste bleibt für alle Klassen am Spielerrahmen.
+    holder:SetPoint("BOTTOMLEFT", UI.player, "TOPLEFT", Style.Spacing.gap, 5)
+    -- Combopunkte zusätzlich als gelbe Punkte mittig auf dem oberen Rand des Zielrahmens.
+    local dots, step = nil, 13
+    if class == "ROGUE" or class == "DRUID" then
+        local circle = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask"
+        local size = 10
+        dots = CreateFrame("Frame", nil, UI.target)
+        dots:SetSize(step*7, size)
+        dots:SetPoint("CENTER", UI.target, "TOP", 0, 0)
+        dots:SetFrameLevel(UI.target:GetFrameLevel()+6)
+        dots.items = {}
+        for i=1,7 do
+            local dot = CreateFrame("StatusBar", nil, dots)
+            dot:SetSize(size, size)
+            dot:SetStatusBarTexture(Style.WHITE)
+            dot:SetStatusBarColor(1, .82, .1)
+            local mask = dot:CreateMaskTexture()
+            mask:SetAllPoints(dot)
+            mask:SetTexture(circle, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+            dot:GetStatusBarTexture():AddMaskTexture(mask)
+            local track = dot:CreateTexture(nil, "BACKGROUND")
+            track:SetAllPoints(dot)
+            track:SetColorTexture(0, 0, 0, .75)
+            track:AddMaskTexture(mask)
+            dots.items[i] = dot
         end
-        positionedAboveTarget = aboveTarget
-        return true
+        dots:Hide()
     end
-    if class == "ROGUE" or class == "DRUID" then position(true) end
+    local function showDots(count, value)
+        if not dots then return end
+        if not count then dots:Hide(); return end
+        local first = -(count-1)*step/2
+        for i, dot in ipairs(dots.items) do
+            if i <= count then
+                dot:ClearAllPoints()
+                dot:SetPoint("CENTER", dots, "CENTER", first+(i-1)*step, 0)
+                dot:SetMinMaxValues(i-1, i)
+                dot:SetValue(value)
+                dot:Show()
+            else dot:Hide() end
+        end
+        dots:Show()
+    end
     local syncPoll
     local function refresh()
         local spec = C_SpecializationInfo.GetSpecialization()
@@ -74,11 +101,8 @@ function UI.CreateClassPower()
         if mode == "hidden" then
             holder.mode, holder.powerType = mode, nil
             holder:Hide()
+            showDots()
             syncPoll()
-            return
-        end
-        if not position(mode == "points" and (kind == Enum.PowerType.ComboPoints or kind == Enum.PowerType.Chi)) then
-            holder:Hide()
             return
         end
         holder:Show()
@@ -120,7 +144,9 @@ function UI.CreateClassPower()
                 holder.segments[i]:SetMinMaxValues(i-1, i)
                 holder.segments[i]:SetValue(value)
             end
+            showDots(kind == Enum.PowerType.ComboPoints and count or nil, value)
         elseif mode == "stagger" then
+            showDots()
             holder.segments[1]:SetMinMaxValues(0, UnitHealthMax("player"))
             holder.segments[1]:SetValue(UnitStagger("player"))
         end
