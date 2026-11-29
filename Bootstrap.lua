@@ -8,6 +8,25 @@ function NRF.SetMinimapLogo(button, icon)
     icon:AddMaskTexture(mask)
 end
 
+-- Round NoRushFlow logo in a gold ring at the top left of a window, like a Blizzard portrait.
+function NRF.WindowPortrait(panel, size)
+    size = size or 36
+    local scale = size / 32
+    local holder = CreateFrame("Frame", nil, panel)
+    holder:SetSize(size, size)
+    holder:SetPoint("TOPLEFT", panel, "TOPLEFT", -6, 6)
+    holder:SetFrameLevel(panel:GetFrameLevel() + 10)
+    local icon = holder:CreateTexture(nil, "ARTWORK")
+    icon:SetPoint("TOPLEFT", 3 * scale, -3 * scale)
+    icon:SetPoint("BOTTOMRIGHT", -3 * scale, 3 * scale)
+    NRF.SetMinimapLogo(holder, icon)
+    local ring = holder:CreateTexture(nil, "OVERLAY")
+    ring:SetSize(52 * scale, 52 * scale)
+    ring:SetPoint("TOPLEFT")
+    ring:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+    return holder
+end
+
 local _, _, _, interface = GetBuildInfo()
 local flavor
 if type(interface) == "number" then
