@@ -62,19 +62,25 @@ local function isRing(region)
     return false
 end
 
-local function looksLikeButton(frame)
+local function looksLikeButton(frame, fromGlobals)
     local name = frame.GetName and frame:GetName()
-    if not name or IGNORE[name] or name:find("^NoRushFlow") then return false end
-    if name:find("^LibDBIcon10_") then return true end
+    if name and (IGNORE[name] or name:find("^NoRushFlow")) then return false end
+    if name and name:find("^LibDBIcon10_") then return true end
     if not frame.IsObjectType or not frame:IsObjectType("Button") then return false end
     local width, height = frame:GetWidth(), frame:GetHeight()
     if type(width) ~= "number" or type(height) ~= "number" or width < 16 or width > 50 or height < 16 or height > 50 then
         return false
     end
+    -- Zygor builds its own round button (not LibDBIcon), sometimes unnamed or parented outside the minimap.
+    local lower = name and name:lower() or ""
+    if (lower:find("zygor") or lower:find("zgv")) and (lower:find("mini") or lower:find("icon") or lower:find("button")) then
+        return true
+    end
+    if fromGlobals then return false end
     for _, region in ipairs({frame:GetRegions()}) do
         if isRing(region) then return true end
     end
-    return name:find("[Mm]ini[Mm]ap.*[Bb]utton") or name:find("[Mm]ini[Mm]ap.*[Ii]con") and true or false
+    return (lower:find("minimap.*button") or lower:find("minimap.*icon")) and true or false
 end
 
 local function paint(button, hover)
@@ -207,6 +213,14 @@ function M.Scan()
         if Minimap and Minimap.GetChildren then
             for _, child in ipairs({Minimap:GetChildren()}) do
                 if UI.Public(child) and not child:IsForbidden() and looksLikeButton(child) then collect(child) end
+            end
+        end
+        -- Named globals: addons whose button hangs outside Minimap's child list (Zygor).
+        for key, value in pairs(_G) do
+            if type(key) == "string" and type(value) == "table" and (key:find("Zygor") or key:find("ZGV"))
+                and key:lower():find("mini") and UI.Public(value) and value.IsForbidden
+                and not value:IsForbidden() and looksLikeButton(value, true) then
+                collect(value)
             end
         end
         local own = _G.AzerothBuddyMinimapButton
