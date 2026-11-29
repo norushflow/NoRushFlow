@@ -201,12 +201,27 @@ do
         assert(calls[4] == ui .. ":on")
     end
     verify(run(120105), "AZEROTHBUDDY", "AZEROTHBUDDYUI", "TIEFENBEGLEITER", "delves", "scale 1.1")
-    local env = run(16001)
+    local env, foreverSpaces = run(16001)
     verify(env, "FOREVERBUDDY", "FOREVERBUDDYUI", "FOREVERBUDDYBARS", "bars", "save")
+    foreverSpaces.NRF.InitializeRotation = nil
     local opened = false
     env.SlashCmdList.BUDDYROTATION = function() opened = true end
     env.SlashCmdList.NORUSHFLOW("rotation")
     assert(opened)
+end
+
+-- The early rotation command starts the rotation on demand and reports a failed start.
+do
+    local env, namespaces = run(120105)
+    local addon = namespaces.NRF
+    local opened, printed = false, nil
+    env.print = function(text) printed = text end
+    addon.InitializeRotation = function() error("boom") end
+    env.SlashCmdList.NORUSHFLOW("rota")
+    assert(printed and printed:find("boom", 1, true), "a failed rotation start must be reported")
+    addon.InitializeRotation = function() env.SlashCmdList.NRFROTATION = function() opened = true end end
+    env.SlashCmdList.NORUSHFLOW("rota")
+    assert(opened, "the early command must start the rotation and open it")
 end
 
 -- The Forever setup warning belongs below the Aurora header and disappears on success.

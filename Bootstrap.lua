@@ -88,7 +88,7 @@ SlashCmdList.NORUSHFLOW = function(input)
     if command == "ui" then id = previous.uiSlash[1] end
 
     local handler = id and SlashCmdList[id]
-    if id == "NRFROTATION" and (not handler or handler == rotationClaim) then handler = SlashCmdList.BUDDYROTATION end
+    if id == "NRFROTATION" and not handler then handler = SlashCmdList.BUDDYROTATION end
     if handler then
         return handler(args)
     end
@@ -273,7 +273,17 @@ events:SetScript("OnEvent", function(self, event, name)
         ensureSettings("buddy")
         local nrf = { db = config.account.buddy, char = config.character.buddy }
         if not SlashCmdList.NRFROTATION then
-            nrf.rotationClaim = function() end
+            -- Until the module has registered its own command, this one starts the rotation on
+            -- demand and shows the error instead of staying silent if the start fails.
+            nrf.rotationClaim = function(input)
+                local start = nrf.InitializeRotation
+                local ok, err = true, nil
+                if start then ok, err = pcall(start) end
+                local handler = SlashCmdList.NRFROTATION
+                if handler and handler ~= nrf.rotationClaim then return handler(input) end
+                if SlashCmdList.BUDDYROTATION and ok then return SlashCmdList.BUDDYROTATION(input) end
+                print("NoRushFlow: Rotation konnte nicht starten. / Rotation failed to start. " .. tostring(ok and "" or err))
+            end
             rotationClaim = nrf.rotationClaim
             SlashCmdList.NRFROTATION = rotationClaim
         end
