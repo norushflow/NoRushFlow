@@ -8,9 +8,27 @@ local names = {"SwingTimerMainHandFrame", "SwingTimerOffHandFrame", "SwingTimerR
 local skins = setmetatable({}, {__mode = "k"})
 local YELLOW = {1, .7, 0}
 
-local function hideRegions(owner)
+-- Blizzard re-applies border/background art when the timer becomes active.
+-- Keep every art region and child frame (except our bar) at alpha 0 for good.
+local silenced = setmetatable({}, {__mode = "k"})
+local function silence(obj, keep)
+    if not obj or obj == keep or not obj.SetAlpha then return end
+    obj:SetAlpha(0)
+    if silenced[obj] then return end
+    silenced[obj] = true
+    local busy
+    local function mute() if busy then return end busy = true; obj:SetAlpha(0); busy = false end
+    for _, method in ipairs({"SetAlpha", "Show", "SetAtlas", "SetTexture", "SetVertexColor", "SetShown"}) do
+        if obj[method] then hooksecurefunc(obj, method, mute) end
+    end
+end
+
+local function silenceArt(owner, keep, skipTrack)
     for _, region in ipairs({owner:GetRegions()}) do
-        if region.SetAlpha then region:SetAlpha(0) end
+        if region ~= skipTrack then silence(region, keep) end
+    end
+    for _, child in ipairs({owner:GetChildren()}) do
+        if child ~= keep then silence(child, keep); silenceArt(child, keep, skipTrack) end
     end
 end
 
@@ -33,16 +51,15 @@ local function skin(frame)
             local track = bar:CreateTexture(nil, "BACKGROUND")
             track:SetAllPoints(bar)
             track:SetColorTexture(0, 0, 0, .45)
+            frame.track = track
         end
     end
-    if frame.Background then frame.Background:SetAlpha(0) end
-    if frame.Border then frame.Border:SetAlpha(0) end
-    hideRegions(frame)
+    silenceArt(frame, bar, frame.track)
     if bar then
-        -- Keep our own track texture; hide only Blizzard's text and art.
         for _, region in ipairs({bar:GetRegions()}) do
-            if region.GetObjectType and region:GetObjectType() == "FontString" then region:SetAlpha(0) end
+            if region ~= frame.track and region ~= bar:GetStatusBarTexture() then silence(region) end
         end
+        for _, child in ipairs({bar:GetChildren()}) do silence(child); silenceArt(child, nil, frame.track) end
     end
 end
 
