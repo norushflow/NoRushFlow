@@ -678,58 +678,7 @@ local Menu = Project.AuroraMenu(NRF.Style)
 -- Forever keeps the classic Blizzard look: native frame, buttons, check boxes and fonts in
 -- gold and parchment tones. Retail keeps Aurora. Only the look differs, never the behaviour.
 local NATIVE = Project.client == "Forever"
-if NATIVE then
-    local base = NRF.Style
-    local gold, white, grey = {1, .82, 0, 1}, {1, 1, 1, 1}, {.5, .5, .5, 1}
-    local fonts = {title = "GameFontNormalLarge", heading = "GameFontNormal", body = "GameFontHighlight",
-        small = "GameFontHighlightSmall"}
-    local blizzard = setmetatable({}, {__index = base})
-    blizzard.Color = setmetatable({
-        gold = gold, amber = gold, text = white, muted = {.78, .72, .6, 1}, disabled = grey,
-        mint = {.4, .82, 1, 1}, highlight = {1, .82, 0, .22},
-    }, {__index = base.Color})
-    function blizzard.Text(parent, role, color)
-        local fs = parent:CreateFontString(nil, "OVERLAY", fonts[role] or fonts.body)
-        local heading = role == "title" or role == "heading"
-        local tint = color or (heading and gold or white)
-        fs:SetTextColor(tint[1], tint[2], tint[3], tint[4] or 1)
-        return fs
-    end
-    function blizzard.Button(button)
-        if button.SetNormalFontObject then
-            button:SetNormalFontObject(GameFontNormal)
-            button:SetHighlightFontObject(GameFontHighlight)
-            button:SetDisabledFontObject(GameFontDisable)
-        end
-        return button
-    end
-    function blizzard.Select(button, selected)
-        if selected then button:LockHighlight() else button:UnlockHighlight() end
-    end
-    function blizzard.Close(button) return button end
-    function blizzard.EditBox(box) return box end
-    function blizzard.Check(button)
-        local label = button.Text or button.text
-        if label and type(label) ~= "function" and label.SetFontObject then label:SetFontObject(GameFontHighlightSmall) end
-        return button
-    end
-    -- Window and inset use Blizzard's own bevelled frame pieces where the client has them.
-    function blizzard.Window(frame, headerHeight)
-        base.Window(frame, headerHeight)
-        return frame
-    end
-    function blizzard.Inset(frame)
-        local layout = NineSliceUtil and NineSliceUtil.GetLayout and NineSliceUtil.GetLayout("InsetFrameTemplate")
-        if not layout then return base.Inset(frame) end
-        local shade = frame:CreateTexture(nil, "BACKGROUND", nil, -6)
-        shade:SetPoint("TOPLEFT", 3, -3)
-        shade:SetPoint("BOTTOMRIGHT", -3, 3)
-        shade:SetColorTexture(.04, .035, .03, .94)
-        NineSliceUtil.ApplyLayout(frame, layout)
-        return frame
-    end
-    Menu = blizzard
-end
+if NATIVE then Menu = Project.NativeMenu(NRF.Style) end
 local C = Menu.Color
 local WIDTH, MIN_HEIGHT, HEADER = 680, 600, 50
 local PAD, GAP, FOOT = 16, 16, 64

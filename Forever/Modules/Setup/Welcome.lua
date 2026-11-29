@@ -4,7 +4,7 @@ local _, _, config = ...
 local uiDB = config.account.ui
 local addonName, UI = ...
 local L = UI.L
-local Style = NRF.AuroraMenu(UI.Style)
+local Style = NRF.NativeMenu(UI.Style)
 local headerHeight = 34
 local reloadReady
 
@@ -147,8 +147,9 @@ function UI.ShowWelcome(force)
         panel:SetClampedToScreen(true)
         Style.Window(panel, headerHeight)
         local title = Style.Text(panel, "heading", Style.Color.gold, "OUTLINE")
-        title:SetPoint("TOPLEFT", panel, "TOPLEFT", spacing.panel, -spacing.gap)
+        title:SetPoint("TOPLEFT", panel, "TOPLEFT", 48, -spacing.gap)
         title:SetText(L["NoRushFlow einrichten"])
+        NRF.WindowPortrait(panel)
         local warning = Style.Text(panel, "heading", Style.Color.gold)
         warning:SetPoint("TOPLEFT", panel, "TOPLEFT", spacing.panel, -headerHeight - spacing.gap)
         warning:SetText(L["Vorsicht: Layout wird überschrieben!"])
