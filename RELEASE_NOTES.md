@@ -1,3 +1,10 @@
+# NoRushFlow 1.0.0
+
+- First stable release for WoW Retail and Forever.
+- NoRushFlow is always the main addon: when BuddyRotation is loaded as well, NoRushFlow claims the rotation first on Retail and Forever, and BuddyRotation stays dormant. Older BuddyRotation versions no longer take the rotation over.
+- Forever: yellow combo points on the target nameplate (Rogue and Druid), cast bars and swing timers in the classic Blizzard look.
+- Updated Forever combat screenshot.
+
 # NoRushFlow 0.1.2
 
 - Added Aurora and Aurora Dark skins for Retail Blizzard frames (spell book, professions, guild, merchant, game menu, reputation, calendar, meters), with Zygor and Baganator support and a preview card for each variant in the setup.

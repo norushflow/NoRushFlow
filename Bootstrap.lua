@@ -47,6 +47,7 @@ local legacy = {
 }
 
 local loaders = { NRF = {}, UI = {} }
+local rotationClaim
 function NRF.Register(target, component, load)
     if flavor and (target == flavor or target == "Both") then
         local queue = loaders[component]
@@ -68,7 +69,7 @@ SlashCmdList.NORUSHFLOW = function(input)
     if command == "ui" then id = previous.uiSlash[1] end
 
     local handler = id and SlashCmdList[id]
-    if id == "NRFROTATION" then handler = handler or SlashCmdList.BUDDYROTATION end
+    if id == "NRFROTATION" and (not handler or handler == rotationClaim) then handler = SlashCmdList.BUDDYROTATION end
     if handler then
         return handler(args)
     end
@@ -248,8 +249,15 @@ events:SetScript("OnEvent", function(self, event, name)
 
     if not oldUI then startUI() end
     if not legacyTools then
+        -- Claim the rotation before PLAYER_LOGIN: BuddyRotation loads first and its login handler
+        -- stays dormant once the rotation command is taken. NoRushFlow always stays the main addon.
         ensureSettings("buddy")
         local nrf = { db = config.account.buddy, char = config.character.buddy }
+        if not SlashCmdList.NRFROTATION then
+            nrf.rotationClaim = function() end
+            rotationClaim = nrf.rotationClaim
+            SlashCmdList.NRFROTATION = rotationClaim
+        end
         if isLoaded("BuddyRotation") then importStandaloneRotation(nrf) end
         loadComponent("NRF", nrf)
         nrf.Initialize()

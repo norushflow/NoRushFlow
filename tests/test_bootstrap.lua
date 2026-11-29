@@ -468,6 +468,8 @@ for _, client in ipairs({ 16001, 120105 }) do
     local mine = rotated.NoRushFlowCharDB[flavor].buddy
     assert(#mine.rotations == 1 and mine.rotations[1].key == "BuddyRot5" and mine.rotationSerial == 5)
     assert(mine.rotations[1] ~= standaloneData.rotations[1] and #standaloneData.rotations == 1)
+    assert(addon.rotationClaim and rotated.SlashCmdList.NRFROTATION == addon.rotationClaim,
+        "NoRushFlow must claim the rotation before BuddyRotation's login handler runs")
     local started = 0
     addon.InitializeRotation = function() started = started + 1 end
     addon.InitializeGatherHighlight = nil
