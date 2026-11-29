@@ -300,6 +300,8 @@ SlashCmdList.AZEROTHBUDDYUI = function(message)
         UI.Message(L["Deaktiviert. Mit /nrf setup einschalten."])
     elseif command == "raidtest" or command:match("^raidtest%s") then
         UI.RaidTest(command:match("^raidtest%s*(.*)$"))
+    elseif command == "skyriding" then
+        UI.ToggleSkyridingPreview()
     elseif command == "reset" then
         uiDB.positions = {}
         UI.ApplyLayout()

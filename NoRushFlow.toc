@@ -68,6 +68,7 @@ Retail\Modules\NameplateQuestProgress.lua
 Retail\Modules\Progress.lua
 Retail\Modules\Castbars.lua
 Retail\Modules\ClassPower.lua
+Retail\Modules\Skyriding.lua
 Retail\Modules\HUD\Layout.lua
 Retail\Modules\UnitFrames\RaidTest.lua
 Retail\Modules\Setup\Welcome.lua
