@@ -10,7 +10,8 @@ local function mock(name, props)
             ClearAllPoints = function() end, Hide = function(self) self.hidden = true end,
             Show = function(self) self.hidden = false end, IsShown = function() return true end,
             GetFrameLevel = function() return 5 end, SetScript = function(self, n, f) self.scripts = self.scripts or {}; self.scripts[n] = f end,
-            RegisterEvent = function() end,
+            RegisterEvent = function() end, GetNumPoints = function() return 1 end,
+            CreateTexture = function() return mock("tex") end, SetColorTexture = function() end, GetAlpha = function() return 1 end,
         }
         if fns[k] then return fns[k] end
         if type(k) == "string" and (k:match("^Set") or k:match("^Get")) then return function() end end
