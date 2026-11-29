@@ -8,5 +8,5 @@
 
 Das GitHub-Repository ist für die Testphase privat. GitHub Actions erstellt und prüft das gemeinsame ZIP als Workflow-Artefakt. Ein Veröffentlichungsauftrag muss Tag, ZIP und Zielprojekte gesondert bestätigen.
 
-- CurseForge-Projekt **1836977**, aktuell neu ohne erste Datei. Für das gemeinsame ZIP Retail 12.1.5 und Forever 1.60.1 auswählen. Das gleiche Format ist im vorhandenen Zygor-Skin-Projekt für beide Clients veröffentlicht. Ersten Upload, Freigabe und Webhook erst im Veröffentlichungsauftrag prüfen. [CurseForge-Projekt](https://authors.curseforge.com/#/projects/1836977/files)
+- CurseForge-Projekt **1836977**, aktuell neu ohne erste Datei. Für das gemeinsame ZIP Retail 12.1.5 und 12.1.7 sowie Forever 1.60.1 auswählen. Das gleiche Format ist im vorhandenen Zygor-Skin-Projekt für beide Clients veröffentlicht. Ersten Upload, Freigabe und Webhook erst im Veröffentlichungsauftrag prüfen. [CurseForge-Projekt](https://authors.curseforge.com/#/projects/1836977/files)
 - Wago unterstützt mehrere Clientversionen in einer Projektdatei. Der manuelle Workflow wertet beide Interface-Nummern aus und nutzt standardmäßig einen Trockenlauf. Für eine spätere Veröffentlichung ein NoRushFlow-Wago-Projekt zuordnen und dessen ID als `X-Wago-ID` und Repository-Variable `WAGO_PROJECT_ID` sowie das Secret `WAGO_API_TOKEN` hinterlegen. [Wago-API](https://docs.wago.io/)
