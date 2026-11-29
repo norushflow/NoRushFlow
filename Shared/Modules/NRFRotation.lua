@@ -1350,7 +1350,11 @@ end
 function NRF.InitializeRotation()
     local taken=SlashCmdList.NRFROTATION
     if taken and taken~=NRF.rotationClaim then return end
-    if SlashCmdList.BUDDYROTATION then
+    if SlashCmdList.BUDDYROTATION and taken then
+        -- With the rotation claimed early, BuddyRotation stays dormant and only left its empty
+        -- placeholder command behind. Drop it so NoRushFlow's own command takes the slot.
+        SlashCmdList.BUDDYROTATION=nil
+    elseif SlashCmdList.BUDDYROTATION then
         -- An older BuddyRotation claimed the rotation before NoRushFlow could. Two editors would
         -- fight over the same macros, so stay dormant and ask for the update.
         if NRF.DisableOlderBuddy and NRF.DisableOlderBuddy() then

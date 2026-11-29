@@ -47,7 +47,7 @@ local legacy = {
         commands = {
             chars = "ALTM", bars = "AZEROTHBUDDYBARS", meter = "AZEROTHBUDDYMETERS",
             transmog = "AZEROTHBUDDYTRANSMOG", delves = "TIEFENBEGLEITER", omnium = "AZEROTHBUDDYOMNIUM",
-            rotation = "NRFROTATION",
+            rotation = "NRFROTATION", rota = "NRFROTATION",
         },
         help = "setup · ui · chars · bars · meter · transmog · delves · omnium · rotation",
     },
@@ -59,7 +59,7 @@ local legacy = {
         commands = {
             chars = "FOREVERBUDDYCHARS", bars = "FOREVERBUDDYBARS", meter = "FOREVERBUDDYMETERS",
             transmog = "FOREVERBUDDYTRANSMOG", mail = "FOREVERBUDDYMAIL",
-            consumables = "FOREVERBUDDYCONSUMABLES", rotation = "NRFROTATION",
+            consumables = "FOREVERBUDDYCONSUMABLES", rotation = "NRFROTATION", rota = "NRFROTATION",
         },
         help = "setup · ui · chars · bars · meter · transmog · mail · consumables · rotation",
     },

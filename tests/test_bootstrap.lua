@@ -284,6 +284,8 @@ for _, client in ipairs({ { 120105, "AzerothBuddyUI" }, { 16001, "Foreverbuddyui
     env.UIErrorsFrame:SetScript("OnEvent", function(_, _, _, message) displayed[#displayed + 1] = message end)
     addon.CreateMinimap = function() end
     addon.InitializeGatherHighlight = nil
+    -- BuddyRotation's empty placeholder command must not keep NoRushFlow from starting.
+    env.SlashCmdList.BUDDYROTATION = function() end
     fire("PLAYER_LOGIN")
 
     local stored = addon.db.rotationStore.MAGE.specs[client[1] == 120105 and 62 or 1]
@@ -295,6 +297,9 @@ for _, client in ipairs({ { 120105, "AzerothBuddyUI" }, { 16001, "Foreverbuddyui
     env.PlayerSpellsUtil = { ToggleSpellBook = function() opened = true end }
     env.SlashCmdList.NORUSHFLOW("rotation")
     assert(opened)
+    opened = false
+    env.SlashCmdList.NORUSHFLOW("rota")
+    assert(opened, "/nrf rota must open the rotation editor")
     local frame = env.UIErrorsFrame
     frame.handler(frame, "UI_ERROR_MESSAGE", 1, "Nicht genug Energie")
     env.SlashCmdList.NRFROTATIONQUIET()
