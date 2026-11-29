@@ -77,4 +77,4 @@ WoW only exposes saved settings of loaded addons. For a character whose old addo
 
 The package ships the font Barlow Semi Condensed SemiBold (SIL Open Font License 1.1, see `Shared/Media/OFL-Barlow.txt`) for both clients.
 
-See [migration and test coverage](MIGRATION.md), [development](DEVELOPMENT.md) and [sources](THIRD_PARTY.md).
+See [sources](THIRD_PARTY.md).

@@ -5,7 +5,7 @@ WoW Retail und Forever in einem Addon. `NoRushFlow.toc` und `Bootstrap.lua` best
 - Änderungen in beiden betroffenen Clients prüfen. Aurora gilt für Menüs und (nur Retail, abschaltbar mit `blizzardSkin=false`) für Blizzard-Frames, Varianten „Aurora“ und „Aurora Dark“. HUD, Unitframes, Gruppen-/Raidframes und Edit-Mode-Layouts bleiben clientspezifisch.
 - SavedVariables: `NoRushFlowDB` und `NoRushFlowCharDB`, je Client unter `Retail`/`Forever`. Legacy-Import und deaktivierbares HUD erhalten.
 - Prüfen: `./tools/check.sh --quick`. Paket: `./tools/release.sh --output-dir VERZEICHNIS`.
-- CurseForge 1836977, Wago O67b2yN3. Release: `RELEASE_NOTES.md`, TOC-Version, Workflow „GitHub release“, dann „Wago release“ (erst Trockenlauf). Der CurseForge-Webhook paketiert den Tag.
+- CurseForge 1836977, Wago O67b2yN3. Release: `RELEASE_NOTES.md`, TOC-Version, Workflow „GitHub release“, dann „Wago release“ (erst Trockenlauf). Der CurseForge-Webhook paketiert den Tag (Spielversionen Retail 12.1.5 und 12.1.7 sowie Forever 1.60.1 prüfen).
 
 ## Rotation
 
