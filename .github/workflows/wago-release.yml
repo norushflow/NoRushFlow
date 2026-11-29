@@ -39,7 +39,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.tag }}
-          WAGO_PROJECT_ID: ${{ vars.WAGO_PROJECT_ID }}
+          WAGO_PROJECT_ID: ${{ vars.WAGO_PROJECT_ID || 'O67b2yN3' }}
           DRY_RUN: ${{ inputs.dry_run }}
           CONFIRM_NEW: ${{ inputs.confirm_new }}
           RECOVER_STATUS_ID: ${{ inputs.recover_status_id }}
