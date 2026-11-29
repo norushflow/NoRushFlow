@@ -439,8 +439,34 @@ fallbackEvent("PLAYER_LOGIN")
 for _, callback in ipairs(fallbackTimers) do callback() end
 assert(fallback.NoRushFlowCharDB.Retail.ui.welcomeVersion == "0.1.0")
 
+-- NoRushFlow keeps priority over BuddyRotation: the rotation module runs and copies the
+-- standalone sequences once per macro key without touching the standalone data.
+for _, client in ipairs({ 16001, 120105 }) do
+    local flavor = client == 16001 and "Forever" or "Retail"
+    local standaloneData = { rotations = { { key = "BuddyRot5" } }, rotationSerial = 5 }
+    local rotated, namespaces, fire = run(client, {
+        active = { BuddyRotation = true },
+        storage = {
+            NoRushFlowDB = { [flavor] = { ui = { enabled = false } } },
+            NoRushFlowCharDB = {},
+            BuddyRotationCharDB = standaloneData,
+        },
+    })
+    local addon = namespaces.NRF
+    local mine = rotated.NoRushFlowCharDB[flavor].buddy
+    assert(#mine.rotations == 1 and mine.rotations[1].key == "BuddyRot5" and mine.rotationSerial == 5)
+    assert(mine.rotations[1] ~= standaloneData.rotations[1] and #standaloneData.rotations == 1)
+    local started = 0
+    addon.InitializeRotation = function() started = started + 1 end
+    addon.InitializeGatherHighlight = nil
+    addon.CreateMinimap = function() end
+    addon.StartLayout = function() end
+    fire("PLAYER_LOGIN")
+    assert(started == 1, "NoRushFlow must start its rotation next to BuddyRotation")
+end
+
 local standaloneData = { rotations = { { key = "BuddyRot5" } }, rotationSerial = 5 }
-local rotated, disabled, dispatch = run(16001, {
+local rotated = run(16001, {
     active = { BuddyRotation = true },
     storage = {
         NoRushFlowDB = { Forever = { ui = { enabled = false } } },
@@ -448,20 +474,9 @@ local rotated, disabled, dispatch = run(16001, {
         BuddyRotationCharDB = standaloneData,
     },
 })
-assert(#standaloneData.rotations == 2 and standaloneData.rotations[2].key == "BuddyRot3")
-assert(not disabled.UI and rotated.SLASH_FOREVERBUDDYUI1 == "/fbui")
-disabled.NRF.InitializeRotation = function() error("Standalone must own rotation") end
-disabled.NRF.InitializeGatherHighlight = nil
-disabled.NRF.CreateMinimap = function() end
-dispatch("PLAYER_LOGIN")
-standaloneData.rotationSerial = 6
-table.remove(standaloneData.rotations, 2)
-dispatch("PLAYER_LOGOUT")
-assert(char.Forever.buddy.rotationSerial == 6 and #char.Forever.buddy.rotations == 1)
-assert(char.Forever.buddy.rotations ~= standaloneData.rotations)
+assert(#char.Forever.buddy.rotations == 2 and char.Forever.buddy.rotations[2].key == "BuddyRot5")
 assert(rotated.NoRushFlowDB.Forever.ui.enabled == false)
 rotated.SlashCmdList.FOREVERBUDDYUI("off")
-assert(not disabled.UI)
 
 local _, unsupported = run(11508)
 assert(not unsupported.UI and not unsupported.NRF)
