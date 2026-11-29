@@ -1,6 +1,12 @@
 name: GitHub release
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      replace:
+        description: Replace an already published release of the same tag
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -38,6 +44,7 @@ jobs:
       - name: Verify and publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          REPLACE: ${{ inputs.replace }}
         shell: bash
         run: |
           set -euo pipefail
@@ -50,6 +57,10 @@ jobs:
           zip="NoRushFlow-$version.zip"
           repo="repos/$GITHUB_REPOSITORY"
           export GH_REPO="$GITHUB_REPOSITORY"
+
+          if [[ $REPLACE == true ]] && gh release view "$tag" >/dev/null 2>&1; then
+            gh release delete "$tag" --yes --cleanup-tag
+          fi
 
           # Include drafts and distinguish an empty result from an API failure.
           releases=$(gh api --paginate "$repo/releases?per_page=100" \

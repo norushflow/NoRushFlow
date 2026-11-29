@@ -4,6 +4,8 @@
 - NoRushFlow is always the main addon: when BuddyRotation is loaded as well, NoRushFlow claims the rotation first on Retail and Forever, and BuddyRotation stays dormant. Older BuddyRotation versions no longer take the rotation over.
 - Forever: yellow combo points on the target nameplate (Rogue and Druid), cast bars and swing timers in the classic Blizzard look.
 - Updated Forever combat screenshot.
+- Forever: classic Blizzard look for the setup window and hub, own vendor window, and a preview of upcoming spells in the rotation editor.
+- `/nrf rota`, `/nrf rotation` and the menu button always open the rotation editor on Retail, also with the spellbook already open.
 
 # NoRushFlow 0.1.2
 
