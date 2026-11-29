@@ -6,6 +6,7 @@ addon.L = {
     ["Gruppenfenster aktivieren: /nrf ui groupframes on"] = "Enable group frames with /nrf ui groupframes on",
     ["Setup mit Norushflow-Preset"] = "Set up with Norushflow preset",
     ["Übernehmen"] = "Apply",
+    ["Leertaste bestätigt Quest- und Gesprächsfenster"] = "Space confirms quest and gossip windows",
     ["Abbrechen"] = "Cancel",
     ["Dieses Setup aktiviert die zusätzlichen Aktionsleisten, ersetzt das Layout ForeverBuddyUI und übernimmt das Norushflow-Preset. Dabei werden ausgewählte WoW-Optionen überschrieben. Manche Änderungen können auch andere Charaktere betreffen. Möchtest du fortfahren?"] = "This setup enables the additional action bars, replaces the ForeverBuddyUI layout, and applies the Norushflow preset. It overwrites selected WoW options. Some changes may also affect other characters. Continue?",
     ["Norushflow-Preset übernommen."] = "Norushflow preset applied.",
