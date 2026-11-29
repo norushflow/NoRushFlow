@@ -31,10 +31,7 @@ function NRF.Initialize()
 end
 events:SetScript("OnEvent",function()
     if NRF.InitializeGatherHighlight then NRF.InitializeGatherHighlight() end
-    local isLoaded = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
-    if NRF.InitializeRotation and not (isLoaded and isLoaded("BuddyRotation")) then
-        NRF.InitializeRotation()
-    end
+    if NRF.InitializeRotation then NRF.InitializeRotation() end
     NRF.CreateMinimap()
     events:UnregisterEvent("PLAYER_LOGIN")
 end)

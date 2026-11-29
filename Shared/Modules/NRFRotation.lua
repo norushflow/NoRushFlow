@@ -1227,7 +1227,14 @@ local function attachBooks()
 end
 
 function NRF.InitializeRotation()
-    if SlashCmdList.NRFROTATION or SlashCmdList.BUDDYROTATION then return end
+    if SlashCmdList.NRFROTATION then return end
+    if SlashCmdList.BUDDYROTATION then
+        -- An older BuddyRotation claimed the rotation before NoRushFlow could. Two editors would
+        -- fight over the same macros, so stay dormant and ask for the update.
+        print(tr("NoRushFlow: Eine ältere BuddyRotation ist aktiv. Bitte BuddyRotation aktualisieren oder deaktivieren, dann übernimmt NoRushFlow die Rotationen.",
+            "NoRushFlow: An older BuddyRotation is active. Update or disable BuddyRotation so NoRushFlow can manage rotations."))
+        return
+    end
     SLASH_NRFROTATIONQUIET1="/nq"
     SLASH_NRFROTATIONQUIET2="/brq"
     SlashCmdList.NRFROTATIONQUIET=function()
