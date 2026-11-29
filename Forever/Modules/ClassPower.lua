@@ -7,6 +7,7 @@ local unholyColor = {r=.35,g=.8,b=.25}
 local frostColor = {r=.3,g=.7,b=1}
 local staggerColor = {r=.35,g=.8,b=.3}
 
+local comboColor = {r=1,g=.82,b=.1}
 local dotTexture = "Interface\\AddOns\\NoRushFlow\\Forever\\Media\\ComboPoint"
 
 local function createDisplay(name, parent, roundPoints)
@@ -17,6 +18,12 @@ local function createDisplay(name, parent, roundPoints)
         local segment = CreateFrame("StatusBar", nil, holder)
         if roundPoints then
             segment:SetStatusBarTexture(dotTexture)
+            -- Schwarzer Ring hinter dem Punkt, damit er sich vom Hintergrund abhebt.
+            local ring = segment:CreateTexture(nil, "BACKGROUND", nil, -1)
+            ring:SetPoint("TOPLEFT", segment, "TOPLEFT", -2, 2)
+            ring:SetPoint("BOTTOMRIGHT", segment, "BOTTOMRIGHT", 2, -2)
+            ring:SetTexture(dotTexture)
+            ring:SetVertexColor(0, 0, 0, .95)
             local background = segment:CreateTexture(nil, "BACKGROUND")
             background:SetAllPoints(segment)
             background:SetTexture(dotTexture)
@@ -31,7 +38,7 @@ end
 
 local function layout(holder, count, roundPoints)
     if holder.count == count then return end
-    local gap = roundPoints and 3 or 2
+    local gap = roundPoints and 5 or 2
     local width = roundPoints and 10 or (148-(count-1)*gap)/count
     if roundPoints then holder:SetWidth(count*width + (count-1)*gap) end
     for i, segment in ipairs(holder.segments) do
@@ -49,7 +56,7 @@ function UI.CreateClassPower()
     local _, class = UnitClass("player")
     if not UI.Public(class) or class == "PALADIN" or class == "WARLOCK" then return end
     local usesComboPoints = class == "ROGUE" or class == "DRUID"
-    local roundNameplatePoints = class == "ROGUE"
+    local roundNameplatePoints = usesComboPoints
     local holder = createDisplay("ForeverbuddyuiClassPower", UI.player)
     holder:SetPoint("BOTTOMLEFT", UI.player, "TOPLEFT", 8, 5)
     local nameplatePoints
@@ -103,7 +110,7 @@ function UI.CreateClassPower()
                 local anchored = UI.Foreign(plate, function(frame)
                     nameplatePoints:ClearAllPoints()
                     nameplatePoints:SetParent(frame)
-                    nameplatePoints:SetPoint("BOTTOM", frame, "TOP", 0, 5)
+                    nameplatePoints:SetPoint("CENTER", frame, "TOP", 0, 0)
                 end)
                 nameplatePoints.nameplate = anchored and plate or nil
             end
@@ -114,8 +121,8 @@ function UI.CreateClassPower()
             end
         end
         local color = UI.Public(token) and token and PowerBarColor[token] or defaultColor
-        if roundNameplatePoints then
-            color = RAID_CLASS_COLORS.ROGUE or PowerBarColor[kind] or color
+        if kind == Enum.PowerType.ComboPoints then
+            color = comboColor
         elseif kind then
             color = PowerBarColor[kind] or RAID_CLASS_COLORS[class] or color
         end
