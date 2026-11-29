@@ -123,12 +123,19 @@ do
         env.C_SpecializationInfo = { GetSpecialization = function() return spec end }
         env.PowerBarColor, env.RAID_CLASS_COLORS = {}, {}
         env.InCombatLockdown = function() return inCombat end
-        ui.player, ui.target = {}, {}
-        ui.StyleFadedBar = function() end
+        ui.player, ui.target = {}, { GetFrameLevel = function() return 1 end }
+        ui.StyleFadedBar = function() end; ui.Style.WHITE = ui.Style.WHITE or "w"
         local create = env.CreateFrame
         env.CreateFrame = function(kind, name, parent)
             local frame = create(kind, name, parent)
             frame.parent = parent
+            frame.level = 1
+            function frame:GetFrameLevel() return self.level end
+            function frame:SetFrameLevel(v) self.level = v end
+            function frame:CreateMaskTexture() return { SetAllPoints = function() end, SetTexture = function() end } end
+            function frame:GetStatusBarTexture() return { AddMaskTexture = function() end } end
+            function frame:CreateTexture() return { SetAllPoints = function() end, SetColorTexture = function() end, AddMaskTexture = function() end } end
+            for _, method in ipairs({ "SetStatusBarTexture", "Hide", "Show" }) do frame[method] = frame[method] or function() end end
             for _, method in ipairs({ "SetSize", "ClearAllPoints", "SetStatusBarColor", "SetMinMaxValues" }) do
                 frame[method] = function() end
             end
@@ -142,7 +149,7 @@ do
         end
         ui.CreateClassPower()
         local holder = ui.classPower
-        assert(holder.parent == ui.target and holder.point[2] == ui.target)
+        assert(holder.parent == ui.player and holder.point[2] == ui.player)
         assert(holder.shown and holder.count == 6 and holder.segments[1].value == 3)
         if class == "DRUID" then
             inCombat, formPower = true, power.Rage
@@ -150,7 +157,7 @@ do
             assert(not holder.shown)
             formPower = power.Energy
             holder.Poll()
-            assert(holder.shown and holder.parent == ui.target)
+            assert(holder.shown and holder.parent == ui.player)
         elseif class == "MONK" then
             spec = 1
             holder.Poll()
