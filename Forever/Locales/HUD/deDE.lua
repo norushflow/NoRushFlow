@@ -5,6 +5,7 @@ if not GetLocale or GetLocale() ~= "deDE" then return end
 local L = addon.L
 L["Setup mit Norushflow-Preset"] = "Setup mit Norushflow-Preset"
 L["Übernehmen"] = "Übernehmen"
+L["Leertaste bestätigt Quest- und Gesprächsfenster"] = "Leertaste bestätigt Quest- und Gesprächsfenster"
 L["Abbrechen"] = "Abbrechen"
 L["Dieses Setup aktiviert die zusätzlichen Aktionsleisten, ersetzt das Layout ForeverBuddyUI und übernimmt das Norushflow-Preset. Dabei werden ausgewählte WoW-Optionen überschrieben. Manche Änderungen können auch andere Charaktere betreffen. Möchtest du fortfahren?"] = "Dieses Setup aktiviert die zusätzlichen Aktionsleisten, ersetzt das Layout ForeverBuddyUI und übernimmt das Norushflow-Preset. Dabei werden ausgewählte WoW-Optionen überschrieben. Manche Änderungen können auch andere Charaktere betreffen. Möchtest du fortfahren?"
 L["Norushflow-Preset übernommen."] = "Norushflow-Preset übernommen."

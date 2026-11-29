@@ -75,6 +75,7 @@ Retail\Modules\UnitFrames\RaidTest.lua
 Retail\Modules\Setup\Welcome.lua
 Forever\Modules\UnitFrames\Units.lua
 Forever\Modules\NameplateQuestProgress.lua
+Forever\Modules\QuestSpace.lua
 Forever\Modules\Progress.lua
 Forever\Modules\Castbars.lua
 Forever\Modules\ClassPower.lua

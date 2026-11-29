@@ -217,6 +217,8 @@ do
             "SetWidth", "SetJustifyH", "SetWordWrap", "SetScript" }) do
             frame[method] = function() end
         end
+        frame.SetChecked = frame.SetScript
+        frame.Text = { SetText = function() end }
         function frame:SetPoint(...) self.point = { ... } end
         function frame:ClearAllPoints() self.point = nil end
         function frame:SetText(value) self.text = value end
@@ -229,6 +231,7 @@ do
     style.Text = widget
     style.Button = function(button) return button end
     style.Close = style.Button
+    style.Check = style.Button
     forever.CreateFrame = widget
 
     foreverNS.UI.ShowWelcome(true)
