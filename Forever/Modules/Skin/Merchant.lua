@@ -1,15 +1,15 @@
 local _, NRF = ...
 NRF.Register("Forever", "UI", function(...)
 local _, UI, config = ...
--- Forever: vendor pages 1 and 2 side by side in Blizzard's own colours, inside one continuous frame.
--- With more than 10 items on the merchant tab the window's own art is faded out, one wider frame
--- (gold-brown border, title bar, dark ground) is drawn behind both pages and the page-2 buttons are
+-- Forever: own vendor window (see createPanel); pages 1 and 2 side by side inside one continuous frame.
+-- With more than 10 items on the merchant tab the window is twice as wide and the page-2 buttons are
 -- placed one window width to the right. Buttons 11-20 are filled by Blizzard, but not shown by it.
 -- Switchable with merchantWide=false; nothing is changed in combat.
 local settings = config and config.account and config.account.ui or {}
 if settings.merchantWide == false then return end
 
 local PER_PAGE = 10
+local events = CreateFrame("Frame")
 local state = {}
 local panel
 local C = {ground = {.055, .05, .045, .98}, inset = {.02, .02, .02, .85}, border = {.62, .46, .18, 1},
@@ -61,94 +61,130 @@ local function border(frame, color, size, layer)
     end
 end
 
+-- Own window: a plain frame that draws the whole vendor look (gold-brown border, title bar with
+-- portrait, name and close button, dark ground, one inset per page). Blizzard's MerchantFrame stays
+-- as the invisible logic layer (alpha 0, no art); everything the player uses is moved into the window.
+local MOVED = {"MerchantSellAllJunkButton", "MerchantRepairAllButton", "MerchantRepairItemButton",
+    "MerchantGuildBankRepairButton", "MerchantBuyBackItem", "MerchantMoneyFrame", "MerchantPrevPageButton",
+    "MerchantNextPageButton", "MerchantPageText", "MerchantRepairText", "MerchantFrameTab1",
+    "MerchantFrameTab2", "MerchantFrameLootFilter", "MerchantToggleAltCurrencyButton"}
+
+local function bar(frame, color, a, b, height)
+    local t = solid(frame, "ARTWORK", color)
+    t:SetPoint("TOPLEFT", frame, "TOPLEFT", a, -6)
+    t:SetPoint("TOPRIGHT", frame, "TOPRIGHT", b, -6)
+    t:SetHeight(height)
+    return t
+end
+
 local function createPanel()
     if panel then return panel end
-    local ok, frame = pcall(CreateFrame, "Frame", nil, MerchantFrame)
+    local ok, frame = pcall(CreateFrame, "Frame", "NoRushFlowMerchantWindow", UIParent)
     if not ok or not frame then return end
-    frame:SetFrameLevel(math.max(0, MerchantFrame:GetFrameLevel() - 1))
+    pcall(function()
+        frame:SetFrameStrata(MerchantFrame:GetFrameStrata())
+        frame:SetFrameLevel(MerchantFrame:GetFrameLevel())
+    end)
+    frame:EnableMouse(true)
     solid(frame, "BACKGROUND", C.ground):SetAllPoints(frame)
     border(frame, C.border, 2)
-    local bar = solid(frame, "ARTWORK", C.title)
-    bar:SetPoint("TOPLEFT", frame, "TOPLEFT", 66, -6)
-    bar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -6, -6)
-    bar:SetHeight(30)
+    bar(frame, C.title, 6, -6, 30)
+    frame.name = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    frame.name:SetPoint("TOP", frame, "TOP", 0, -14)
+    -- Round portrait with a gold ring.
+    pcall(function()
+        local ring = solid(frame, "OVERLAY", C.border)
+        ring:SetSize(60, 60); ring:SetPoint("TOPLEFT", frame, "TOPLEFT", -6, 8)
+        local portrait = frame:CreateTexture(nil, "OVERLAY", nil, 1)
+        portrait:SetSize(54, 54); portrait:SetPoint("CENTER", ring, "CENTER")
+        for _, texture in ipairs({ring, portrait}) do
+            local mask = frame:CreateMaskTexture()
+            mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask")
+            mask:SetAllPoints(texture)
+            texture:AddMaskTexture(mask)
+        end
+        frame.portrait = portrait
+    end)
+    local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -2, -2)
+    close:SetScript("OnClick", function() HideUIPanel(MerchantFrame) end)
     frame.insets = {}
     for index = 1, 2 do
-        local inset = CreateFrame("Frame", nil, frame)
-        solid(inset, "BACKGROUND", C.inset):SetAllPoints(inset)
-        border(inset, C.insetBorder, 1)
+        local inset = {ground = solid(frame, "BACKGROUND", C.inset)}
+        inset.ground:SetDrawLayer("BACKGROUND", 1)
+        inset.lines = {}
+        for _, side in ipairs({"TOP", "BOTTOM", "LEFT", "RIGHT"}) do
+            inset.lines[side] = solid(frame, "BORDER", C.insetBorder)
+        end
         frame.insets[index] = inset
     end
     panel = frame
     return frame
 end
 
--- The window's own textures (portrait and its ring stay): faded while the wide frame is drawn.
-local function collectArt()
-    if state.art then return end
-    state.art = {}
-    -- Frame-based art (nine-slice border, backgrounds, insets) hides the panel as well.
-    for _, key in ipairs({"NineSlice", "Bg", "Inset", "TopTileStreaks", "TitleBg", "TitleContainerBg", "Background"}) do
-        local part = MerchantFrame[key] or _G["MerchantFrame" .. key]
-        if type(part) == "table" and part.SetAlpha then
-            state.art[#state.art + 1] = {region = part, alpha = part:GetAlpha()}
+local function placeInset(inset, from, to)
+    local g, l = inset.ground, inset.lines
+    g:ClearAllPoints()
+    g:SetPoint("TOPLEFT", from, "TOPLEFT", -6, 6)
+    g:SetPoint("BOTTOMRIGHT", to, "BOTTOMRIGHT", 6, -6)
+    g:Show()
+    for side, t in pairs(l) do
+        t:ClearAllPoints()
+        if side == "TOP" or side == "BOTTOM" then
+            t:SetPoint(side .. "LEFT", g, side .. "LEFT"); t:SetPoint(side .. "RIGHT", g, side .. "RIGHT"); t:SetHeight(1)
+        else
+            t:SetPoint("TOP" .. side, g, "TOP" .. side); t:SetPoint("BOTTOM" .. side, g, "BOTTOM" .. side); t:SetWidth(1)
         end
-    end
-    for _, region in ipairs({MerchantFrame:GetRegions()}) do
-        pcall(function()
-            if region.IsObjectType and region:IsObjectType("Texture") then
-                local name = region.GetName and region:GetName() or ""
-                if not (type(name) == "string" and name:find("Portrait")) then
-                    state.art[#state.art + 1] = {region = region, alpha = region:GetAlpha()}
-                end
-            end
-        end)
+        t:Show()
     end
 end
 
-local function setArt(visible)
-    for _, entry in ipairs(state.art or {}) do
-        pcall(entry.region.SetAlpha, entry.region, visible and entry.alpha or 0)
+local function hideInset(inset)
+    inset.ground:Hide()
+    for _, t in pairs(inset.lines) do t:Hide() end
+end
+
+local function refreshHead()
+    if not panel then return end
+    pcall(function() panel.name:SetText(UnitName("npc") or UnitName("target") or "") end)
+    pcall(function() if panel.portrait then SetPortraitTexture(panel.portrait, "npc") end end)
+end
+
+-- Reparent what the player uses into the window; Blizzard's anchors (relative to MerchantFrame) stay.
+local function adopt()
+    if state.adopted then return end
+    local frame = createPanel()
+    if not frame then return end
+    for index = 1, 20 do
+        local button = item(index)
+        if button then pcall(button.SetParent, button, frame) end
     end
-end
-
--- Close button and title follow the wide frame; their original anchors are saved and restored.
-local function moveTo(object, key, point, relative, relativePoint, x, y)
-    if not object or not object.GetPoint then return end
-    if not state[key] and object:GetNumPoints() > 0 then
-        state[key] = {}
-        for index = 1, object:GetNumPoints() do state[key][index] = {object:GetPoint(index)} end
+    for _, name in ipairs(MOVED) do
+        local object = _G[name]
+        if object and object.SetParent then pcall(object.SetParent, object, frame) end
     end
-    object:ClearAllPoints()
-    object:SetPoint(point, relative, relativePoint, x, y)
+    pcall(MerchantFrame.SetAlpha, MerchantFrame, 0)
+    pcall(MerchantFrame.EnableMouse, MerchantFrame, false)
+    state.adopted = true
 end
 
-local function restore(object, key)
-    if not object or not state[key] then return end
-    object:ClearAllPoints()
-    for _, p in ipairs(state[key]) do object:SetPoint(p[1], p[2], p[3], p[4], p[5]) end
-end
-
-local function title()
-    return _G.MerchantFrameTitleText or MerchantFrame.TitleText
-        or (MerchantFrame.TitleContainer and MerchantFrame.TitleContainer.TitleText)
+local function place(extra, wide, buyback, items)
+    local frame = createPanel()
+    if not frame then return end
+    local anchor = MerchantFrame.NineSlice or MerchantFrame
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", anchor, "TOPLEFT", 0, 0)
+    frame:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMRIGHT", extra, 0)
+    frame:SetShown(MerchantFrame:IsShown())
+    refreshHead()
+    local first = item(1)
+    local last = item(buyback and (BUYBACK_ITEMS_PER_PAGE or 12) or 10)
+    if first and last then placeInset(frame.insets[1], first, last) end
+    if wide and item(11) and item(20) then placeInset(frame.insets[2], item(11), item(20)) else hideInset(frame.insets[2]) end
 end
 
 local function showWide(width, items)
-    local frame = createPanel()
-    if not frame then return end
-    collectArt()
-    setArt(false)
-    frame:ClearAllPoints()
-    -- Flush with the window's own border box (its art may extend beyond MerchantFrame's bounds).
-    local anchor = MerchantFrame.NineSlice or MerchantFrame
-    frame:SetPoint("TOPLEFT", anchor, "TOPLEFT", 0, 0)
-    frame:SetPoint("BOTTOMRIGHT", anchor, "BOTTOMRIGHT", width, 0)
-    frame:Show()
-    local close = _G.MerchantFrameCloseButton or MerchantFrame.CloseButton
-    moveTo(close, "closePoints", "TOPRIGHT", frame, "TOPRIGHT", -2, -2)
-    moveTo(title(), "titlePoints", "TOP", frame, "TOP", 0, -12)
-
+    place(width, true, false, items)
     local count = items - ((MerchantFrame.page or 1) - 1) * PER_PAGE
     for index = 11, 20 do
         local button = item(index)
@@ -166,22 +202,10 @@ local function showWide(width, items)
             button:SetPoint(q[1], item(index - 2), q[3], q[4], q[5])
         end
     end
-    -- Inset boxes around both item grids.
-    for page, inset in ipairs(frame.insets) do
-        local from, to = item((page - 1) * 10 + 1), item((page - 1) * 10 + 10)
-        inset:ClearAllPoints()
-        inset:SetPoint("TOPLEFT", from, "TOPLEFT", -6, 6)
-        inset:SetPoint("BOTTOMRIGHT", to, "BOTTOMRIGHT", 6, -6)
-        inset:SetFrameLevel(math.max(0, frame:GetFrameLevel() + 1))
-        inset:Show()
-    end
 end
 
-local function showNormal(buyback)
-    if panel then panel:Hide() end
-    setArt(true)
-    restore(_G.MerchantFrameCloseButton or MerchantFrame.CloseButton, "closePoints")
-    restore(title(), "titlePoints")
+local function showNormal(buyback, items)
+    place(0, false, buyback, items)
     for index, p in pairs(state.buyback) do
         local button = item(index)
         button:ClearAllPoints()
@@ -200,7 +224,7 @@ local function layout()
     if tab1 and type(items) == "number" and items > 10 then
         showWide(MerchantFrame:GetWidth() or 336, items)
     else
-        showNormal(not tab1)
+        showNormal(not tab1, items)
     end
 end
 
@@ -210,8 +234,13 @@ local function setup()
     -- Only now, with all 20 buttons present, is the page size changed.
     MERCHANT_ITEMS_PER_PAGE = 20
     PER_PAGE = 20
+    adopt()
     state.ready = true
     hooksecurefunc("MerchantFrame_Update", layout)
+    MerchantFrame:HookScript("OnShow", function() if panel then panel:Show(); layout() end end)
+    MerchantFrame:HookScript("OnHide", function() if panel then panel:Hide() end end)
+    events:RegisterEvent("MERCHANT_SHOW")
+    events:RegisterEvent("UNIT_PORTRAIT_UPDATE")
     if MerchantFrame:IsShown() then pcall(MerchantFrame_Update) end
 end
 
@@ -225,8 +254,9 @@ SlashCmdList.NRFMERCHANT = function()
         tostring(eleven and eleven:IsShown()), tostring(MerchantFrame and MerchantFrame.selectedTab)))
 end
 
-local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
-events:SetScript("OnEvent", function() pcall(setup) end)
+events:SetScript("OnEvent", function(_, event)
+    if event == "MERCHANT_SHOW" or event == "UNIT_PORTRAIT_UPDATE" then pcall(refreshHead) else pcall(setup) end
+end)
 end)

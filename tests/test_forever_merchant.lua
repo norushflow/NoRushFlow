@@ -11,7 +11,7 @@ local function mock(name, props)
             Show = function(self) self.hidden = false end, IsShown = function() return true end,
             GetFrameLevel = function() return 5 end, SetScript = function(self, n, f) self.scripts = self.scripts or {}; self.scripts[n] = f end,
             RegisterEvent = function() end, GetNumPoints = function() return 1 end,
-            CreateTexture = function() return mock("tex") end, SetColorTexture = function() end, GetAlpha = function() return 1 end,
+            CreateTexture = function() return mock("tex") end, CreateFontString = function() return mock("fs") end, HookScript = function() end, EnableMouse = function() end, CreateMaskTexture = function() return mock("mask") end, AddMaskTexture = function() end, SetShown = function() end, SetDrawLayer = function() end, SetColorTexture = function() end, GetAlpha = function() return 1 end,
         }
         if fns[k] then return fns[k] end
         if type(k) == "string" and (k:match("^Set") or k:match("^Get")) then return function() end end
@@ -24,7 +24,7 @@ env.CreateFrame = function(_, name, parent)
     local f = mock(name); if name then env[name] = f end; frames[#frames + 1] = f; return f
 end
 env.hooksecurefunc = function(n, fn) env["hook_" .. n] = fn end
-env.MERCHANT_ITEMS_PER_PAGE = 10; env.SlashCmdList = {}; env.print = function() end
+env.UIParent = mock("UIParent"); env.HideUIPanel = function() end; env.UnitName = function() return "Aldia" end; env.MERCHANT_ITEMS_PER_PAGE = 10; env.SlashCmdList = {}; env.print = function() end
 local count = 18
 env.GetMerchantNumItems = function() return count end
 env.MerchantFrame = mock("MerchantFrame", {selectedTab = 1, width = 336, height = 444})
@@ -41,6 +41,7 @@ local NRF = {Register = function(_, _, fn) loader = fn end}
 local chunk = loadfile("Forever/Modules/Skin/Merchant.lua"); setfenv(chunk, env); chunk("NoRushFlow", NRF)
 loader("NoRushFlow", {}, {account = {ui = {}}})
 local handler
+local ok_ = true
 for _, f in ipairs(frames) do if f.scripts and f.scripts.OnEvent then handler = f.scripts.OnEvent end end
 handler()
 assert(env.MERCHANT_ITEMS_PER_PAGE == 20 and env.MerchantItem20, "page size")
@@ -51,5 +52,6 @@ env.hook_MerchantFrame_Update()
 env.MerchantFrame.selectedTab = 2
 env.hook_MerchantFrame_Update()
 assert(env.MerchantItem20.hidden, "buyback hides extra items")
+assert(env.NoRushFlowMerchantWindow, "own window")
 env.SlashCmdList.NRFMERCHANT()
 print("forever merchant test pass")
