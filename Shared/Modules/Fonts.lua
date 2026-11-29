@@ -1,5 +1,5 @@
 local _, NRF = ...
-NRF.Register("Retail", "UI", function(...)
+NRF.Register("Both", "UI", function(...)
 local _, UI, config = ...
 -- Replaces the default Latin UI fonts with the shipped Barlow Semi Condensed, so the whole interface
 -- looks the same without changing the \Fonts folder of the game. Font objects are updated in place:
