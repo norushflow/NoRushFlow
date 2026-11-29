@@ -22,7 +22,7 @@ local artKeys = {"NineSlice", "Bg", "BG", "Background", "TitleBg", "TopTileStrea
     "TopLeftCorner", "TopRightCorner", "TopBorder", "BottomBorder", "LeftBorder", "RightBorder",
     "Shadows", "TitleContainerBg", "Parchment", "Stone"}
 local artWords = {"ui%-frame", "framegeneral", "ui%-background", "dialogbox", "parchment", "marble",
-    "paperdoll", "questframe", "ui%-panel%-", "ui%-frame%-", "metalborder", "uipanelbutton"}
+    "paperdoll", "questframe", "ui%-panel%-", "ui%-frame%-", "metalborder", "uipanelbutton", "moneyframe", "merchant", "bankframe", "ui%-bag"}
 local tabKeys = {"Left", "Middle", "Right", "LeftActive", "MiddleActive", "RightActive",
     "LeftDisabled", "MiddleDisabled", "RightDisabled", "LeftHighlight", "MiddleHighlight", "RightHighlight"}
 
@@ -95,7 +95,12 @@ local function kind(child, parentKey)
             return (type(name) == "string" and name:find("Tab")) and "tab" or "button"
         end
         local normal = textureName(child, "GetNormalTexture")
-        if normal:find("panel%-button") or normal:find("uipanelbutton") then return "button" end
+        if normal:find("panel%-button") or normal:find("uipanelbutton") or normal:find("redbutton") then
+            return "button"
+        end
+        if normal:find("quickslot") then return "slot" end
+        if type(name) == "string" and name:find("Tab") and isTable(child.Icon) then return "slot" end
+        if isTable(child.Icon) and (isTable(child.IconBorder) or isTable(child.Border)) then return "slot" end
     elseif child:IsObjectType("EditBox") then
         if child.Left or child.Middle or (type(name) == "string" and name:find("Box$")) then return "edit" end
     elseif child.Thumb and child.Track then
@@ -104,6 +109,66 @@ local function kind(child, parentKey)
         return "inset"
     end
 end
+
+-- Deep mode (spell book, professions, guild, ...): large Blizzard art such as parchment and row
+-- backgrounds is replaced by an Aurora tone, and dark text is lightened. It repeats twice a second
+-- while the window is open, because pooled rows and pages are created and recoloured later.
+local deep = setmetatable({}, {__mode = "k"})
+local checked = setmetatable({}, {__mode = "k"})
+
+local function backing(texture)
+    local parent = texture:GetParent()
+    if not isTable(parent) or not parent.CreateTexture then return end
+    local ok, drawLayer, sub = pcall(texture.GetDrawLayer, texture)
+    local fill = parent:CreateTexture(nil, ok and drawLayer or "BACKGROUND", nil, math.max(-8, (sub or 0) - 1))
+    fill:SetAllPoints(texture)
+    fill:SetColorTexture(P.inset[1], P.inset[2], P.inset[3], .55)
+end
+
+local function deepRegion(region)
+    if checked[region] or not region.IsObjectType then return end
+    if region:IsObjectType("Texture") then
+        checked[region] = true
+        local width, height = region:GetWidth(), region:GetHeight()
+        local name = nameOf(region)
+        if type(width) == "number" and type(height) == "number" and width >= 200 and height >= 40
+            and name ~= "" and not name:find("white8x8", 1, true) then
+            fade(region)
+            backing(region)
+        end
+    elseif region:IsObjectType("FontString") and region.GetTextColor then
+        local r, g, b = region:GetTextColor()
+        if type(r) == "number" and type(g) == "number" and type(b) == "number"
+            and (.299 * r + .587 * g + .114 * b) < .45 then
+            region:SetTextColor(P.ink[1], P.ink[2], P.ink[3], 1)
+        end
+    end
+end
+
+local function deepPass(root)
+    local left = 800
+    local function visit(frame, depth)
+        if left <= 0 or depth > 9 then return end
+        left = left - 1
+        for _, region in ipairs({frame:GetRegions()}) do
+            if UI.Public(region) then pcall(deepRegion, region) end
+        end
+        for _, child in ipairs({frame:GetChildren()}) do
+            if UI.Public(child) then pcall(visit, child, depth + 1) end
+        end
+    end
+    visit(root, 1)
+end
+
+local ticker, elapsed = CreateFrame("Frame"), 0
+ticker:SetScript("OnUpdate", function(_, dt)
+    elapsed = elapsed + dt
+    if elapsed < .5 then return end
+    elapsed = 0
+    for frame in pairs(deep) do
+        if frame:IsShown() then UI.Foreign(frame, deepPass) end
+    end
+end)
 
 local walk
 local function skinChild(child, parentKey)
@@ -120,13 +185,22 @@ local function skinChild(child, parentKey)
         for _, key in ipairs({"Left", "Middle", "Right"}) do fade(child[key]) end
         Style.Inset(child)
         if child.SetTextColor then child:SetTextColor(P.ink[1], P.ink[2], P.ink[3], 1) end
+    elseif what == "slot" then
+        fade(child.IconBorder); fade(child.Border); fade(child.Background); fade(child.IconOverlay)
+        local normal = child.GetNormalTexture and child:GetNormalTexture()
+        if isTable(normal) and nameOf(normal) ~= "" then fade(normal) end
+        Style.Icon(child)
     elseif what == "scroll" then
         tintThumb(child)
     elseif what == "inset" then
         fade(child.Bg); fade(child.NineSlice)
         Style.Inset(child)
     end
-    if what then skinned[child] = true end
+    if what then
+        skinned[child] = true
+    elseif child.IsObjectType and child:IsObjectType("Frame") and not child:IsObjectType("ItemButton") then
+        stripArt(child)
+    end
 end
 
 -- Direct children first; named keys give the template role (Inset, CloseButton).
@@ -167,6 +241,7 @@ local function process(frame)
     UI.Foreign(frame, function(f)
         skinWindow(f)
         walk(f, 1, {left = 400})
+        if deep[f] then deepPass(f) end
     end)
 end
 
@@ -186,6 +261,7 @@ local frames = {
     {"CommunitiesFrame", "Blizzard_Communities"}, {"InspectFrame", "Blizzard_InspectUI"},
     {"CalendarFrame", "Blizzard_Calendar"}, {"MacroFrame", "Blizzard_MacroUI"},
     {"ItemUpgradeFrame", "Blizzard_ItemUpgradeUI"}, {"GuildBankFrame", "Blizzard_GuildBankUI"},
+    {"ProfessionsBookFrame", "Blizzard_ProfessionsBook"}, {"GuildFrame"},
     {"ItemSocketingFrame", "Blizzard_ItemSocketingUI"}, {"ClassTrainerFrame", "Blizzard_TrainerUI"},
     {"SettingsPanel", "Blizzard_Settings"}, {"ScrappingMachineFrame", "Blizzard_ScrappingMachineUI"},
     {"ItemInteractionFrame", "Blizzard_ItemInteractionUI"}, {"VoidStorageFrame", "Blizzard_VoidStorageUI"},
@@ -194,10 +270,16 @@ local frames = {
 }
 for index = 1, 13 do frames[#frames + 1] = {"ContainerFrame" .. index} end
 
+local deepNames = {PlayerSpellsFrame = true, SpellBookFrame = true, ProfessionsFrame = true,
+    ProfessionsBookFrame = true, CommunitiesFrame = true, CollectionsJournal = true, EncounterJournal = true,
+    AchievementFrame = true, MerchantFrame = true, ProfessionsCustomerOrdersFrame = true, FriendsFrame = true,
+    QuestFrame = true, GossipFrame = true, GuildFrame = true}
+
 local function hookFrame(name)
     local frame = _G[name]
     if not isTable(frame) or hooked[frame] or not frame.HookScript then return end
     hooked[frame] = true
+    if deepNames[name] then deep[frame] = true end
     UI.Foreign(frame, function(f)
         f:HookScript("OnShow", process)
         if f:IsShown() then process(f) end
@@ -258,7 +340,8 @@ end
 local function layoutMerchant()
     if not merchant.ready or InCombatLockdown() then return end
     local frame = MerchantFrame
-    local wide = frame.selectedTab == nil or frame.selectedTab == 1
+    local items = GetMerchantNumItems and GetMerchantNumItems() or 0
+    local wide = (frame.selectedTab == nil or frame.selectedTab == 1) and type(items) == "number" and items > 10
     if wide then
         local first, second = itemButton(1), itemButton(2)
         local blockWidth = (second:GetRight() and first:GetLeft()) and (second:GetRight() - first:GetLeft()) or 316
@@ -300,6 +383,11 @@ function Skin.SetupMerchant()
     MERCHANT_ITEMS_PER_PAGE = PER_PAGE
     merchant.ready = true
     hooksecurefunc("MerchantFrame_Update", layoutMerchant)
+    for _, name in ipairs({"MerchantRepairAllButton", "MerchantRepairItemButton", "MerchantGuildBankRepairButton",
+        "MerchantSellAllJunkButton", "MerchantBuyBackItemItemButton"}) do
+        local button = _G[name]
+        if isTable(button) then UI.Foreign(button, function(f) skinChild(f, nil) end) end
+    end
     if MerchantFrame:IsShown() then pcall(MerchantFrame_Update) end
 end
 
@@ -314,9 +402,20 @@ local function skinBaganatorRegion(details)
             stripArt(f)
             if not skinned[f] then skinned[f] = true; Style.Window(f, 30) end
             walk(f, 1, {left = 200})
-        elseif regionType == "Button" or regionType == "TabButton" or regionType == "TopTabButton"
-            or regionType == "SideTabButton" then
-            if not skinned[f] then skinned[f] = true; Style.Button(f) end
+            if not hooked[f] and f.HookScript then
+                hooked[f] = true
+                -- Baganator builds its toolbar buttons after the window; skin them on every show.
+                f:HookScript("OnShow", function(self)
+                    UI.Foreign(self, function(frame) walk(frame, 1, {left = 200}) end)
+                end)
+            end
+        elseif type(regionType) == "string" and regionType:find("Button") and regionType ~= "ItemButton"
+            and regionType ~= "ButtonFrame" then
+            if not skinned[f] then
+                skinned[f] = true
+                for _, key in ipairs(tabKeys) do fade(f[key]) end
+                Style.Button(f)
+            end
         elseif regionType == "SearchBox" or regionType == "EditBox" then
             if not skinned[f] then
                 skinned[f] = true
