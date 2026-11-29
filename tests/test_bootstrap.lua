@@ -123,6 +123,7 @@ do
         env.C_SpecializationInfo = { GetSpecialization = function() return spec end }
         env.PowerBarColor, env.RAID_CLASS_COLORS = {}, {}
         env.InCombatLockdown = function() return inCombat end
+        env.C_NamePlate = { GetNamePlateForUnit = function() end }
         ui.player, ui.target = {}, { GetFrameLevel = function() return 1 end }
         ui.StyleFadedBar = function() end; ui.Style.WHITE = ui.Style.WHITE or "w"
         local create = env.CreateFrame
@@ -135,7 +136,7 @@ do
             function frame:CreateMaskTexture() return { SetAllPoints = function() end, SetTexture = function() end } end
             function frame:GetStatusBarTexture() return { AddMaskTexture = function() end } end
             function frame:CreateTexture() return { SetAllPoints = function() end, SetColorTexture = function() end, AddMaskTexture = function() end } end
-            for _, method in ipairs({ "SetStatusBarTexture", "Hide", "Show" }) do frame[method] = frame[method] or function() end end
+            for _, method in ipairs({ "SetStatusBarTexture", "SetFrameStrata", "Hide", "Show" }) do frame[method] = frame[method] or function() end end
             for _, method in ipairs({ "SetSize", "ClearAllPoints", "SetStatusBarColor", "SetMinMaxValues" }) do
                 frame[method] = function() end
             end

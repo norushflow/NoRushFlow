@@ -34,15 +34,14 @@ function UI.CreateClassPower()
     end
     -- Die Leiste bleibt für alle Klassen am Spielerrahmen.
     holder:SetPoint("BOTTOMLEFT", UI.player, "TOPLEFT", Style.Spacing.gap, 5)
-    -- Combopunkte zusätzlich als gelbe Punkte mittig auf dem oberen Rand des Zielrahmens.
+    -- Combopunkte zusätzlich als gelbe Punkte mittig am unteren Rand der Ziel-Namensplakette in der Spielwelt.
     local dots, step = nil, 13
     if class == "ROGUE" or class == "DRUID" then
         local circle = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask"
         local size = 10
-        dots = CreateFrame("Frame", nil, UI.target)
+        dots = CreateFrame("Frame", nil, UIParent)
         dots:SetSize(step*7, size)
-        dots:SetPoint("CENTER", UI.target, "TOP", 0, 0)
-        dots:SetFrameLevel(UI.target:GetFrameLevel()+6)
+        dots:SetFrameStrata("HIGH")
         dots.items = {}
         for i=1,7 do
             local dot = CreateFrame("StatusBar", nil, dots)
@@ -61,9 +60,18 @@ function UI.CreateClassPower()
         end
         dots:Hide()
     end
+    local function attachDots()
+        local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, "target")
+        local bar = ok and UI.Public(plate) and plate and not plate:IsForbidden() and plate.UnitFrame
+        if not UI.Public(bar) or not bar or bar:IsForbidden() then return false end
+        local anchor = UI.Public(bar.healthBar) and bar.healthBar or bar
+        dots:ClearAllPoints()
+        dots:SetPoint("CENTER", anchor, "BOTTOM", 0, 0)
+        return true
+    end
     local function showDots(count, value)
         if not dots then return end
-        if not count then dots:Hide(); return end
+        if not count or not C_NamePlate or not attachDots() then dots:Hide(); return end
         local first = -(count-1)*step/2
         for i, dot in ipairs(dots.items) do
             if i <= count then
@@ -158,6 +166,8 @@ function UI.CreateClassPower()
     for _, event in ipairs({"PLAYER_ENTERING_WORLD", "PLAYER_SPECIALIZATION_CHANGED", "UPDATE_SHAPESHIFT_FORM", "TRAIT_CONFIG_UPDATED"}) do holder:RegisterEvent(event) end
     if class == "ROGUE" or class == "DRUID" or class == "MONK" then
         holder:RegisterEvent("PLAYER_TARGET_CHANGED")
+        holder:RegisterEvent("NAME_PLATE_UNIT_ADDED")
+        holder:RegisterEvent("NAME_PLATE_UNIT_REMOVED")
         holder:RegisterEvent("PLAYER_REGEN_ENABLED")
     end
     if class == "DEATHKNIGHT" then holder:RegisterEvent("RUNE_POWER_UPDATE") end
