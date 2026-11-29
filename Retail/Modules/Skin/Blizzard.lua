@@ -91,6 +91,12 @@ local function kind(child, parentKey)
         if child:IsObjectType("CheckButton") and child.GetCheckedTexture and child:GetCheckedTexture() then
             return "check"
         end
+        local label = child.GetText and child:GetText()
+        if (label == nil or label == "") and (parentKey and tostring(parentKey):find("[Mm]ax") or parentKey and
+            tostring(parentKey):find("[Mm]in") or type(name) == "string" and name:find("[Mm]aximize")
+            or type(name) == "string" and name:find("[Mm]inimize")) then
+            return "arrow"
+        end
         if child.Left and child.Middle and child.Right then
             return (type(name) == "string" and name:find("Tab")) and "tab" or "button"
         end
@@ -131,8 +137,11 @@ local function deepRegion(region)
         checked[region] = true
         local width, height = region:GetWidth(), region:GetHeight()
         local name = nameOf(region)
-        if type(width) == "number" and type(height) == "number" and width >= 200 and height >= 40
-            and name ~= "" and not name:find("white8x8", 1, true) then
+        local calendar = name:find("calendar", 1, true) and not name:find("holiday", 1, true)
+        if type(width) == "number" and type(height) == "number" and name ~= ""
+            and not name:find("white8x8", 1, true)
+            and ((width >= 200 and height >= 24) or (width >= 120 and height >= 60)
+                or (calendar and width >= 60 and height >= 20)) then
             fade(region)
             backing(region)
         end
@@ -185,11 +194,21 @@ local function skinChild(child, parentKey)
         for _, key in ipairs({"Left", "Middle", "Right"}) do fade(child[key]) end
         Style.Inset(child)
         if child.SetTextColor then child:SetTextColor(P.ink[1], P.ink[2], P.ink[3], 1) end
+    elseif what == "arrow" then
+        -- Keeps the native arrow glyph; only the template plate is removed.
+        for _, key in ipairs(tabKeys) do fade(child[key]) end
+        Style.Icon(child)
     elseif what == "slot" then
         fade(child.IconBorder); fade(child.Border); fade(child.Background); fade(child.IconOverlay)
         local normal = child.GetNormalTexture and child:GetNormalTexture()
         if isTable(normal) and nameOf(normal) ~= "" then fade(normal) end
+        fade(child.SelectedTexture); fade(child.Selected); fade(child.TabBg)
         Style.Icon(child)
+        if child.SetChecked and child.GetChecked and not hooked[child] then
+            hooked[child] = true
+            pcall(hooksecurefunc, child, "SetChecked", function(self, checked) pcall(Style.Select, self, checked and true) end)
+            pcall(Style.Select, child, child:GetChecked() and true)
+        end
     elseif what == "scroll" then
         tintThumb(child)
     elseif what == "inset" then
@@ -272,7 +291,7 @@ for index = 1, 13 do frames[#frames + 1] = {"ContainerFrame" .. index} end
 
 local deepNames = {PlayerSpellsFrame = true, SpellBookFrame = true, ProfessionsFrame = true,
     ProfessionsBookFrame = true, CommunitiesFrame = true, CollectionsJournal = true, EncounterJournal = true,
-    AchievementFrame = true, MerchantFrame = true, ProfessionsCustomerOrdersFrame = true, FriendsFrame = true,
+    AchievementFrame = true, MerchantFrame = true, CalendarFrame = true, ProfessionsCustomerOrdersFrame = true, FriendsFrame = true,
     QuestFrame = true, GossipFrame = true, GuildFrame = true}
 
 local function hookFrame(name)
@@ -400,7 +419,7 @@ local function skinBaganatorRegion(details)
     UI.Foreign(region, function(f)
         if regionType == "ButtonFrame" then
             stripArt(f)
-            if not skinned[f] then skinned[f] = true; Style.Window(f, 30) end
+            if not skinned[f] then skinned[f] = true; Style.Window(f, 24) end
             walk(f, 1, {left = 200})
             if not hooked[f] and f.HookScript then
                 hooked[f] = true

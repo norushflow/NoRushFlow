@@ -2,7 +2,7 @@ local _, Project = ...
 Project.Register("Retail", "NRF", function(...)
 local _, NRF = ...
 local L = NRF.L
-local Style = NRF.Style
+local Style = Project.AuroraMenu(NRF.Style)
 local Color = Style.Color
 local M={windows={}, generation=0}
 NRF.Meters=M
