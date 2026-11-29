@@ -2,7 +2,7 @@ local _, Project = ...
 Project.Register("Forever", "NRF", function(...)
 local _, NRF = ...
 local L = NRF.L
-local Style = Project.AuroraMenu(NRF.Style)
+local Style = Project.NativeMenu(NRF.Style)
 local Color = Style.Color
 function NRF.LoadCharacters()
 local AltMiniDB = NRF.db.characters

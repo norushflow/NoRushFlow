@@ -349,7 +349,7 @@ function NRF.LoadBars()
     -- Kompakte Bedienung im bestehenden Buddy-Menü; kein eigenes Fenster.
     B.MENU_HEIGHT=122
     function B.BuildMenu(parent,top,fitFooter)
-        local style=Project.AuroraMenu(NRF.Style)
+        local style=Project.NativeMenu(NRF.Style)
         local box=CreateFrame("Frame",nil,parent,"BackdropTemplate")
         box:SetPoint("TOPLEFT",22,top);box:SetSize(346,B.MENU_HEIGHT)
         style.Inset(box)
@@ -385,7 +385,7 @@ function NRF.LoadBars()
     function B.RefreshMenu()
         if B.menuButton and B.RowText then
             B.menuButton:SetText(B.RowText())
-            Project.AuroraMenu(NRF.Style).Select(B.menuButton,B.db.automatic)
+            Project.NativeMenu(NRF.Style).Select(B.menuButton,B.db.automatic)
         end
         if not B.menu then return end
         local role=B.Role()
