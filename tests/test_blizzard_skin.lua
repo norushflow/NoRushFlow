@@ -114,4 +114,30 @@ do
     assert(not backed.PlayerSpellsFrame, "no fills around the talent window")
     assert(backed.ProfessionsFrame, "other windows keep their fills")
 end
+-- Icon CheckButtons (side tabs, profession buttons) must not get the small check box.
+do
+    local function iconButton(name, key)
+        local checkedTexture = {SetAlpha = function() end, GetAtlas = function() return "checkbuttonhilight" end}
+        return mock(name, {types = {Button = true, CheckButton = true}, [key] = mock("icon"),
+            GetCheckedTexture = function() return checkedTexture end})
+    end
+    local tab, profession = iconButton("Tab", "Icon"), iconButton("Profession", "IconTexture")
+    local faded
+    local bevel = {SetAlpha = function(_, value) faded = value == 0 end,
+        GetAtlas = function() return "spellbook-skilllinetab" end}
+    tab.GetRegions = function() return bevel end
+    local box = iconButton("CheckBox", "Text")
+    local checks, icons = {}, {}
+    local style = NRF.AuroraMenu(base)
+    local ownCheck, ownIcon = style.Check, style.Icon
+    style.Check = function(button) checks[button.name] = true; return button end
+    style.Icon = function(button) icons[button.name] = true; return button end
+    env.TaxiFrame = mock("TaxiFrame", {children = {tab, profession, box}})
+    UI.BlizzardSkin.Apply()
+    style.Check, style.Icon = ownCheck, ownIcon
+    assert(icons.Tab and icons.Profession, "icon buttons get the icon plate")
+    assert(not checks.Tab and not checks.Profession, "icon buttons are not check boxes")
+    assert(checks.CheckBox, "real check boxes stay check boxes")
+    assert(faded, "side tab bevel is hidden")
+end
 print("blizzard skin smoke test pass")

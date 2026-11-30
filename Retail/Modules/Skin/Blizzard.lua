@@ -91,7 +91,8 @@ local function kind(child, parentKey)
     if child:IsObjectType("Button") then
         if parentKey == "CloseButton" or type(name) == "string" and name:find("CloseButton$") then return "close" end
         if child:IsObjectType("CheckButton") and child.GetCheckedTexture and child:GetCheckedTexture() then
-            return "check"
+            -- Side tabs and profession buttons are CheckButtons too: with an icon they are not check boxes.
+            return (isTable(child.Icon) or isTable(child.IconTexture)) and "slot" or "check"
         end
         local label = child.GetText and child:GetText()
         if (label == nil or label == "") and (parentKey and tostring(parentKey):find("[Mm]ax") or parentKey and
@@ -267,6 +268,12 @@ local function skinChild(child, parentKey)
         local normal = child.GetNormalTexture and child:GetNormalTexture()
         if isTable(normal) and nameOf(normal) ~= "" then fade(normal) end
         fade(child.SelectedTexture); fade(child.Selected); fade(child.TabBg)
+        -- Side tabs carry their bevel as an unnamed, oversized texture behind the icon.
+        if child.GetRegions then
+            for _, region in ipairs({child:GetRegions()}) do
+                if isTable(region) and nameOf(region):find("skilllinetab") then fade(region) end
+            end
+        end
         -- Native checked/highlight frames have their own size and do not fit the Aurora plate.
         for _, getter in ipairs({"GetPushedTexture", "GetCheckedTexture", "GetHighlightTexture"}) do
             local texture = child[getter] and child[getter](child)
