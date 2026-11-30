@@ -1,3 +1,9 @@
+# NoRushFlow 1.0.2-beta.2
+
+Retail and Forever:
+
+- Rotation editor: while editing a saved sequence, drag the new icon next to its name straight onto an action bar. Unsaved sequences show "Save first".
+
 # NoRushFlow 1.0.2-beta.1
 
 Retail and Forever:

@@ -723,7 +723,8 @@ end
 local Menu = Project.AuroraMenu(NRF.Style)
 -- Forever keeps the classic Blizzard look: native frame, buttons, check boxes and fonts in
 -- gold and parchment tones. Retail keeps Aurora. Only the look differs, never the behaviour.
-local NATIVE = Project.client == "Forever"
+-- BuddyRotation may ask for it on Retail with NRF.nativeSkin.
+local NATIVE = Project.client == "Forever" or NRF.nativeSkin == true
 if NATIVE then Menu = Project.NativeMenu(NRF.Style) end
 local C = Menu.Color
 local WIDTH, MIN_HEIGHT, HEADER = 680, 600, 50
@@ -868,6 +869,11 @@ local function dragStart()
         if not (GetCursorInfo and GetCursorInfo()) then dragRestore() end
     end)
 end
+-- An add-on built from this file may restyle new parts through NRF.skinHook(frame, kind).
+local function reskin(frame, kind)
+    if NRF.skinHook then pcall(NRF.skinHook, frame, kind) end
+end
+
 local function listRow(pool, parent, index)
     local row = pools[pool][index]
     if row then return row end
@@ -894,6 +900,7 @@ local function listRow(pool, parent, index)
     row.detail:SetJustifyH("RIGHT")
     row.detail:SetPoint("RIGHT", -10, 0)
     pools[pool][index] = row
+    reskin(row, "list")
     return row
 end
 
@@ -955,6 +962,7 @@ local function stepRow(index)
     row.remove = iconButton(row, ICON_REMOVE, tr("Entfernen", "Remove"))
     row.remove:SetPoint("LEFT", row.down, "RIGHT", 4, 0)
     pools.step[index] = row
+    reskin(row, "row")
     return row
 end
 
@@ -1205,6 +1213,49 @@ local function drawSteps()
     emptyText:SetShown(#draft == 0)
 end
 
+-- Only a saved sequence has a macro that can go onto an action bar.
+local function drawDragIcon()
+    local button, record = panel.dragIcon, editing and records()[editing]
+    local steps = record and record.steps or draft
+    button.icon:SetTexture(steps and steps[1] and steps[1].icon or questionIcon)
+    button.ready = record and Bars.MacroLookup(record.key) and true or false
+    button.icon:SetDesaturated(not button.ready)
+    button:SetAlpha(button.ready and 1 or .4)
+end
+
+local function buildDragIcon()
+    local button = CreateFrame("Button", nil, panel)
+    button:SetSize(32, 32)
+    button:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -PAD, -(HEADER + 5))
+    button.iconSlot = true
+    button.rim = button:CreateTexture(nil, "BACKGROUND")
+    button.rim:SetAllPoints()
+    button.rim:SetColorTexture(unpack(C.amber))
+    button.icon = button:CreateTexture(nil, "ARTWORK")
+    button.icon:SetPoint("TOPLEFT", 2, -2)
+    button.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+    button.icon:SetTexCoord(.08, .92, .08, .92)
+    local hover = button:CreateTexture(nil, "HIGHLIGHT")
+    hover:SetAllPoints(button.icon)
+    hover:SetColorTexture(1, 1, 1, .18)
+    button:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self.ready and tr("In die Aktionsleiste ziehen", "Drag to your action bar")
+            or tr("Erst speichern", "Save first"), 1, 1, 1)
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    button:RegisterForDrag("LeftButton")
+    button:SetScript("OnDragStart", function()
+        if InCombatLockdown() then return end
+        local record = editing and records()[editing]
+        local index = record and Bars.MacroLookup(record.key)
+        if index then PickupMacro(index); dragStart() end
+    end)
+    panel.dragIcon = button
+    return button
+end
+
 draw = function()
     if not panel then return end
     hideAll()
@@ -1244,6 +1295,7 @@ draw = function()
         hint:SetText(tr("Zauber links anklicken · Mausrad scrollt · Reihenfolge rechts anpassen",
             "Click spells on the left · mouse wheel scrolls · adjust the order on the right"))
     end
+    drawDragIcon()
     drawExtras()
     drawSpells()
     drawSteps()
@@ -1270,6 +1322,7 @@ local function build()
     local close = Menu.Close(CreateFrame("Button", nil, panel, "UIPanelCloseButton"))
     close:SetPoint("TOPRIGHT", NATIVE and 2 or -3, NATIVE and 1 or -3)
     close:SetScript("OnClick", function() panel:Hide() end)
+    panel.closeButton = close
     visible = {list = {}, edit = {}}
 
     -- List mode
@@ -1332,7 +1385,7 @@ local function build()
     nameLabel:SetText("Name")
     nameBox = inputBox(CreateFrame("EditBox", nil, panel, "InputBoxTemplate"))
     nameBox:SetPoint("TOPLEFT", RIGHT_X + 96, -(HEADER + 10))
-    nameBox:SetSize(RIGHT_W - 96, 24)
+    nameBox:SetSize(RIGHT_W - 96 - 40, 24)
     nameBox:SetAutoFocus(false)
     nameBox:SetMaxLetters(32)
     nameBox:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
@@ -1413,7 +1466,7 @@ local function build()
     footer.save:SetScript("OnClick", save)
     for _, region in ipairs({spellHeading, spellCount, searchBox, insets.spell, nameLabel, nameBox, resetLabel,
         insets.step, stepHeading, stepCount, priorityText, footer.back, footer.save,
-        insets.preview, previewHeading, previewCount, insets.extra, extraHeading}) do
+        insets.preview, previewHeading, previewCount, insets.extra, extraHeading, buildDragIcon()}) do
         visible.edit[#visible.edit + 1] = region
     end
 
@@ -1425,6 +1478,7 @@ local function build()
     hint:SetJustifyH("RIGHT")
     hint:SetPoint("BOTTOMRIGHT", -PAD, 52)
     hint:SetPoint("BOTTOMLEFT", PAD, 52)
+    reskin(panel, "window")
 end
 
 local tabs={}
@@ -1513,6 +1567,7 @@ local function attach(book)
         if panel and panel:GetParent()==book then panel:Hide() end
     end)
     tabs[book]=tab
+    reskin(tab, "tab")
 end
 
 local function attachBooks()
