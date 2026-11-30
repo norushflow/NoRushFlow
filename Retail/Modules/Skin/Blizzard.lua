@@ -133,10 +133,23 @@ local function backing(texture)
     fill:SetColorTexture(P.inset[1], P.inset[2], P.inset[3], .55)
 end
 
+-- Pictures that are content, not window art (warband campsite previews): never faded.
+local function isContent(region)
+    local frame = region:GetParent()
+    for _ = 1, 8 do
+        if not isTable(frame) then return false end
+        local name = frame.GetName and frame:GetName()
+        if type(name) == "string" and (name:find("WarbandScene") or name:find("Campsite")) then return true end
+        frame = frame.GetParent and frame:GetParent()
+    end
+    return false
+end
+
 local function deepRegion(region, root)
     if checked[region] or not region.IsObjectType then return end
     if region:IsObjectType("Texture") then
         checked[region] = true
+        if isContent(region) then return end
         local width, height = region:GetWidth(), region:GetHeight()
         local name = nameOf(region)
         local calendar = name:find("calendar", 1, true) and not name:find("holiday", 1, true)
