@@ -1,4 +1,4 @@
-# NoRushFlow 1.0.1-beta.4
+# NoRushFlow 1.0.1
 
 Retail:
 
