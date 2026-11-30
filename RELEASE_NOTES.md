@@ -1,3 +1,16 @@
+# NoRushFlow 1.0.1-beta.3
+
+Retail, Blizzard window skin (Aurora and Aurora Dark):
+
+- Confirmation dialogs: the text no longer runs into the title band, and the buttons use the Aurora style.
+- Maximise and minimise buttons (spellbook and other windows) have an Aurora arrow instead of the red template.
+- Guild side tabs and profession buttons no longer show a small square on their icons, and their selection and hover frames fit the button.
+- Warband campsites: the preview pictures no longer disappear shortly after opening.
+
+Retail and Forever:
+
+- The setup now disables an active standalone BuddyRotation, because NoRushFlow includes the rotation. A chat message says so; the change applies after /reload.
+
 # NoRushFlow 1.0.1-beta.2
 
 - Forever: extended default rotations for most classes with more learned damage spells, for example Slice and Dice for Rogues and Execute for Warriors.
