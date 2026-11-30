@@ -259,7 +259,7 @@ end
 NRF.UpcomingRotationSpells = upcomingSpells
 
 -- Learned spells that deserve an own key next to the sequence, in the order of
--- NRF.RotationExtras. This is only a hint; nothing is placed on the action bars.
+-- NRF.RotationExtras. Rows can be dragged onto the action bars; nothing is placed automatically.
 local function extraSpells(learned)
     local list = {}
     local classes = NRF.RotationExtras and NRF.RotationExtras[Project.client]
@@ -802,6 +802,72 @@ local function scroll(frame, setter, getter, total, rowHeight)
 end
 
 -- A flat list row: subtle stripe, mint hover, icon and label. Used for sequences and spells.
+-- While something hangs on the cursor the editor and the open spellbook turn see-through and step behind
+-- the action bars, so the item can be dropped on any bar without closing a window. Nothing is hidden
+-- or shown, which keeps Blizzard's protected spellbook untouched. Both return to normal as soon as the
+-- cursor is empty again (dropped or cancelled).
+local dragWatcher, dragAway, dragSaved, dragLate = CreateFrame("Frame"), false, {}, {}
+local function topBook()
+    for _, name in ipairs({"PlayerSpellsFrame", "SpellBookFrame", "SpellbookFrame", "SpellBookStandaloneFrame"}) do
+        local frame = _G[name]
+        if type(frame) == "table" and frame.IsShown and frame:IsShown() then return frame end
+    end
+end
+-- Strata cannot be restored in combat; what is left over follows when combat ends.
+dragWatcher:SetScript("OnEvent", function(self)
+    self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+    for _, saved in ipairs(dragLate) do saved.frame:SetFrameStrata(saved.strata) end
+    dragLate = {}
+end)
+local function dragRestore()
+    if not dragAway then return end
+    dragAway = false
+    dragWatcher:SetScript("OnUpdate", nil)
+    for _, saved in ipairs(dragSaved) do
+        if saved.alpha then saved.frame:SetAlpha(saved.alpha) end
+        if saved.strata then
+            if InCombatLockdown() then
+                dragLate[#dragLate + 1] = saved
+                dragWatcher:RegisterEvent("PLAYER_REGEN_ENABLED")
+            else
+                saved.frame:SetFrameStrata(saved.strata)
+            end
+        end
+    end
+    dragSaved = {}
+end
+-- keepAlpha: the frame already turns see-through with its faded parent.
+local function dragFade(frame, keepAlpha)
+    local entry = {frame = frame}
+    if not InCombatLockdown() then entry.strata = frame:GetFrameStrata() end
+    if not keepAlpha then
+        entry.alpha = frame:GetAlpha()
+        frame:SetAlpha(.2)
+    end
+    dragSaved[#dragSaved + 1] = entry
+end
+local function dragStart()
+    if dragAway or not panel then return end
+    dragAway = true
+    local book = topBook()
+    local inside, parent = false, panel:GetParent()
+    while book and parent do
+        if parent == book then inside = true break end
+        parent = parent:GetParent()
+    end
+    -- Read every strata before changing one: a parent's change carries over to its children.
+    if book then dragFade(book) end
+    dragFade(panel, inside)
+    for _, saved in ipairs(dragSaved) do
+        if saved.strata then saved.frame:SetFrameStrata("BACKGROUND") end
+    end
+    local waited = 0
+    dragWatcher:SetScript("OnUpdate", function(_, elapsed)
+        waited = waited + elapsed
+        if waited < .15 then return end
+        if not (GetCursorInfo and GetCursorInfo()) then dragRestore() end
+    end)
+end
 local function listRow(pool, parent, index)
     local row = pools[pool][index]
     if row then return row end
@@ -944,7 +1010,7 @@ local function drawList()
             row:SetScript("OnDragStart", function()
                 if InCombatLockdown() then return end
                 local index = Bars.MacroLookup(record.key)
-                if index then PickupMacro(index) end
+                if index then PickupMacro(index); dragStart() end
             end)
             row:Show()
         end
@@ -1025,6 +1091,13 @@ local function drawExtras()
             if pcall(GameTooltip.SetSpellByID, GameTooltip, spell.id) then GameTooltip:Show() end
         end)
         row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        -- Drag the spell onto an action bar slot like from the spellbook.
+        row:RegisterForDrag("LeftButton")
+        row:SetScript("OnDragStart", function()
+            if InCombatLockdown and InCombatLockdown() then return end
+            local pickup = C_Spell and C_Spell.PickupSpell or PickupSpell
+            if pickup and pcall(pickup, spell.id) then dragStart() end
+        end)
         row:Show()
     end
 end
@@ -1296,7 +1369,7 @@ local function build()
     insets.extra:EnableMouseWheel(false)
     extraHeading = text(panel, "small", C.amber)
     extraHeading:SetPoint("BOTTOMLEFT", insets.extra, "TOPLEFT", 2, 4)
-    extraHeading:SetText(tr("Extra auf die Leiste", "Extra for your action bar"))
+    extraHeading:SetText(tr("Extra auf die Leiste (ziehen)", "Extra for your action bar (drag)"))
     insets.preview = inset(RIGHT_X, 0, RIGHT_W)
     insets.preview:ClearAllPoints()
     insets.preview:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", RIGHT_X, FOOT)

@@ -89,12 +89,14 @@ local function kind(child, parentKey)
     if not child.IsObjectType then return end
     local name = child.GetName and child:GetName() or ""
     if child:IsObjectType("Button") then
-        if parentKey == "CloseButton" or type(name) == "string" and name:find("CloseButton$") then return "close" end
+        local label = child.GetText and child:GetText()
+        -- A labelled "Close" button (SettingsPanel.CloseButton) is a normal button, not the X.
+        if (label == nil or label == "") and (parentKey == "CloseButton"
+            or type(name) == "string" and name:find("CloseButton$")) then return "close" end
         if child:IsObjectType("CheckButton") and child.GetCheckedTexture and child:GetCheckedTexture() then
             -- Side tabs and profession buttons are CheckButtons too: with an icon they are not check boxes.
             return (isTable(child.Icon) or isTable(child.IconTexture)) and "slot" or "check"
         end
-        local label = child.GetText and child:GetText()
         if (label == nil or label == "") and (parentKey and tostring(parentKey):find("[Mm]ax") or parentKey and
             tostring(parentKey):find("[Mm]in") or type(name) == "string" and name:find("[Mm]aximize")
             or type(name) == "string" and name:find("[Mm]inimize")) then
@@ -332,7 +334,8 @@ local function skinWindow(frame)
     stripArt(frame)
     -- Dialogs (StaticPopup) have no title: a thin top strip instead of a header band over the text.
     Style.Window(frame, dialogs[frame] and 8 or 30)
-    local close = frame.CloseButton or frame.ClosePanelButton
+    -- SettingsPanel has both: ClosePanelButton is the X, CloseButton the labelled button below.
+    local close = frame.ClosePanelButton or frame.CloseButton
     if isTable(close) then skinChild(close, "CloseButton") end
 end
 

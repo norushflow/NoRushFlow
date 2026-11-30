@@ -1,3 +1,14 @@
+# NoRushFlow 1.0.2-beta.1
+
+Retail and Forever:
+
+- Rotation editor: spells under "Extra for your action bar" can now be dragged onto an action bar (not in combat).
+- While you drag a sequence or one of these spells, the editor and the open spellbook turn see-through and step behind the action bars, then return to normal.
+
+Retail, Blizzard window skin:
+
+- Settings window: the labelled "Close" button is a normal button at the bottom again, instead of being turned into an X at the top right.
+
 # NoRushFlow 1.0.1
 
 Retail:
