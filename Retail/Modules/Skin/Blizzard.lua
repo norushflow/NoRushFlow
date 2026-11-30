@@ -254,6 +254,18 @@ local function skinChild(child, parentKey)
         local normal = child.GetNormalTexture and child:GetNormalTexture()
         if isTable(normal) and nameOf(normal) ~= "" then fade(normal) end
         fade(child.SelectedTexture); fade(child.Selected); fade(child.TabBg)
+        -- Native checked/highlight frames have their own size and do not fit the Aurora plate.
+        for _, getter in ipairs({"GetPushedTexture", "GetCheckedTexture", "GetHighlightTexture"}) do
+            local texture = child[getter] and child[getter](child)
+            if isTable(texture) and nameOf(texture) ~= "" then
+                fade(texture)
+                if getter == "GetHighlightTexture" and child.SetHighlightTexture then
+                    pcall(child.SetHighlightTexture, child, "Interface\\Buttons\\WHITE8x8", "ADD")
+                    local own = child:GetHighlightTexture()
+                    if isTable(own) and own.SetVertexColor then own:SetVertexColor(P.mint[1], P.mint[2], P.mint[3], .16) end
+                end
+            end
+        end
         Style.Icon(child)
         if child.SetChecked and child.GetChecked and not hooked[child] then
             hooked[child] = true
