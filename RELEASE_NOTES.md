@@ -1,15 +1,16 @@
-# NoRushFlow 1.0.2-beta.2
-
-Retail and Forever:
-
-- Rotation editor: while editing a saved sequence, drag the new icon next to its name straight onto an action bar. Unsaved sequences show "Save first".
-
-# NoRushFlow 1.0.2-beta.1
+# NoRushFlow 1.0.2
 
 Retail and Forever:
 
 - Rotation editor: spells under "Extra for your action bar" can now be dragged onto an action bar (not in combat).
-- While you drag a sequence or one of these spells, the editor and the open spellbook turn see-through and step behind the action bars, then return to normal.
+- While editing a saved sequence, drag the new icon next to its name straight onto an action bar. Unsaved sequences show "Save first".
+- While you drag, the editor and the open spellbook turn see-through and step behind the action bars, then return to normal.
+- `/nrf rotation vorlage check` no longer reports healing spells borrowed from the healer specialization as missing. Spells learned at a higher level are listed as coming later, and unknown spell IDs are listed separately.
+- BuddyReport can now follow the look of the NoRushFlow menus.
+
+Retail, NoRushFlow preset:
+
+- "Apply NoRushFlow preset" in the setup now also sets the name display and many more nameplate options. This is new and not fully verified in game yet, including the threat display and the effects shown on enemies and friendly players. Check your nameplate options after applying the preset.
 
 Retail, Blizzard window skin:
 

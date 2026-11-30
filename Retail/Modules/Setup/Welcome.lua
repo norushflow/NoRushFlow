@@ -91,12 +91,46 @@ local preset = {
     {"externalDefensivesEnabled", "1"},
     {"spellDiminishPVPEnemiesEnabled", "0"},
 
-    -- Nameplate CVars from the v1.1.8 preset.
+    -- Names
+    {"UnitNameOwn", "0"},
+    -- NPC names "hostile, interactive and quest": the dropdown writes these five together.
+    {"UnitNameFriendlySpecialNPCName", "1"},
+    {"UnitNameHostleNPC", "1"},
+    {"UnitNameInteractiveNPC", "1"},
+    {"UnitNameNPC", "0"},
+    {"ShowQuestUnitCircles", "1"},
+    {"UnitNameNonCombatCreatureName", "0"},
+    {"UnitNameFriendlyPlayerName", "1"},
+    {"UnitNameFriendlyMinionName", "1"},
+    {"UnitNameEnemyPlayerName", "1"},
+    {"UnitNameEnemyMinionName", "1"},
+
+    -- Nameplates
     {"nameplateShowAll", "1"},
-    {"nameplateShowFriendlyPlayers", "0"},
+    {"nameplateShowEnemies", "1"},
+    {"nameplateShowEnemyMinions", "0"},
+    {"nameplateShowEnemyMinus", "1"},
+    {"nameplateShowFriendlyPlayers", "1"},
+    {"nameplateShowFriendlyPlayerMinions", "0"},
     {"nameplateShowOnlyNameForFriendlyPlayerUnits", "1"},
-    {"nameplateSize", "3"},
     {"nameplateUseClassColorForFriendlyPlayerUnitNames", "1"},
+    {"nameplateShowFriendlyRealmName", "0"},
+    {"nameplateShowFriendlyNpcs", "0"},
+    {"nameplateShowOffscreen", "0"},
+    {"nameplateSize", "3"},
+    {"nameplateAuraScale", "1"},
+    {"nameplateStyle", "0"}, -- Modern
+    {"nameplateDebuffPadding", "0"},
+    -- Bitfields: one digit per option, in the order of the matching Enum.NamePlate* values.
+    {"nameplateStackingTypes", "10", bitfield = true}, -- enemy, friendly
+    {"nameplateInfoDisplay", "001", bitfield = true}, -- health %, health value, rarity icon
+    -- spell name, spell icon, spell target, important casts, cast on you
+    {"nameplateCastBarDisplay", "11011", bitfield = true},
+    {"nameplateThreatDisplay", "000", bitfield = true}, -- progressive, flash, health bar colour
+    {"nameplateEnemyNpcAuraDisplay", "111", bitfield = true}, -- buffs, debuffs, crowd control
+    {"nameplateEnemyPlayerAuraDisplay", "111", bitfield = true}, -- buffs, debuffs, loss of control
+    {"nameplateFriendlyPlayerAuraDisplay", "110", bitfield = true}, -- buffs, debuffs, loss of control
+    {"nameplateSimplifiedTypes", "0000", bitfield = true}, -- minions, minor, friendly players, friendly NPCs
 
     -- Accessibility > Interface
     {"userFontScale", "1"},
@@ -358,7 +392,16 @@ local function skipPreset()
     end
 end
 
-local function getPresetValue(name)
+local function getPresetValue(name, wanted, bitfield)
+    if bitfield then
+        local bits = {}
+        for index = 1, #wanted do
+            local enabled = C_CVar.GetCVarBitfield(name, index)
+            if not UI.Public(enabled) or type(enabled) ~= "boolean" then return end
+            bits[index] = enabled and "1" or "0"
+        end
+        return table.concat(bits)
+    end
     if name == "VoiceVADSensitivity" and C_VoiceChat and C_VoiceChat.GetVADSensitivity then
         return C_VoiceChat.GetVADSensitivity()
     end
@@ -366,7 +409,13 @@ local function getPresetValue(name)
     return get(name)
 end
 
-local function setPresetValue(name, wanted)
+local function setPresetValue(name, wanted, bitfield)
+    if bitfield then
+        for index = 1, #wanted do
+            C_CVar.SetCVarBitfield(name, index, wanted:sub(index, index) == "1")
+        end
+        return
+    end
     if name == "VoiceVADSensitivity" and C_VoiceChat and C_VoiceChat.SetVADSensitivity then
         return C_VoiceChat.SetVADSensitivity(tonumber(wanted))
     end
@@ -390,7 +439,7 @@ function UI.PrintPresetStatus()
     local unreadable, different = {}, {}
     for _, entry in ipairs(preset) do
         local name, wanted = unpack(entry)
-        local ok, current = pcall(getPresetValue, name)
+        local ok, current = pcall(getPresetValue, name, wanted, entry.bitfield)
         if not ok or not readable(current) then
             unreadable[#unreadable + 1] = name
         elseif matches(current, wanted) then
@@ -421,9 +470,9 @@ local function applyPreset()
     for _, entry in ipairs(preset) do
         local name, wanted = unpack(entry)
         pcall(function()
-            local current = getPresetValue(name)
+            local current = getPresetValue(name, wanted, entry.bitfield)
             if readable(current) and not matches(current, wanted) then
-                setPresetValue(name, wanted)
+                setPresetValue(name, wanted, entry.bitfield)
             end
         end)
     end

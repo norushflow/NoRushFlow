@@ -381,25 +381,61 @@ local function wanted()
     return result
 end
 
+-- Level at which the spell is learned, if that is still ahead. Talents report no level.
+local function laterLevel(ids)
+    local level = call(UnitLevel, "player")
+    if type(level) ~= "number" then return end
+    local lowest
+    for _, id in ipairs(ids) do
+        local required = spellName(id) and (call(C_Spell and C_Spell.GetSpellLevelLearned, id)
+            or call(GetSpellLevelLearned, id))
+        if type(required) == "number" and required > 0 then
+            if required <= level then return end
+            lowest = math.min(lowest or required, required)
+        end
+    end
+    return lowest
+end
+
 -- /nrfrotation vorlage check: lists the template spells this character cannot use yet.
 local function report()
     scanSpellbook()
     local template, label, heal = currentTemplate()
     if not template then return print("NRFRotation: " .. tr("Keine Vorlage für diese Klasse.", "No template for this class.")) end
-    local missing = {}
-    for _, t in ipairs({template, heal or {}}) do
-        for index, list in ipairs({t.once or {}, t.cycle, t.cd or {}}) do
-            for _, entry in ipairs(list) do
-                if not firstKnown(entry, index == 3) then
-                    local ids = type(entry) == "table" and entry or {entry}
-                    local name = spellName(ids[1])
-                    missing[#missing + 1] = (name or "?") .. "(" .. table.concat(ids, "/") .. ")"
+    -- A healing sequence borrowed from the healer specialization only uses what is already known,
+    -- so its spells are not missing for the current one.
+    local own = {template}
+    if template.heal then own[2] = heal end
+    local missing, later, invalid, seen = {}, {}, {}, {}
+    for _, t in ipairs(own) do
+        for _, group in ipairs({"once", "cycle", "cd"}) do
+            for _, entry in ipairs(t[group] or {}) do
+                local ids = type(entry) == "table" and entry or {entry}
+                local key = table.concat(ids, "/")
+                if not seen[key] and not firstKnown(entry, group == "cd") then
+                    local name
+                    for _, id in ipairs(ids) do name = name or spellName(id) end
+                    local level = name and laterLevel(ids)
+                    local list = not name and invalid or level and later or missing
+                    list[#list + 1] = (name or "?") .. "(" .. key .. ")"
+                        .. (level and tr(" ab Stufe ", " at level ") .. level or "")
                 end
+                seen[key] = true
             end
         end
     end
-    print(("NRFRotation %s: %s"):format(label, #missing == 0 and tr("alle Zauber bekannt.", "all spells known.")
-        or tr("nicht bekannt: ", "not known: ") .. table.concat(missing, ", ")))
+    local parts = {}
+    local function part(list, german, english)
+        if #list > 0 then parts[#parts + 1] = tr(german, english) .. table.concat(list, ", ") end
+    end
+    part(invalid, "unbekannte Zauber-ID: ", "unknown spell ID: ")
+    part(missing, "nicht gelernt (Talent oder Lehrer): ", "not learned (talent or trainer): ")
+    part(later, "kommt später: ", "coming later: ")
+    if #missing == 0 and #invalid == 0 then
+        table.insert(parts, 1, #later == 0 and tr("alle Zauber bekannt.", "all spells known.")
+            or tr("alle bisher erlernbaren Zauber bekannt.", "all spells learnable so far are known."))
+    end
+    print(("NRFRotation %s: %s"):format(label, table.concat(parts, " · ")))
 end
 
 local api, pending

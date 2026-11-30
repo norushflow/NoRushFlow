@@ -67,6 +67,15 @@ end
 
 if not flavor then return end
 NRF.client = flavor
+
+-- Public and read-only: the look the NoRushFlow menus currently have, for other add-ons such as
+-- BuddyReport. A new choice in the setup applies after /reload, so this reports the applied one.
+function NoRushFlow_GetDesign()
+    if flavor == "Forever" then return "blizzard" end
+    local name = NRF.auroraVariant or "aurora"
+    return name, NRF.AuroraColors(name)
+end
+
 local previous = legacy[flavor]
 
 SLASH_NORUSHFLOW1 = "/nrf"

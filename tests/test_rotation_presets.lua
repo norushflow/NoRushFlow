@@ -6,10 +6,13 @@ local function load(client, opts)
         print = function(text) opts.printed = text end,
         InCombatLockdown = function() return opts.inCombat == true end,
         UnitClass = function() return opts.className, opts.class end,
+        UnitLevel = function() return opts.level or 80 end,
+        GetSpellLevelLearned = false,
         IsPlayerSpell = function(id) return (opts.talents or {})[id] == true end,
         C_Spell = {
             GetSpellInfo = function(id) return names[id] and { name = names[id] } or nil end,
             GetOverrideSpell = function(id) return (opts.overrides or {})[id] or id end,
+            GetSpellLevelLearned = function(id) return (opts.levels or {})[id] or 0 end,
         },
         GetSpecialization = function() return opts.spec and 1 end,
         GetSpecializationInfo = function() return opts.spec, opts.specName end,
@@ -330,4 +333,37 @@ do
     local _, stored = load("Retail", { names = {}, class = "MAGE", className = "Magier", known = {} })
     assert(#stored == 0)
 end
+-- vorlage check: borrowed healing spells are not "missing", later levels and bad ids are told apart.
+local function check(opts)
+    local NRF = load("Retail", opts)
+    NRF.ImportRotationPresets("check")
+    return opts.printed
+end
+local shaman = {[188196] = "Blitzschlag", [188389] = "Flammenschock", [51505] = "Lavaeruption",
+    [117014] = "Elementarschlag", [8042] = "Erdschock", [191634] = "Sturmhüter", [61295] = "Springflut",
+    [108280] = "Totem der Heilungsflut", [77472] = "Welle der Heilung", [8004] = "Heilende Woge",
+    [1064] = "Kettenheilung", [444995] = "Wogendes Totem"}
+local function elemental(known, level, levels)
+    return {class = "SHAMAN", className = "Schamane", spec = 262, specName = "Elementar", names = shaman,
+        known = known, level = level, levels = levels}
+end
+local all = {"Blitzschlag", "Flammenschock", "Lavaeruption", "Elementarschlag", "Sturmhüter"}
+local text = check(elemental(all, 80))
+assert(text == "NRFRotation Elementar: alle Zauber bekannt.", text)
+text = check(elemental({"Blitzschlag"}, 5, {[188389] = 3, [51505] = 11, [117014] = 0, [8042] = 12}))
+assert(text:find("nicht gelernt (Talent oder Lehrer): ", 1, true), text)
+assert(text:find("Flammenschock(188389)", 1, true) < text:find("kommt später: ", 1, true), text)
+assert(text:find("Lavaeruption(51505) ab Stufe 11", 1, true) > text:find("kommt später: ", 1, true), text)
+assert(not text:find("Springflut", 1, true) and not text:find("Heilungsflut", 1, true), text)
+text = check(elemental({"Blitzschlag"}, 1, {[188389] = 3, [51505] = 11, [117014] = 20, [8042] = 12, [191634] = 40}))
+assert(text:find("alle bisher erlernbaren Zauber bekannt.", 1, true), text)
+-- The healer specialization still reports its own healing spells, each only once.
+text = check({class = "SHAMAN", className = "Schamane", spec = 264, specName = "Wiederherstellung", names = shaman,
+    known = {"Blitzschlag", "Flammenschock", "Lavaeruption", "Wogendes Totem"}, level = 80})
+assert(text:find("Springflut(61295)", 1, true) and text:find("Totem der Heilungsflut(108280)", 1, true), text)
+-- An id the client does not know at all stays a real error.
+text = check({class = "SHAMAN", className = "Schamane", spec = 262, specName = "Elementar",
+    names = {[188196] = "Blitzschlag"}, known = {"Blitzschlag"}, level = 1})
+assert(text:find("unbekannte Zauber-ID: ", 1, true) and text:find("?(188389)", 1, true), text)
+
 print("rotation presets ok")
