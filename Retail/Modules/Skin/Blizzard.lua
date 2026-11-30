@@ -194,6 +194,42 @@ ticker:SetScript("OnUpdate", function(_, dt)
 end)
 
 local walk
+local function arrowGlyph(button, parentKey)
+    if button.auroraArrow then return end
+    for _, getter in ipairs({"GetNormalTexture", "GetPushedTexture", "GetDisabledTexture", "GetHighlightTexture"}) do
+        local texture = button[getter] and button[getter](button)
+        if isTable(texture) then fade(texture) end
+    end
+    if button.SetHighlightTexture then
+        pcall(button.SetHighlightTexture, button, "Interface\\Buttons\\WHITE8x8", "ADD")
+        local highlight = button.GetHighlightTexture and button:GetHighlightTexture()
+        if isTable(highlight) and highlight.SetVertexColor then highlight:SetVertexColor(P.mint[1], P.mint[2], P.mint[3], .16) end
+    end
+    local name = button.GetName and button:GetName() or ""
+    local key = tostring(parentKey or "") .. tostring(name)
+    local grow = key:find("[Mm]ax") ~= nil
+    -- Maximize points to the top right, minimize to the bottom left.
+    local tip, tail, sx, sy = "TOPRIGHT", "BOTTOMLEFT", -1, -1
+    if not grow then tip, tail, sx, sy = "BOTTOMLEFT", "TOPRIGHT", 1, 1 end
+    local lines = {}
+    local function line(a, ax, ay, b, bx, by)
+        local l = button:CreateLine(nil, "OVERLAY", nil, 3)
+        l:SetThickness(1.6)
+        l:SetColorTexture(P.ink[1], P.ink[2], P.ink[3], 1)
+        l:SetStartPoint(a, button, ax, ay)
+        l:SetEndPoint(b, button, bx, by)
+        lines[#lines + 1] = l
+    end
+    local ox = tip == "TOPRIGHT" and -6 or 6
+    local oy = tip == "TOPRIGHT" and -6 or 6
+    local tx = tail == "BOTTOMLEFT" and 6 or -6
+    local ty = tail == "BOTTOMLEFT" and 6 or -6
+    line(tail, tx, ty, tip, ox, oy)
+    line(tip, ox, oy, tip, ox + sx * 6, oy)
+    line(tip, ox, oy, tip, ox, oy + sy * 6)
+    button.auroraArrow = lines
+end
+
 local function skinChild(child, parentKey)
     if skinned[child] then return end
     local what = kind(child, parentKey)
@@ -209,9 +245,10 @@ local function skinChild(child, parentKey)
         Style.Inset(child)
         if child.SetTextColor then child:SetTextColor(P.ink[1], P.ink[2], P.ink[3], 1) end
     elseif what == "arrow" then
-        -- Keeps the native arrow glyph; only the template plate is removed.
+        -- The template art is a red plate with the glyph baked in: hide it and draw the arrow itself.
         for _, key in ipairs(tabKeys) do fade(child[key]) end
         Style.Icon(child)
+        arrowGlyph(child, parentKey)
     elseif what == "slot" then
         fade(child.IconBorder); fade(child.Border); fade(child.Background); fade(child.IconOverlay)
         local normal = child.GetNormalTexture and child:GetNormalTexture()
