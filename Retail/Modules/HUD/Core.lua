@@ -235,6 +235,7 @@ local function finishSetup()
     if not viewerDisabled then UI.Message(L["Abklingzeitmanager konnte nicht deaktiviert werden. Bitte die WoW-Optionen prüfen."]) end
     UI.GetCharacterSettings().welcomeVersion = UI.VERSION
     uiDB.enabled = true
+    if NRF.DisableBuddyRotation() then UI.Message(L["BuddyRotation wurde deaktiviert, NoRushFlow enthält die Rotation. Gilt nach /reload."]) end
     UI.ShowSetupComplete()
 end
 
