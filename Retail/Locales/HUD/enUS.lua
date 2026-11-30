@@ -33,6 +33,7 @@ addon.L = {
     ["Design"] = "Design",
     ["Beispieltext"] = "Sample text",
     ["Aurora Dark"] = "Aurora Dark",
+    ["Aurora Gold"] = "Gold",
     ["Design gespeichert. Mit /reload anwenden."] = "Design saved. Apply it with /reload.",
     ["AzerothBuddyUI-Layout: "] = "AzerothBuddyUI layout: ",
     ["Bearbeitungsmodus nicht verfügbar"] = "Edit Mode unavailable",

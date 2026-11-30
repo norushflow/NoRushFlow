@@ -42,6 +42,26 @@ local Variants = {aurora = {}, dark = {
     insetTop = {.008, .016, .020, .98},
     rim = {.20, .34, .31, .9},
     rimSoft = {.20, .34, .31, .45},
+}, gold = {
+    -- "Gold": flat neutral charcoal like the Blizzard UI, one accent in the swing-timer yellow.
+    night = {.040, .040, .046, .97},
+    petrol = {.052, .052, .058, .98},
+    surface = {.100, .100, .108, 1},
+    raised = {.150, .145, .140, 1},
+    sunken = {.028, .028, .034, 1},
+    inset = {.030, .030, .036, .96},
+    insetTop = {.020, .020, .026, .97},
+    rim = {.27, .25, .21, .9},
+    rimSoft = {.27, .25, .21, .45},
+    rimBright = {1, .70, 0, 1},
+    mint = {1, .70, 0, 1},
+    amber = {1, .70, 0, 1},
+    ember = {1, .70, 0, 1},
+    ink = {.95, .93, .87, 1},
+    muted = {.72, .70, .64, 1},
+    glyph = {.85, .82, .74, 1},
+    frost = {.80, .76, .66, 1},
+    info = {.86, .78, .55, 1},
 }}
 for key, value in pairs(P) do Variants.aurora[key] = {value[1], value[2], value[3], value[4]} end
 
@@ -228,7 +248,7 @@ function NRF.AuroraMenu(base)
         gradient(glow, "HORIZONTAL", alpha(P.mint, .10), alpha(P.mint, 0))
 
         frame.auroraBorder = base.Border(frame, P.rim)
-        frame.auroraLine = {style.AuroraLine(frame, 2)}
+        frame.auroraLine = {style.AuroraLine(frame, NRF.auroraVariant == "gold" and 3 or 2)}
 
         local divider = style.Divider(frame, P.rimSoft)
         divider:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -height)
@@ -328,6 +348,15 @@ function NRF.AuroraMenu(base)
             sheen:SetHeight(1)
             button.auroraSheen = sheen
             button.auroraRim = base.Border(button, P.rim, "OVERLAY", 1)
+        end
+        if NRF.auroraVariant == "gold" and not button.auroraFoot then
+            -- Gold variant: slim plate with a thin gold lower edge, like the swing-timer line.
+            local foot = flat(button, "OVERLAY", 2, P.amber)
+            foot:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 1, 1)
+            foot:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -1, 1)
+            foot:SetHeight(2)
+            button.auroraFoot = foot
+            if button.auroraSheen then button.auroraSheen:Hide() end
         end
         hookHover(button)
         leave(button)

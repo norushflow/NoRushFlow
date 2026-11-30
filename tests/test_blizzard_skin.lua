@@ -55,7 +55,7 @@ local function load(path)
     chunk("NoRushFlow", NRF)
 end
 load("Shared/Aurora.lua")
-assert(NRF.SetAuroraVariant("dark") == "dark" and NRF.SetAuroraVariant("nonsense") == "aurora")
+assert(NRF.SetAuroraVariant("gold") == "gold" and NRF.SetAuroraVariant("dark") == "dark" and NRF.SetAuroraVariant("nonsense") == "aurora")
 
 local base = {Spacing = {inset = 12}, Color = {}, WHITE = "x"}
 local function pass() return mock("r") end

@@ -1,3 +1,9 @@
+# NoRushFlow 1.0.1-beta.4
+
+Retail:
+
+- New design "Gold" next to Aurora and Aurora Dark: flat charcoal surfaces with a single gold accent (the swing-timer yellow), a slim gold edge under buttons and a gold line on top of windows. Choose it in `/nrf setup`, then /reload. Applies to menus and, unless the Blizzard skin is off, to Blizzard windows.
+
 # NoRushFlow 1.0.1-beta.3
 
 Retail, Blizzard window skin (Aurora and Aurora Dark):
