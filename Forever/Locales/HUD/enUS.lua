@@ -38,6 +38,7 @@ addon.L = {
     ["\n\nDiese Bildschirmauflösung wird nicht unterstützt. Das Layout bleibt unverändert."] = "\n\nThis screen resolution is not supported. The layout stays unchanged.",
     ["Layout eingerichtet. Zum Abschließen die UI neu laden oder /reload eingeben."] = "Layout configured. Reload the UI or enter /reload to finish.",
     ["UI neu laden"] = "Reload UI",
+    ["BuddyRotation wurde deaktiviert, NoRushFlow enthält die Rotation. Gilt nach /reload."] = "BuddyRotation was disabled, NoRushFlow includes the rotation. Applies after /reload.",
     ["Layout konnte nicht aktiviert werden: "] = "Could not activate layout: ",
     ["Layout-API fehlt"] = "Layout API missing",
     ["Layout-Import: "] = "Layout import: ",

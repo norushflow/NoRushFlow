@@ -145,6 +145,27 @@ local function isLoaded(name)
     return check and check(name)
 end
 
+-- Setup switches the standalone BuddyRotation off: NoRushFlow contains the same rotation module
+-- and two editors would fight over the macros. Returns true if an active copy was disabled;
+-- the change applies after /reload.
+function NRF.DisableBuddyRotation()
+    local disable = C_AddOns and C_AddOns.DisableAddOn or DisableAddOn
+    if not disable then return false end
+    local active = isLoaded("BuddyRotation")
+    if not active then
+        local state = C_AddOns and C_AddOns.GetAddOnEnableState or GetAddOnEnableState
+        local player = UnitName and UnitName("player")
+        if state then
+            local ok, value = pcall(state, "BuddyRotation", player)
+            if not ok or type(value) ~= "number" then ok, value = pcall(state, player, "BuddyRotation") end
+            active = ok and type(value) == "number" and value > 0
+        end
+    end
+    if not active then return false end
+    disable("BuddyRotation")
+    return true
+end
+
 local function loadComponent(name, namespace)
     for _, load in ipairs(loaders[name]) do
         load(addonName, namespace, config)

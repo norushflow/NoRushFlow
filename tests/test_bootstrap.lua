@@ -537,7 +537,7 @@ assert(fallback.NoRushFlowCharDB.Retail.ui.welcomeVersion == "0.1.0")
 for _, client in ipairs({ 16001, 120105 }) do
     local flavor = client == 16001 and "Forever" or "Retail"
     local standaloneData = { rotations = { { key = "BuddyRot5" } }, rotationSerial = 5 }
-    local rotated, namespaces, fire = run(client, {
+    local rotated, namespaces, fire, _, project = run(client, {
         active = { BuddyRotation = true },
         storage = {
             NoRushFlowDB = { [flavor] = { ui = { enabled = false } } },
@@ -555,6 +555,13 @@ for _, client in ipairs({ 16001, 120105 }) do
     rotated.C_AddOns.DisableAddOn = function(name) disabled = name end
     assert(addon.DisableOlderBuddy() and disabled == "BuddyRotation",
         "an older BuddyRotation that took the rotation must be switched off")
+    -- Setup switches an active BuddyRotation off; without it nothing is touched.
+    disabled = nil
+    assert(project.DisableBuddyRotation() and disabled == "BuddyRotation")
+    local touched
+    local idleEnv, _, _, _, idleProject = run(client, { storage = { NoRushFlowDB = { [flavor] = { ui = { enabled = false } } }, NoRushFlowCharDB = {} } })
+    idleEnv.C_AddOns.DisableAddOn = function() touched = true end
+    assert(not idleProject.DisableBuddyRotation() and not touched)
     local started = 0
     addon.InitializeRotation = function() started = started + 1 end
     addon.InitializeGatherHighlight = nil

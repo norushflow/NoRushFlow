@@ -37,6 +37,7 @@ L["Bildschirmauflösung nicht unterstützt"] = "Bildschirmauflösung nicht unter
 L["\n\nDiese Bildschirmauflösung wird nicht unterstützt. Das Layout bleibt unverändert."] = "\n\nDiese Bildschirmauflösung wird nicht unterstützt. Das Layout bleibt unverändert."
 L["Layout eingerichtet. Zum Abschließen die UI neu laden oder /reload eingeben."] = "Layout eingerichtet. Zum Abschließen die UI neu laden oder /reload eingeben."
 L["UI neu laden"] = "UI neu laden"
+L["BuddyRotation wurde deaktiviert, NoRushFlow enthält die Rotation. Gilt nach /reload."] = "BuddyRotation wurde deaktiviert, NoRushFlow enthält die Rotation. Gilt nach /reload."
 L["Layout konnte nicht aktiviert werden: "] = "Layout konnte nicht aktiviert werden: "
 L["Layout-API fehlt"] = "Layout-API fehlt"
 L["Layout-Import: "] = "Layout-Import: "

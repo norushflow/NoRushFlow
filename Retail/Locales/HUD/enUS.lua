@@ -39,6 +39,7 @@ addon.L = {
     ["Bildschirmauflösung nicht unterstützt"] = "Unsupported screen resolution",
     ["\n\nDiese Bildschirmauflösung wird nicht unterstützt. Das Layout bleibt unverändert."] = "\n\nThis screen resolution is not supported. The layout stays unchanged.",
     ["UI neu laden"] = "Reload UI",
+    ["BuddyRotation wurde deaktiviert, NoRushFlow enthält die Rotation. Gilt nach /reload."] = "BuddyRotation was disabled, NoRushFlow includes the rotation. Applies after /reload.",
     ["Layout eingerichtet. Zum Abschließen die UI neu laden oder /reload eingeben."] = "Layout configured. Reload the UI to finish or enter /reload.",
     ["Bitte Bearbeitungsmodus schließen"] = "Please close Edit Mode",
     ["Bitte nach dem Kampf erneut versuchen"] = "Please try again after combat",
