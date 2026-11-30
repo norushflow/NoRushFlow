@@ -15,6 +15,7 @@ UI.BlizzardSkin = Skin
 local skinned = setmetatable({}, {__mode = "k"})
 local hooked = setmetatable({}, {__mode = "k"})
 local pages = setmetatable({}, {__mode = "k"})
+local dialogs = setmetatable({}, {__mode = "k"})
 local queue = {}
 
 -- Window art that is hidden instead of hidden/shown, so Blizzard layout code stays untouched.
@@ -260,7 +261,8 @@ local function skinWindow(frame)
     if skinned[frame] then return end
     skinned[frame] = true
     stripArt(frame)
-    Style.Window(frame, 30)
+    -- Dialogs (StaticPopup) have no title: a thin top strip instead of a header band over the text.
+    Style.Window(frame, dialogs[frame] and 8 or 30)
     local close = frame.CloseButton or frame.ClosePanelButton
     if isTable(close) then skinChild(close, "CloseButton") end
 end
@@ -268,7 +270,16 @@ end
 -- The game menu builds its buttons from a pool after the frame is shown; they are plain buttons
 -- with red template art, so they are skinned as panel buttons whenever the menu opens.
 local function skinMenuButtons(frame)
-    for _, child in ipairs({frame:GetChildren()}) do
+    -- Pool buttons sit directly on the menu; dialog buttons may sit in a ButtonContainer.
+    local children = {frame:GetChildren()}
+    if dialogs[frame] then
+        for _, container in ipairs(children) do
+            if UI.Public(container) and container.GetChildren and not (container.IsObjectType and container:IsObjectType("Button")) then
+                for _, child in ipairs({container:GetChildren()}) do children[#children + 1] = child end
+            end
+        end
+    end
+    for _, child in ipairs(children) do
         if UI.Public(child) and not skinned[child] then
             UI.Foreign(child, function(button)
                 if button.IsObjectType and button:IsObjectType("Button") and button.GetText
@@ -292,7 +303,7 @@ local function process(frame)
         if pages[f] then stripArt(f) else skinWindow(f) end
         walk(f, 1, {left = 400})
         if deep[f] then deepPass(f) end
-        if f == GameMenuFrame then
+        if f == GameMenuFrame or dialogs[f] then
             skinMenuButtons(f)
             if C_Timer and C_Timer.After then
                 C_Timer.After(0, function() UI.Foreign(f, skinMenuButtons) end)
@@ -355,6 +366,7 @@ local function hookFrame(name)
     hooked[frame] = true
     if deepNames[name] then deep[frame] = true end
     if pageNames[name] then pages[frame] = true end
+    if name:find("^StaticPopup%d$") then dialogs[frame] = true end
     UI.Foreign(frame, function(f)
         f:HookScript("OnShow", process)
         if f:IsShown() then process(f) end
