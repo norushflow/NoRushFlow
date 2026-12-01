@@ -1,16 +1,16 @@
 local _, NRF = ...
 NRF.Register("Both", "UI", function(...)
 local _, UI, config = ...
--- Replaces the default Latin UI fonts with the shipped Barlow Semi Condensed, so the whole interface
+-- Replaces the default Latin UI fonts with the shipped Inter SemiBold, so the whole interface
 -- looks the same without changing the \Fonts folder of the game. Font objects are updated in place:
 -- every frame that inherits them follows. Size and flags stay as Blizzard defined them.
 local settings = config and config.account and config.account.ui or {}
 if settings.globalFont == false then return end
 local locale = GetLocale and GetLocale()
--- Barlow covers Latin scripts only; Asian clients and Russian keep their own fonts.
-if locale == "koKR" or locale == "zhCN" or locale == "zhTW" or locale == "ruRU" then return end
+-- Inter covers Latin and Cyrillic; Asian clients keep their own fonts.
+if locale == "koKR" or locale == "zhCN" or locale == "zhTW" then return end
 
-local fontFile = "Interface\\AddOns\\NoRushFlow\\Shared\\Media\\BarlowSemiCondensed-SemiBold.ttf"
+local fontFile = "Interface\\AddOns\\NoRushFlow\\Shared\\Media\\Inter-SemiBold.ttf"
 local replace = {"frizqt__", "arialn", "morpheus", "skurri", "2002"}
 local done = setmetatable({}, {__mode = "k"})
 -- Tooltip font objects carry no "Font" in their name. They are replaced whatever file they use.

@@ -14,9 +14,13 @@ Blizzards UI-Schnittstellen dienen als technische Referenz. Keine Blizzard-Datei
 
 Der Valeera-Guide von Icy Veins diente als inhaltliche Orientierung für Standard-Kuriositäten. Kein Guide-Text wurde übernommen.
 
-## Barlow Semi Condensed
+## Inter
 
-Das Addon liefert `Shared/Media/BarlowSemiCondensed-SemiBold.ttf` für Menüs, HUD und Blizzard-Fenster mit. Barlow stammt von Jeremy Tribby (The Barlow Project Authors, Copyright 2017, [github.com/jpt/barlow](https://github.com/jpt/barlow)) und steht unter der SIL Open Font License 1.1. Der Lizenztext liegt als `Shared/Media/OFL-Barlow.txt` bei. Die Schrift darf mitgeliefert werden, wird unverändert verwendet und nicht einzeln verkauft.
+Das Addon liefert `Shared/Media/Inter-SemiBold.ttf` (aus dem Release v4.1 von github.com/rsms/inter, unverändert) für Menüs, HUD und den Schriftersatz mit. Copyright 2016 The Inter Project Authors, SIL Open Font License 1.1; der Lizenztext liegt als `Shared/Media/OFL-Inter.txt` bei.
+
+## Barlow
+
+Das Addon liefert `Shared/Media/BarlowSemiCondensed-SemiBold.ttf` nur noch für ältere BuddyReport- und ZygorForeverSkin-Versionen mit. Barlow stammt von Jeremy Tribby (The Barlow Project Authors, Copyright 2017, [github.com/jpt/barlow](https://github.com/jpt/barlow)) und steht unter der SIL Open Font License 1.1. Der Lizenztext liegt als `Shared/Media/OFL-Barlow.txt` bei. Die Schrift darf mitgeliefert werden, wird unverändert verwendet und nicht einzeln verkauft.
 
 ## Expressway
 

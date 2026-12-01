@@ -31,7 +31,7 @@ local ROCK = "Interface\\FrameGeneral\\UI-Background-Rock"
 local NAMEPLATE_BAR = "UI-HUD-CoolDownManager-Bar"
 local CLASSIC_BAR = "Interface\\TargetingFrame\\UI-TargetingFrame-BarFill"
 local sizes = {title = 20, heading = 15, body = 13, small = 11, button = 13, hud = 12, tooltip = 13}
-local fontFile = "Interface\\AddOns\\NoRushFlow\\Shared\\Media\\BarlowSemiCondensed-SemiBold.ttf"
+local fontFile = "Interface\\AddOns\\NoRushFlow\\Shared\\Media\\Inter-SemiBold.ttf"
 local fontPath
 
 local function hasBarAtlas()

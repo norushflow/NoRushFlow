@@ -31,7 +31,7 @@ Style.Color = Color
 Style.Spacing = {small = 4, gap = 8, inset = 12, panel = 16}
 Style.WHITE = "Interface\\Buttons\\WHITE8X8"
 local sizes = {title = 20, heading = 15, body = 13, small = 11, button = 13, hud = 12, tooltip = 13}
-local fontFile = "Interface\\AddOns\\NoRushFlow\\Shared\\Media\\BarlowSemiCondensed-SemiBold.ttf"
+local fontFile = "Interface\\AddOns\\NoRushFlow\\Shared\\Media\\Inter-SemiBold.ttf"
 local fontPath
 
 function Style.Hex(color)

@@ -9,7 +9,10 @@ ROOT = Path(__file__).resolve().parent.parent
 ADDON = "NoRushFlow"
 TOC = f"{ADDON}.toc"
 # The bundled font and its licence; named one by one so local fonts never ship.
-FONT_FILES = (Path("Shared/Media/BarlowSemiCondensed-SemiBold.ttf"), Path("Shared/Media/OFL-Barlow.txt"))
+# The condensed file stays: released versions of BuddyReport load it from this add-on.
+FONT_FILES = (Path("Shared/Media/Inter-SemiBold.ttf"), Path("Shared/Media/OFL-Inter.txt"),
+              Path("Shared/Media/BarlowSemiCondensed-SemiBold.ttf"),
+              Path("Shared/Media/OFL-Barlow.txt"))
 
 
 def manifest():

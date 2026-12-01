@@ -135,14 +135,10 @@ do
             if name == "Gamma" then return "1.1000000238" end
         end,
         SetCVar = function() error("Preset status is read-only") end,
-        GetCVarBitfield = function(name, index)
-            if name == "nameplateCastBarDisplay" then return index ~= 3 end
-        end,
-        SetCVarBitfield = function() error("Preset status is read-only") end,
     }
     env.C_VoiceChat = { GetVADSensitivity = function() return 45 end }
     env.SlashCmdList.NORUSHFLOW("ui presetstatus")
-    assert(messages[1] == "Norushflow preset: 3 of 320 options confirmed.")
+    assert(messages[1] == "Norushflow preset: 2 of 291 options confirmed.")
     assert(messages[2]:find("Could not read: deselectOnClick", 1, true))
     assert(messages[3] == "Different value: autoDismountFlying (0 → 1)")
 end
@@ -718,8 +714,8 @@ do
         local loader
         chunk("NoRushFlow", { Register = function(_, _, fn) loader = fn end })
         loader("NoRushFlow", {}, { account = { ui = {} } })
-        assert(env.GameTooltipText.path:find("Barlow", 1, true), interface .. " tooltip text font")
-        assert(env.GameTooltipHeaderText.path:find("Barlow", 1, true), interface .. " tooltip header font")
+        assert(env.GameTooltipText.path:find("Inter-SemiBold", 1, true), interface .. " tooltip text font")
+        assert(env.GameTooltipHeaderText.path:find("Inter-SemiBold", 1, true), interface .. " tooltip header font")
     end
 end
 

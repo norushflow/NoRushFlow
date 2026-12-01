@@ -386,30 +386,34 @@ function UI.RaidCell(index, vertical, columns, rows)
     if vertical then return math.floor((index-1)/rows), (index-1)%rows end
     return (index-1)%columns, math.floor((index-1)/columns)
 end
+-- Echte Raid-Slots: feste Zellen je Raid-Index (fünf pro Reihe, eine Reihe je
+-- Gruppe), unabhängig von der Gruppengröße. Gesicherte Rahmen lassen sich im
+-- Kampf weder verschieben noch skalieren; so erscheint jedes neue Mitglied, das
+-- der Sichtbarkeitstreiber einblendet, sofort an seinem festen Platz. Nur die
+-- Skalierung folgt außerhalb des Kampfes der Gruppengröße.
+function UI.RaidSlotScale(count)
+    if not UI.Public(count) or type(count) ~= "number" then return nil end
+    count = math.max(1, math.min(40, math.floor(count)))
+    if count <= 10 then return 1.5 end
+    if count <= 20 then return 1.5*math.sqrt(10/15) end
+    if count <= 30 then return 1 end
+    return .85
+end
 function UI.PositionRaid()
-    if InCombatLockdown() or not UI.raid then return end
-    local count = GetNumGroupMembers()
-    local scale, rows, members, columns, vertical = UI.RaidLayout(count)
-    if not scale or UI.raidLayoutCount == members then return end
-    UI.raidLayoutCount = members
-    UI.raidAnchor:SetSize((columns*59-3)*scale, 270)
-    -- Top edge and centre stay fixed; hidden secure slots share the same scale.
-    -- Secure slots cannot be moved during combat, so a full grid may only grow
-    -- sideways: the spare slots already sit in further columns to the right.
-    -- A member joining mid-fight then appears next to the grid instead of in a
-    -- fourth row underneath it; the normal layout follows after combat.
-    local capacity = columns*rows
-    for i, frame in ipairs(UI.raid) do
-        frame:SetScale(scale)
-        frame:ClearAllPoints()
-        local column, row
-        if i <= capacity then
-            column, row = UI.RaidCell(i, vertical, columns, rows)
-        else
-            local spare = i - capacity - 1
-            column, row = columns + math.floor(spare/3), spare%3
+    if not UI.raid then return end
+    if not UI.raidSlotsPlaced then
+        if InCombatLockdown() then return end
+        UI.raidSlotsPlaced = true
+        for i, frame in ipairs(UI.raid) do
+            frame:ClearAllPoints()
+            frame:SetPoint("TOPLEFT", UI.raidAnchor, "TOPLEFT", ((i-1)%5)*59, -math.floor((i-1)/5)*60)
         end
-        frame:SetPoint("TOPLEFT", UI.raidAnchor, "TOPLEFT", column*59, -row*60)
     end
+    if InCombatLockdown() then return end
+    local scale = UI.RaidSlotScale(GetNumGroupMembers())
+    if not scale or UI.raidSlotScale == scale then return end
+    UI.raidSlotScale = scale
+    UI.raidAnchor:SetSize((5*59-3)*scale, 270)
+    for _, frame in ipairs(UI.raid) do frame:SetScale(scale) end
 end
 end)

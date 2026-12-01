@@ -24,6 +24,15 @@ local IGNORE = {
     ExpansionLandingPageMinimapButton = true, GarrisonLandingPageMinimapButton = true,
     AddonCompartmentFrame = true, MinimapPing = true, MiniMapBattlefieldFrame = true,
 }
+-- Map pins and waypoints (Zygor pointer, HereBeDragons, GatherMate, TomTom ...) are never addon buttons.
+local PIN_WORDS = {"pin", "pointer", "waypoint", "arrow", "dot", "marker", "poi", "route", "path", "node",
+    "hbd", "herebedragons", "gathermate", "tomtom", "questie", "blip"}
+local function isPin(lower)
+    for _, word in ipairs(PIN_WORDS) do
+        if lower:find(word, 1, true) then return true end
+    end
+    return false
+end
 -- File ids of Blizzard's round tracking ring and button background.
 local RING_IDS = {[136430] = true, [136467] = true, [136477] = true}
 
@@ -66,6 +75,7 @@ local function looksLikeButton(frame, fromGlobals)
     local name = frame.GetName and frame:GetName()
     if name and (IGNORE[name] or name:find("^NoRushFlow")) then return false end
     if name and name:find("^LibDBIcon10_") then return true end
+    if name and isPin(name:lower()) then return false end
     if not frame.IsObjectType or not frame:IsObjectType("Button") then return false end
     local width, height = frame:GetWidth(), frame:GetHeight()
     if type(width) ~= "number" or type(height) ~= "number" or width < 16 or width > 50 or height < 16 or height > 50 then
@@ -73,7 +83,7 @@ local function looksLikeButton(frame, fromGlobals)
     end
     -- Zygor builds its own round button (not LibDBIcon), sometimes unnamed or parented outside the minimap.
     local lower = name and name:lower() or ""
-    if (lower:find("zygor") or lower:find("zgv")) and (lower:find("mini") or lower:find("icon") or lower:find("button")) then
+    if (lower:find("zygor") or lower:find("zgv")) and (lower:find("button") or lower == "zygorguidesviewermapicon") then
         return true
     end
     if fromGlobals then return false end
@@ -225,6 +235,8 @@ function M.Scan()
         end
         local own = _G.AzerothBuddyMinimapButton
         if own then collect(own) end
+        local zygor = _G.ZygorGuidesViewerMapIcon
+        if zygor and UI.Public(zygor) and not zygor:IsForbidden() then collect(zygor) end
     end)
     scanning = false
     M.Layout()

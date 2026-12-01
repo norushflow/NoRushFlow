@@ -1,3 +1,15 @@
+# NoRushFlow 1.0.3
+
+Retail and Forever:
+
+- New font: Inter SemiBold for the menus, the HUD and the replaced default fonts. It includes Cyrillic, so Russian names and chat text can be shown, and Russian clients now use it too. Inter is wider than the previous font.
+- Raid frames: every raid slot now has a fixed place, in rows of five. Members who join during combat appear at once in their place; only the size adjusts after combat.
+
+Retail:
+
+- Minimap button bar: map pins and waypoints (for example from Zygor) are no longer collected as addon buttons.
+- NoRushFlow preset: the extended name and nameplate options from 1.0.2 are removed again; the preset sets the same nameplate options as before.
+
 # NoRushFlow 1.0.2
 
 Retail and Forever:
