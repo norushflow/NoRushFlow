@@ -132,7 +132,7 @@ do
     env.C_CVar = {
         GetCVar = function(name)
             if name == "autoDismountFlying" then return "1" end
-            if name == "RenderScale" then return "0.966666698" end
+            if name == "RenderScale" then return "0.833333313" end
         end,
         SetCVar = function() error("Preset status is read-only") end,
     }

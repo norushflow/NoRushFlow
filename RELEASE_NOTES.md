@@ -1,3 +1,16 @@
+# NoRushFlow 1.0.4-beta.1
+
+Retail and Forever:
+
+- New ring menu: hold a key and a ring of spells, items, macros or game windows opens around the cursor; release the key over an entry to use it. Works in combat. Retail also offers toys and mounts (including a random favorite mount).
+- Eight rings. Set their keys in Options › Keybindings › AddOns › "NoRushFlow · Ring menu". Edit the rings with `/nrf ring`: drag entries from the spellbook, bags, toy box, mount journal or macro window, add them by name or ID, or pick game windows such as the spellbook, the group finder or the map under "+ System". Own macro text is possible too.
+- The ring menu can be switched off in `/nrf` like the other modules.
+- Blizzard alerts (loot, achievements, new mounts and toys, finished quests) now appear at the top centre and stack downwards. Loot roll frames move with them; frames moved in Edit Mode keep their place.
+
+Retail, NoRushFlow preset:
+
+- The preset is rebuilt from current main settings (308 options): graphics (lower shadows, effects, view distance and render scale for steadier frame rates), sound volumes, camera speed and distance, auto loot, cooldown numbers, larger nameplates, friendly player nameplates, encounter timeline and warnings, and more. Not fully verified in game yet; check your options after applying the preset.
+
 # NoRushFlow 1.0.3
 
 Retail and Forever:
