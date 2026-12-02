@@ -131,16 +131,16 @@ do
     namespaces.UI.Message = function(message) messages[#messages + 1] = message end
     env.C_CVar = {
         GetCVar = function(name)
-            if name == "autoDismountFlying" then return "0" end
-            if name == "Gamma" then return "1.1000000238" end
+            if name == "autoDismountFlying" then return "1" end
+            if name == "RenderScale" then return "0.966666698" end
         end,
         SetCVar = function() error("Preset status is read-only") end,
     }
-    env.C_VoiceChat = { GetVADSensitivity = function() return 45 end }
+    env.C_VoiceChat = { GetVADSensitivity = function() return 43 end }
     env.SlashCmdList.NORUSHFLOW("ui presetstatus")
-    assert(messages[1] == "Norushflow preset: 2 of 291 options confirmed.")
+    assert(messages[1] == "Norushflow preset: 2 of 308 options confirmed.")
     assert(messages[2]:find("Could not read: deselectOnClick", 1, true))
-    assert(messages[3] == "Different value: autoDismountFlying (0 → 1)")
+    assert(messages[3] == "Different value: autoDismountFlying (1 → 0)")
 end
 
 do
