@@ -29,6 +29,7 @@ addon.L = {
     ["Abfrage fehlgeschlagen"] = "Query failed",
     ["Accountweite Vorlagen · aktuelle Schwierigkeit · Klassen laut Journal\nMehrfachbeute zählt einmal. * Tokens/offene Zuordnungen zählen nicht zur Prozentzahl."] = "Account-wide appearances · current difficulty · classes from the journal\nDuplicate drops count once. * Tokens/pending assignments do not count towards the percentage.",
     ["Aktionsleisten"] = "Action bars",
+    ["Ringmenü"] = "Ring menu",
     ["Aktionsleisten · Automatik "] = "Action bars · Automation ",
     ["Aktionsleisten · Modul aus"] = "Action bars · Module off",
     ["Aktionsleisten-Vorlagen"] = "Action bar templates",

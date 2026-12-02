@@ -21,7 +21,7 @@ function NRF.Initialize()
     SLASH_AZEROTHBUDDY1="/ab"; SLASH_AZEROTHBUDDY2="/azerothbuddy"
     SlashCmdList.AZEROTHBUDDY=function(input)
         local command=(input or ""):match("^%s*(.-)%s*$"):lower()
-        local aliases={chars=1,charaktere=1,tiefen=2,omnium=3,transmog=4,meter=5,schadensmeter=5,bars=6,leisten=6,aktionsleisten=6}
+        local aliases={chars=1,charaktere=1,tiefen=2,omnium=3,transmog=4,meter=5,schadensmeter=5,bars=6,leisten=6,aktionsleisten=6,ring=7,ringe=7}
         if aliases[command] then
             local module=NRF.modules[aliases[command]]
             if module and module.key=="bars" then NRF.Toggle()

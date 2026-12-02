@@ -10,6 +10,7 @@ NRF.modules = {
     {key="transmog", name=L["Dungeon-Transmog"], loader="LoadTransmog", command="AZEROTHBUDDYTRANSMOG"},
     {key="meters", name=L["Schaden und Heilung"], loader="LoadMeters", command="AZEROTHBUDDYMETERS"},
     {key="bars", name=L["Aktionsleisten"], loader="LoadBars", command="AZEROTHBUDDYBARS", argument="status"},
+    {key="rings", name=L["Ringmenü"], loader="LoadRings", command="NRFRING"},
 }
 function NRF.Foreign(frame, action)
     if (issecretvalue and issecretvalue(frame)) or not frame then return false end

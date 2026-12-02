@@ -53,7 +53,7 @@ def manifest():
         if not (ROOT / path).is_file():
             raise ValueError(f"Missing bundled font file: {path}")
         paths.add(path)
-    return metadata["Version"], sorted(paths | {Path(TOC), Path("THIRD_PARTY.md")})
+    return metadata["Version"], sorted(paths | {Path(TOC), Path("THIRD_PARTY.md"), Path("Bindings.xml")})
 
 
 def package(output, version, files):

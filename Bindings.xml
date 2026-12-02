@@ -1,0 +1,10 @@
+<Bindings>
+	<Binding name="CLICK NoRushFlowRing1:LeftButton" header="NORUSHFLOWRING" category="ADDONS"/>
+	<Binding name="CLICK NoRushFlowRing2:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK NoRushFlowRing3:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK NoRushFlowRing4:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK NoRushFlowRing5:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK NoRushFlowRing6:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK NoRushFlowRing7:LeftButton" category="ADDONS"/>
+	<Binding name="CLICK NoRushFlowRing8:LeftButton" category="ADDONS"/>
+</Bindings>

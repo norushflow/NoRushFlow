@@ -106,7 +106,7 @@ local function run(interface, opts)
     if not opts.legacyBuddy then
         db[profile].buddy = db[profile].buddy or { enabled = {
             characters = false, delves = false, omnium = false, transmog = false,
-            meters = false, bars = false, mail = false, consumables = false,
+            meters = false, bars = false, mail = false, consumables = false, rings = false,
         } }
     end
     env.NoRushFlowDB = db

@@ -55,6 +55,7 @@ Forever\Modules\Mail.lua
 Forever\Modules\Gather.lua
 Shared\Modules\NRFRotationPresets.lua
 Shared\Modules\NRFRotation.lua
+Shared\Modules\Ring.lua
 Forever\Modules\Consumables.lua
 Forever\Modules\Menu\Initialize.lua
 Forever\Locales\HUD\enUS.lua
@@ -66,6 +67,7 @@ Forever\Modules\Tooltips.lua
 Forever\Modules\Skin\Merchant.lua
 Shared\Modules\Equipment.lua
 Shared\Modules\GroupDebuffs.lua
+Shared\Modules\Alerts.lua
 Retail\Modules\UnitFrames\Units.lua
 Retail\Modules\NameplateQuestProgress.lua
 Retail\Modules\QuestSpace.lua

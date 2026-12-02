@@ -10,6 +10,7 @@ NRF.modules = {
     {key="mail", name=L["Berufspost"], loader="LoadMail", command="FOREVERBUDDYMAIL"},
     {key="consumables", name=L["Verbrauchsgüter"], loader="LoadConsumables",
         command="FOREVERBUDDYCONSUMABLES", defaultEnabled=false},
+    {key="rings", name=L["Ringmenü"], loader="LoadRings", command="NRFRING"},
 }
 function NRF.Foreign(frame, action)
     if (issecretvalue and issecretvalue(frame)) or not frame then return false end

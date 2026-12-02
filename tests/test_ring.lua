@@ -1,0 +1,113 @@
+-- Ring menu: storage, secure attributes and the restricted selection snippet (Retail and Forever).
+local function run(client)
+    local frames, wraps, hooks = {}, {}, {}
+    local function frame(name)
+        local object = {attributes = {}, events = {}, name = name}
+        return setmetatable(object, {__index = function(self, key)
+            if key == "SetAttribute" then return function(_, k, v) self.attributes[k] = v end end
+            if key == "GetAttribute" then return function(_, k) return self.attributes[k] end end
+            if key == "RegisterEvent" then return function(_, e) self.events[e] = true end end
+            if key == "SetScript" then return function(_, s, h) self[s] = h end end
+            if key == "HookScript" then return function(_, s, h) hooks[#hooks + 1] = {self, s, h} end end
+            if type(key) == "string" and key:match("^%u") then return function() end end
+        end})
+    end
+    local spells = {[133] = "Fireball", [116] = "Frostbolt"}
+    local env = setmetatable({
+        GetLocale = function() return "deDE" end,
+        UIParent = frame("UIParent"),
+        InCombatLockdown = function() return false end,
+        CreateFrame = function(_, name)
+            local f = frame(name)
+            frames[#frames + 1] = f
+            return f
+        end,
+        SecureHandlerWrapScript = function(f, script, _, body) wraps[f] = {script, body} end,
+        GetSpellInfo = function(value)
+            local id = tonumber(value)
+            if not id then for k, v in pairs(spells) do if v == value then id = k end end end
+            if spells[id] then return spells[id], nil, 1, 0, 0, 0, id end
+        end,
+        GetItemInfoInstant = function(value) return tonumber(value) end,
+        GetItemInfo = function(id) return "Item " .. id end,
+        GetItemIcon = function() return 2 end,
+        GetMacroInfo = function(name) if name == "Heal" then return "Heal", 3 end end,
+        SlashCmdList = {},
+        ToggleAllBags = function() end,
+        LFDMicroButton = {},
+    }, {__index = _G})
+    env._G = env
+    local registered
+    local project = {client = client, Register = function(target, component, load)
+        assert(target == "Both" and component == "NRF")
+        registered = load
+    end}
+    local chunk = setfenv and setfenv(assert(loadfile("Shared/Modules/Ring.lua")), env)
+        or assert(loadfile("Shared/Modules/Ring.lua", "t", env))
+    chunk("NoRushFlow", project)
+    assert(env.BINDING_HEADER_NORUSHFLOWRING and env["BINDING_NAME_CLICK NoRushFlowRing8:LeftButton"])
+    local nrf = {db = {rings = {list = {
+        {name = "Kampf", entries = {
+            {kind = "spell", id = 133}, {kind = "item", id = 6948}, {kind = "macro", id = "Heal"},
+            {kind = "macro", text = "/sit\n/wave"}, {kind = "system", id = "bags"},
+            {kind = "system", id = "lfd"}, {kind = "toy", id = 1}, {kind = "mount", id = 0},
+        }},
+    }}}, Message = function() end}
+    registered("NoRushFlow", nrf)
+    nrf.LoadRings()
+    assert(env.SlashCmdList.NRFRING)
+
+    local button = env.NoRushFlowRing1 or frames[2]
+    for _, f in ipairs(frames) do if f.name == "NoRushFlowRing1" then button = f end end
+    local attrs = button.attributes
+    assert(attrs.useOnKeyDown == false and wraps[button][1] == "OnClick")
+    local expected = client == "Retail" and 8 or 5
+    assert(attrs["nrf-n"] == expected, "entries " .. tostring(attrs["nrf-n"]))
+    assert(attrs["nrf-t1"] == "spell")
+    assert(attrs["nrf-v1"] == (client == "Retail" and 133 or "Fireball"))
+    assert(attrs["nrf-v2"] == "item:6948" and attrs["nrf-k3"] == "macro" and attrs["nrf-v3"] == "Heal")
+    assert(attrs["nrf-k4"] == "macrotext" and attrs["nrf-v4"] == "/sit\n/wave")
+    assert(attrs["nrf-k5"] == "macrotext" and attrs["nrf-v5"] == "/run ToggleAllBags()")
+    -- Forever has no LFDMicroButton entry (it uses LFGMicroButton), so the slot is skipped there.
+    if client == "Retail" then
+        assert(attrs["nrf-v6"] == "/click LFDMicroButton")
+        assert(attrs["nrf-t7"] == "toy" and attrs["nrf-v7"] == 1)
+        assert(attrs["nrf-v8"]:find("SummonByID%(0%)"))
+    end
+    assert(env["BINDING_NAME_CLICK NoRushFlowRing1:LeftButton"] == "Ring 1: Kampf")
+
+    -- Restricted snippet on a handle that reads the cursor in normalised screen coordinates.
+    local body = wraps[button][2]
+    local snippet = assert((loadstring or load)("local self, button, down = ...\n" .. body))
+    if setfenv then setfenv(snippet, {math = math}) end
+    local mouse = {.5, .5}
+    local handle = {
+        GetAttribute = function(_, k) return attrs[k] end,
+        SetAttribute = function(_, k, v) attrs[k] = v end,
+        GetMousePosition = function() return mouse[1], mouse[2] end,
+        GetWidth = function() return 1000 end,
+        GetHeight = function() return 1000 end,
+    }
+    local function press(x, y)
+        mouse = {.5, .5}
+        assert(snippet(handle, "LeftButton", true) == false and attrs["nrf-open"] == true)
+        mouse = {x, y}
+        return snippet(handle, "LeftButton", false)
+    end
+    -- Straight up is slice 1; slices go clockwise.
+    assert(press(.5, .7) == nil and attrs.type == "spell" and attrs.spell == attrs["nrf-v1"])
+    assert(attrs["nrf-open"] == false and attrs.item == nil)
+    local count = attrs["nrf-n"]
+    local angle = math.rad(360 / count)
+    assert(press(.5 + .2 * math.sin(angle), .5 + .2 * math.cos(angle)) == nil and attrs.item == "item:6948")
+    assert(attrs.spell == nil)
+    -- Release inside the dead zone cancels.
+    assert(press(.505, .505) == false)
+    -- Empty ring never opens.
+    attrs["nrf-n"] = 0
+    assert(snippet(handle, "LeftButton", true) == false and attrs["nrf-open"] == false)
+end
+
+run("Retail")
+run("Forever")
+print("ring menu test pass")
