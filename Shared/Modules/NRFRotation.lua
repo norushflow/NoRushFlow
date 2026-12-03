@@ -463,6 +463,69 @@ local function macroSpellName(spellID)
     if Bars.Text(name) then return name end
 end
 
+-- Spells placed on the ground (Retail totems such as Surging Totem, area spells, leaps). The sequence
+-- button cannot place them (it shows the placement cursor), so they get an own line in the macro:
+-- healing and support at the player's feet, damage at the mouse cursor. WoW's helpful/harmful check
+-- does not classify ground spells, so the list says where each one goes.
+local GROUND_SPELLS = {
+    Retail = {
+        -- Metamorphosis (Havoc) transforms in place instead of leaping to the mouse.
+        player = {444995, 73920, 98008, 192077, 145205, 34861, 62618, 115315, 191427},
+        cursor = {192222, 192058, 61882, 43265, 190356, 2120, 5740, 204596, 32375, 30283, 1122, 152108,
+            113724, 6544, 189110, 187650, 1543},
+    },
+    Forever = {cursor = {10, 2120, 5740, 1510, 16914}},
+}
+local groundIDs, groundNames, groundMissing = {}, {}, true
+for target, list in pairs(GROUND_SPELLS[Project.client] or {}) do
+    for _, spellID in ipairs(list) do groundIDs[spellID] = target end
+end
+
+local function plainName(name)
+    return Bars.Text(name) and (name:gsub("%s*%(.-%)$", "")) or nil
+end
+
+-- "player", "cursor" or nil. By spell ID where the client resolves the name (also an active
+-- replacement such as Surging Totem for Healing Rain), else by localized name. Names missing at
+-- login are looked up again later.
+local function isGround(name)
+    name = plainName(name)
+    if not name then return nil end
+    local info = C_Spell and Bars.Call(C_Spell.GetSpellInfo, name)
+    local byID = Bars.Table(info) and Bars.Number(info.spellID) and groundIDs[info.spellID]
+    if byID then return byID end
+    if groundMissing then
+        groundMissing = false
+        for spellID, target in pairs(groundIDs) do
+            local known = macroSpellName(spellID)
+            if known then groundNames[known] = target else groundMissing = true end
+        end
+    end
+    return groundNames[name]
+end
+
+-- A replacement (Surging Totem for Healing Rain) ignores @player when cast by its own name and shows
+-- the placement cursor. The base spell's name keeps the target; WoW casts the replacement.
+local function groundCastName(name)
+    local info = C_Spell and Bars.Call(C_Spell.GetSpellInfo, plainName(name))
+    local spellID = Bars.Table(info) and info.spellID
+    local base = Bars.Number(spellID) and Bars.Call(FindBaseSpellByID, spellID)
+    if Bars.Number(base) and base ~= spellID then return macroSpellName(base) or name end
+    return name
+end
+
+-- Macro line for a ground spell, once per target or fight: totems such as Surging Totem can be moved
+-- again without a cooldown, and a plain /cast would take every press and stall the sequence.
+local function groundLine(name, condition)
+    local combat = (condition or ""):find("^%[combat") and "combat," or ""
+    return "/castsequence [" .. combat .. "@" .. isGround(name) .. "] reset=target/combat "
+        .. groundCastName(name) .. ", null"
+end
+
+local function groundStep(step)
+    return not step.assistant and not step.oncePerTarget and isGround(step.castName or step.name)
+end
+
 -- Spell names for priority lines (cooldowns) cast before the sequence step on every press.
 local function priorityNames(spellIDs)
     local names = {}
@@ -490,9 +553,28 @@ local function launcher(record, options)
     local first, count = #lines + 1, 0
     local priorityCondition = record.combatPriority and "[combat,harm,nodead] " or ""
     for _, name in ipairs(priority) do
-        lines[#lines + 1] = "/cast " .. priorityCondition .. name
+        lines[#lines + 1] = isGround(name) and groundLine(name, priorityCondition)
+            or "/cast " .. priorityCondition .. name
         count = count + 1
     end
+    -- Ground steps leave the sequence and get their own line, cast whenever they are ready.
+    local rest, restOptions = {}, {}
+    local placed = {}
+    for _, name in ipairs(priority) do placed[name] = true end
+    for i, step in ipairs(steps) do
+        if groundStep(step) then
+            local name = step.castName or step.name
+            if not placed[name] then
+                placed[name] = true
+                lines[#lines + 1] = groundLine(name)
+                count = count + 1
+            end
+        else
+            rest[#rest + 1] = step
+            restOptions[#rest] = options[i]
+        end
+    end
+    steps, options = rest, restOptions
     local cycle
     if #steps == 1 and steps[1].assistant then
         local condition = options[1] and options[1] .. "[] " or ""
@@ -517,7 +599,7 @@ local function launcher(record, options)
     end
     if fallback and #lines > 0 then
         local condition = record.combatPriority and "[harm,nodead] " or ""
-        lines[#lines + 1] = "/cast " .. condition .. fallback
+        lines[#lines + 1] = isGround(fallback) and groundLine(fallback, condition) or "/cast " .. condition .. fallback
     end
     local body = table.concat(lines,"\n")
     -- Priority lines need the quiet prefix; drop the last ones until the macro fits.
@@ -578,7 +660,7 @@ local function configure(key, steps, mode, options, friendlyOnly)
     runner.rotationIcons = {}
     local count=0
     for i,step in ipairs(steps) do
-        if not step.oncePerTarget then
+        if not step.oncePerTarget and not groundStep(step) then
             for attempt=1,step.repeats or 1 do
                 count=count+1
                 runner:SetAttribute("step"..count,step.assistant or step.castName or step.name)
@@ -616,7 +698,8 @@ local function applySequence(record, body, options)
     local actual=index and macroBody(index)
     local ok=index and actual==body
     local previous=normalizedMacroBody(record.body)
-    if not ok and index and actual==previous then
+    -- Default macros are shared by all specializations: a spec switch rewrites the other spec's body.
+    if not ok and index and (actual==previous or record.preset) then
         ok=pcall(EditMacro,index,key,icon,body)
     elseif scope=="missing" then
         ok=pcall(CreateMacro,key,icon,body,true)
@@ -1576,17 +1659,6 @@ local function attachBooks()
     attach(SpellbookFrame)
     attach(SpellBookStandaloneFrame)
     if PlayerSpellsFrame then attach(PlayerSpellsFrame.SpellBookFrame or PlayerSpellsFrame) end
-end
-
--- Status line for /nrf rotdiag: shows whether the editor started and where it attached.
-function NRF.RotationDiag()
-    local count=0
-    for book in pairs(tabs) do count=count+1 end
-    return ("started=%s command=%s tabs=%d panel=%s PlayerSpellsFrame=%s SpellBookFrame=%s combat=%s"):format(
-        tostring(SlashCmdList.NRFROTATION~=nil and SlashCmdList.NRFROTATION~=NRF.rotationClaim),
-        SLASH_NRFROTATION1 or "-", count, tostring(panel~=nil), tostring(PlayerSpellsFrame~=nil),
-        tostring(PlayerSpellsFrame and PlayerSpellsFrame.SpellBookFrame~=nil),
-        tostring(InCombatLockdown()))
 end
 
 function NRF.InitializeRotation()

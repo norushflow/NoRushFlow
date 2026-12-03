@@ -3,7 +3,7 @@ NRF.Register("Retail", "UI", function(...)
 local _, addon = ...
 -- English is the default for enUS, enGB and all unsupported locales.
 addon.L = {
-    ["NoRushFlow-Layout für diese Spezialisierung wieder ausgewählt. Zum Abschließen die UI neu laden."] = "NoRushFlow layout selected again for this specialization. Reload the UI to finish.",
+    ["NoRushFlow-Layout für diese Spezialisierung laden? Die UI wird dazu neu geladen."] = "Load the NoRushFlow layout for this specialization? The UI reloads to apply it.",
     ["Später"] = "Later",
     ["Gruppenfenster aktivieren: /nrf ui groupframes on"] = "Enable group frames with /nrf ui groupframes on",
     ["Abklingzeitmanager konnte nicht deaktiviert werden. Bitte die WoW-Optionen prüfen."] = "Could not disable the Cooldown Manager. Check the WoW options.",
@@ -14,7 +14,7 @@ addon.L = {
     ["Leertaste bestätigt Quest- und Gesprächsfenster"] = "Space confirms quest and gossip windows",
     ["Minimap-Knopfleiste"] = "Minimap button bar",
     ["Minimap-Knopfleiste (Addon-Icons einsammeln)"] = "Minimap button bar (collect addon icons)",
-    ["Die persönlichen NoRushFlow-Spielsettings überschreiben WoW-Optionen für Gameplay, Grafik, Audio und Netzwerk. Manche Änderungen können auch andere Charaktere betreffen. Möchtest du sie übernehmen?"] = "The personal NoRushFlow game settings overwrite WoW gameplay, graphics, audio, and network options. Some changes may also affect other characters. Apply these settings?",
+    ["Die persönlichen NoRushFlow-Spielsettings überschreiben WoW-Optionen für Gameplay, Grafik, Audio und Netzwerk. Manche Änderungen können auch andere Charaktere betreffen. Danach wird die UI neu geladen. Möchtest du sie übernehmen?"] = "The personal NoRushFlow game settings overwrite WoW gameplay, graphics, audio, and network options. Some changes may also affect other characters. The UI reloads afterwards. Apply these settings?",
     ["Norushflow-Preset: %d von %d Optionen bestätigt."] = "Norushflow preset: %d of %d options confirmed.",
     ["Nicht lesbar: "] = "Could not read: ",
     ["Abweichender Wert: "] = "Different value: ",

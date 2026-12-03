@@ -5,5 +5,4 @@ __pycache__/
 *.TTF
 *.otf
 *.OTF
-!Shared/Media/BarlowSemiCondensed-SemiBold.ttf
 !Shared/Media/Inter-SemiBold.ttf

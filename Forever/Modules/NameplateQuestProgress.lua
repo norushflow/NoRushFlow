@@ -133,6 +133,17 @@ local function updateAll()
     for unit in pairs(activeUnits) do updateUnit(unit, fallback) end
 end
 
+-- Quest events often arrive in bursts; one refresh shortly after the last is enough.
+local queued
+local function queueAll()
+    if queued then return end
+    queued = true
+    C_Timer.After(.2, function()
+        queued = nil
+        updateAll()
+    end)
+end
+
 function UI.CreateNameplateQuestProgress()
     if UI.nameplateQuestProgressFrame then return end
     if not C_NamePlate or type(C_NamePlate.GetNamePlateForUnit) ~= "function" then return end
@@ -155,7 +166,7 @@ function UI.CreateNameplateQuestProgress()
                 indicator.relativeTo = nil
             end
         else
-            updateAll()
+            queueAll()
         end
     end)
     UI.nameplateQuestProgressFrame = frame

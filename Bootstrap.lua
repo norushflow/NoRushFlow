@@ -87,11 +87,6 @@ SlashCmdList.NORUSHFLOW = function(input)
     if command == "" then id = previous.menuSlash end
     if command == "ui" then id = previous.uiSlash[1] end
 
-    if command == "rotdiag" then
-        local diag = NRF.rotationNamespace and NRF.rotationNamespace.RotationDiag
-        print("NoRushFlow rotation: " .. (diag and diag() or "module not loaded"))
-        return
-    end
     local handler = id and SlashCmdList[id]
     if id == "NRFROTATION" and not handler then handler = SlashCmdList.BUDDYROTATION end
     if handler then

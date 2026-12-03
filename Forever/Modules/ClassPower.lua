@@ -141,7 +141,11 @@ function UI.CreateClassPower()
             elseif holder.lastCounts and holder.lastCounts[kind] then count = holder.lastCounts[kind] end
         end
         layout(holder, count)
-        for i=1,count do holder.segments[i]:SetStatusBarColor(color.r, color.g, color.b) end
+        -- Power events fire many times a second; recolour only when colour or count change.
+        if holder.tint ~= color or holder.tintCount ~= count then
+            for i=1,count do holder.segments[i]:SetStatusBarColor(color.r, color.g, color.b) end
+            holder.tint, holder.tintCount = color, count
+        end
         holder.mode, holder.powerType = mode, kind
         if mode == "runes" then
             for i=1,6 do

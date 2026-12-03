@@ -493,31 +493,6 @@ function NRF.AuroraMenu(base)
         return button
     end
 
-    -- Own padlock on a button that already has the Aurora plate: amber and closed while
-    -- locked, mint with a lifted shackle while unlocked.
-    function style.Lock(button, locked)
-        if not button.auroraLock then
-            local parts = {}
-            for name, shape in pairs({body = {14, 10, 0, -9}, left = {2, 7, -4, 1}, right = {2, 7, 4, 1},
-                top = {10, 2, 0, 8}, keyhole = {2, 4, 0, -6}}) do
-                local part = flat(button, "ARTWORK", name == "keyhole" and 3 or 2, P.night)
-                part:SetSize(shape[1], shape[2])
-                part:SetPoint("BOTTOM", button, "CENTER", shape[3], shape[4])
-                parts[name] = part
-            end
-            button.auroraLock = parts
-        end
-        local parts = button.auroraLock
-        local color = locked and P.amber or P.mint
-        for name, part in pairs(parts) do
-            if name ~= "keyhole" then part:SetColorTexture(rgba(color)) end
-        end
-        parts.right:ClearAllPoints()
-        parts.right:SetSize(2, locked and 7 or 3)
-        parts.right:SetPoint("BOTTOM", button, "CENTER", 4, locked and 1 or 5)
-        return button
-    end
-
     if base.EditBox then
         function style.EditBox(box)
             base.EditBox(box)

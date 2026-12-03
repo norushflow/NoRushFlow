@@ -108,7 +108,6 @@ local function systemMacro(info)
     if info.button then return "/click " .. info.button end
     return "/run " .. info.func .. "()"
 end
-local ACTION_KEYS = {"spell", "item", "toy", "macro", "macrotext"}
 
 local db, buttons, pending = nil, {}, false
 

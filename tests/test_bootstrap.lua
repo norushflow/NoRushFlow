@@ -63,6 +63,8 @@ local function run(interface, opts)
         function frame:GetScript() return self.handler end
         function frame:RegisterForClicks() end
         function frame:RegisterUnitEvent(event) self.events[event] = true end
+        function frame:Show() self.shown = true end
+        function frame:Hide() self.shown = false end
         frames[#frames + 1] = frame
         return frame
     end
@@ -259,15 +261,6 @@ do
     assert(opened, "the early command must start the rotation and open it")
 end
 
-do
-    local env = run(120105)
-    local printed
-    env.print = function(text) printed = text end
-    env.InCombatLockdown = function() return false end
-    env.SlashCmdList.NORUSHFLOW("rotdiag")
-    assert(printed and printed:find("started=", 1, true), "/nrf rotdiag must report the rotation state")
-end
-
 -- The Forever setup warning belongs below the Aurora header and disappears on success.
 do
     local logo
@@ -395,9 +388,12 @@ do
         IsAvailable = function() return true end,
         GetActionSpell = function() return assistantID end,
     }
+    local totemID, totemName, rainID, rainName = 444995, "Wogendes Totem", 73920, "Heilender Regen"
+    env.FindBaseSpellByID = function(id) return id == totemID and rainID or id end
     env.C_Spell = { GetSpellInfo = function(id)
-        assert(id == assistantID)
-        return { name = assistantName, iconID = 42 }
+        if id == totemID or id == totemName then return { name = totemName, iconID = 7, spellID = totemID } end
+        if id == rainID then return { name = rainName, iconID = 8, spellID = rainID } end
+        if id == assistantID then return { name = assistantName, iconID = 42 } end
     end }
     local assistant = addon.GetRotationSpells()[1]
     assert(assistant.name == assistantName and assistant.icon == 42 and assistant.assistant == assistantID)
@@ -429,12 +425,28 @@ do
         { key = "NRFRot1", label = "Assistant", resetMode = "target", steps = { assistant } },
         { key = "NRFRot2", label = "Mixed", resetMode = "none", steps = { {name = "Zorn"}, assistant } },
         { key = "NRFRot3", label = "Mixed target reset", resetMode = "target", steps = { assistant, {name = "Zorn"} } },
+        { key = "NRFRot4", label = "Totem", resetMode = "none", combatPriority = true, priority = { totemID },
+            steps = { {name = "Zorn"}, {name = totemName} } },
+        { key = "NRFRot5", label = "Totem step", resetMode = "none", steps = { {name = totemName}, {name = "Zorn"} } },
     }
     addon.InitializeRotation()
     assert(macros.NRFRot1.body:find("/cast " .. assistantName, 1, true))
     assert(macros.NRFRot2.body:find("/click NRFSequenceNRFRot2", 1, true))
     assert(secureButtons.NRFSequenceNRFRot2.step2 == assistantID)
     assert(not macros.NRFRot3)
+    -- Ground spells (Retail totems) go to the target or the player, never to the placement cursor.
+    -- Ground spells get an own macro line: healing at the player's feet, via the base spell (the
+    -- replacement's own name shows the placement cursor). The sequence button skips them.
+    local body = macros.NRFRot4.body
+    assert(body:find("/castsequence [combat,@player] reset=target/combat " .. rainName .. ", null", 1, true),
+        "a healing ground cooldown goes to the player, once per target or fight")
+    assert(select(2, body:gsub(rainName, "")) == 1, "a spell both cooldown and step gets one line")
+    assert(macros.NRFRot5.body:find("/castsequence [@player] reset=target/combat " .. rainName .. ", null", 1, true),
+        "a ground step gets its own line")
+    for _, key in ipairs({"NRFRot4", "NRFRot5"}) do
+        local runner = secureButtons["NRFSequence" .. key]
+        assert(runner.count == 1 and runner.step1 == "Zorn", "the sequence button skips ground steps")
+    end
 end
 
 -- Rotations belong to class and specialization: a second character of the same class and spec
@@ -722,7 +734,7 @@ end
 -- After a specialization switch the NoRushFlow layout is selected again, but only for characters
 -- that used it, outside combat, and while the option is on.
 do
-    local activated, popups, combat, active, handler, timers = {}, 0, false, 3, nil, {}
+    local activated, popups, reloads, combat, active, handler, timers = {}, 0, 0, false, 3, nil, {}
     local character, ui = {}, {}
     local env = setmetatable({
         CreateFrame = function() return { RegisterEvent = function() end, SetScript = function(_, _, fn) handler = fn end } end,
@@ -734,6 +746,7 @@ do
             SetActiveLayout = function(index) activated[#activated + 1] = index; active = index end,
         },
         StaticPopupDialogs = {}, StaticPopup_Show = function() popups = popups + 1 end,
+        ReloadUI = function() reloads = reloads + 1 end,
     }, { __index = _G })
     local chunk = assert(loadfile("Retail/Modules/Setup/EditLayout.lua"))
     if setfenv then setfenv(chunk, env) end
@@ -752,11 +765,20 @@ do
     assert(#activated == 0, "a character that never used the layout stays untouched")
     active = 3; handler(nil, "PLAYER_ENTERING_WORLD")
     assert(character.usesLayout)
+    -- The layout switch taints the action bars: it only happens together with the reload.
+    local function accept()
+        env.StaticPopupDialogs.NORUSHFLOW_LAYOUT_RESTORED.OnAccept()
+    end
     switch()
-    assert(#activated == 1 and activated[1] == 3 and popups == 1)
-    combat = true; switch(); assert(#activated == 1)
-    combat = false; handler(nil, "PLAYER_REGEN_ENABLED"); assert(#activated == 2)
-    ui.keepLayout = false; switch(); assert(#activated == 2)
+    assert(#activated == 0 and popups == 1, "the popup asks before switching")
+    accept()
+    assert(#activated == 1 and activated[1] == 3 and reloads == 1, "accepting switches and reloads at once")
+    active = 4
+    combat = true; switch(); assert(popups == 1)
+    combat = false; handler(nil, "PLAYER_REGEN_ENABLED"); assert(popups == 2)
+    accept(); assert(#activated == 2 and reloads == 2)
+    active = 4
+    ui.keepLayout = false; switch(); assert(popups == 2)
     ui.keepLayout = nil; handler(nil, "PLAYER_SPECIALIZATION_CHANGED", "party1"); assert(#timers == 0)
 end
 

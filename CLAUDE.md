@@ -5,7 +5,7 @@ WoW Retail und Forever in einem Addon. `NoRushFlow.toc` und `Bootstrap.lua` best
 - Änderungen in beiden betroffenen Clients prüfen. Aurora gilt für Menüs und (nur Retail, abschaltbar mit `blizzardSkin=false`) für Blizzard-Frames, Varianten „Aurora“ und „Aurora Dark“. HUD, Unitframes, Gruppen-/Raidframes und Edit-Mode-Layouts bleiben clientspezifisch.
 - SavedVariables: `NoRushFlowDB` und `NoRushFlowCharDB`, je Client unter `Retail`/`Forever`. Legacy-Import und deaktivierbares HUD erhalten.
 - Prüfen: `./tools/check.sh --quick`. Paket: `./tools/release.sh --output-dir VERZEICHNIS`.
-- CurseForge 1836977, Wago O67b2yN3. Release (nur nach Freigabe): TOC-Version und `RELEASE_NOTES.md` (erste Zeile `# NoRushFlow VERSION`) auf `main`, dann Tag `vVERSION` pushen. `-beta.N` in Version und Tag veröffentlicht im Beta-Kanal. Der Workflow „Release“ lädt mit dem BigWigs-Packager zu CurseForge, Wago und GitHub; „Run workflow“ baut und prüft nur. Läufe nie wiederholen, ohne die drei Plattformen zu prüfen. Nach dem ersten Upload die CurseForge-Spielversionen (Retail 12.1.5, 12.1.7, Forever 1.60.1) kontrollieren. Der alte CurseForge-Webhook muss aus bleiben.
+- CurseForge 1836977, Wago O67b2yN3. Release (nur nach Freigabe): TOC-Version und `RELEASE_NOTES.md` (erste Zeile `# NoRushFlow VERSION`) auf `main`, dann Tag `vVERSION` pushen. `-beta.N` in Version und Tag veröffentlicht im Beta-Kanal. Der Workflow „Release“ lädt mit dem BigWigs-Packager zu CurseForge, Wago und GitHub; „Run workflow“ baut und prüft nur. Läufe nie wiederholen, ohne die drei Plattformen zu prüfen. Nach dem ersten Upload die CurseForge-Spielversionen (Retail 12.1.7, Forever 1.60.1) kontrollieren. Der alte CurseForge-Webhook muss aus bleiben.
 
 ## Rotation
 

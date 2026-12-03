@@ -447,10 +447,13 @@ local function applyPreset()
         end)
     end
 
-    -- Read back after all writes because graphics options can affect one another.
-    local applied = UI.PrintPresetStatus()
-    UI.GetCharacterSettings().norushflowPreset = applied > 0
-    if applied == #preset then UI.welcome.presetButton:Hide() end
+    -- Options written by addon code (action bars among them) stay tainted until a reload, and
+    -- Blizzard then blocks their action bar updates in combat. Reload right away; the status is
+    -- read back after login, when graphics options that affect one another have settled.
+    local character = UI.GetCharacterSettings()
+    character.norushflowPreset = true
+    character.presetCheck = true
+    ReloadUI()
 end
 
 local function confirmPreset()
@@ -459,7 +462,7 @@ local function confirmPreset()
         return
     end
     StaticPopupDialogs["AZEROTHBUDDYUI_NORUSHFLOW_PRESET"] = {
-        text = L["Die persönlichen NoRushFlow-Spielsettings überschreiben WoW-Optionen für Gameplay, Grafik, Audio und Netzwerk. Manche Änderungen können auch andere Charaktere betreffen. Möchtest du sie übernehmen?"],
+        text = L["Die persönlichen NoRushFlow-Spielsettings überschreiben WoW-Optionen für Gameplay, Grafik, Audio und Netzwerk. Manche Änderungen können auch andere Charaktere betreffen. Danach wird die UI neu geladen. Möchtest du sie übernehmen?"],
         button1 = L["Übernehmen"],
         button2 = L["Ohne Preset"],
         OnAccept = applyPreset,
@@ -662,6 +665,13 @@ events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_LOGIN" then
         C_Timer.After(0, function() UI.ShowWelcome() end)
+        local character = UI.GetCharacterSettings()
+        if character.presetCheck then
+            character.presetCheck = nil
+            C_Timer.After(1, function()
+                if UI.PrintPresetStatus() == 0 then character.norushflowPreset = false end
+            end)
+        end
     else
         UI.ShowWelcome()
     end

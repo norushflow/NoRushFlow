@@ -53,5 +53,4 @@ env.MerchantFrame.selectedTab = 2
 env.hook_MerchantFrame_Update()
 assert(env.MerchantItem20.hidden, "buyback hides extra items")
 assert(env.NoRushFlowMerchantWindow, "own window")
-env.SlashCmdList.NRFMERCHANT()
 print("forever merchant test pass")

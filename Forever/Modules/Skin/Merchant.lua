@@ -244,16 +244,6 @@ local function setup()
     if MerchantFrame:IsShown() then pcall(MerchantFrame_Update) end
 end
 
--- /nrfmerchant: state of the second block, for a vendor with more than 10 items.
-SLASH_NRFMERCHANT1 = "/nrfmerchant"
-SlashCmdList.NRFMERCHANT = function()
-    local eleven = item(11)
-    print(("NoRushFlow Händler: ready=%s items=%s perPage=%s page=%s item11 shown=%s tab=%s"):format(
-        tostring(state.ready), tostring(GetMerchantNumItems and GetMerchantNumItems()),
-        tostring(MERCHANT_ITEMS_PER_PAGE), tostring(MerchantFrame and MerchantFrame.page),
-        tostring(eleven and eleven:IsShown()), tostring(MerchantFrame and MerchantFrame.selectedTab)))
-end
-
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_REGEN_ENABLED")
 events:SetScript("OnEvent", function(_, event)

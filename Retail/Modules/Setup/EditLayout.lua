@@ -234,14 +234,22 @@ function UI.RestoreEditLayout()
     if manager and manager.IsShown and manager:IsShown() then return end
     local ok, index, active = pcall(layoutState)
     if not ok or not index or active then return end
-    local selected = xpcall(function() C_EditMode.SetActiveLayout(index) end, reportLayoutError)
-    if not selected then return end
-    -- Same finishing step as the setup: a reload gives Blizzard's frames a clean state.
+    -- Selecting a layout from addon code taints the action bars until the next reload; in combat
+    -- Blizzard then blocks showing their buttons. So the switch and the reload happen in one click,
+    -- and declining leaves Blizzard's layout for this specialization untouched.
     StaticPopupDialogs.NORUSHFLOW_LAYOUT_RESTORED = {
-        text = L["NoRushFlow-Layout für diese Spezialisierung wieder ausgewählt. Zum Abschließen die UI neu laden."],
+        text = L["NoRushFlow-Layout für diese Spezialisierung laden? Die UI wird dazu neu geladen."],
         button1 = L["UI neu laden"],
         button2 = L["Später"],
-        OnAccept = function() ReloadUI() end,
+        OnAccept = function()
+            if InCombatLockdown() then return end
+            local current, slot, isActive = pcall(layoutState)
+            if not current or not slot then return end
+            if not isActive and not xpcall(function() C_EditMode.SetActiveLayout(slot) end, reportLayoutError) then
+                return
+            end
+            ReloadUI()
+        end,
         timeout = 0,
         whileDead = true,
         hideOnEscape = true,

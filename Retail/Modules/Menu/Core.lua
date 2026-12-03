@@ -60,7 +60,7 @@ function NRF.Toggle()
         Project.SetMenuLogo(panel)
         local sub = style.Text(panel,"small",style.Color.muted)
         sub:SetPoint("TOPLEFT",90,-44); sub:SetText(L["Dein Begleiter durch Azeroth"])
-        local close = style.Close(CreateFrame("Button",nil,panel,"UIPanelCloseButton"))
+        style.Close(CreateFrame("Button",nil,panel,"UIPanelCloseButton"))
         for index,module in ipairs(NRF.modules) do
             local entry = module
             local check = CreateFrame("CheckButton",nil,panel,"UICheckButtonTemplate")

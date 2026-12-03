@@ -201,14 +201,21 @@ local function deepPass(root)
     visit(root, 1)
 end
 
+-- Runs only while a deep window is open: process() shows it, and it hides itself once none is.
 local ticker, elapsed = CreateFrame("Frame"), 0
-ticker:SetScript("OnUpdate", function(_, dt)
+ticker:Hide()
+ticker:SetScript("OnUpdate", function(self, dt)
     elapsed = elapsed + dt
     if elapsed < .5 then return end
     elapsed = 0
+    local open = false
     for frame in pairs(deep) do
-        if frame:IsShown() then UI.Foreign(frame, deepPass) end
+        if frame:IsShown() then
+            open = true
+            UI.Foreign(frame, deepPass)
+        end
     end
+    if not open then self:Hide() end
 end)
 
 local walk
@@ -376,7 +383,10 @@ local function process(frame)
     UI.Foreign(frame, function(f)
         if pages[f] then stripArt(f) else skinWindow(f) end
         walk(f, 1, {left = 400})
-        if deep[f] then deepPass(f) end
+        if deep[f] then
+            deepPass(f)
+            ticker:Show()
+        end
         if f == GameMenuFrame or dialogs[f] then
             skinMenuButtons(f)
             if C_Timer and C_Timer.After then

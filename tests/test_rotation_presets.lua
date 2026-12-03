@@ -19,6 +19,8 @@ local function load(client, opts)
         GetTalentTabInfo = opts.trees and function(tree)
             return opts.trees[tree][1], "icon", opts.trees[tree][2], "file"
         end,
+        GetMacroInfo = function(index) return index, 1, (opts.bodies or {})[index] end,
+        DeleteMacro = function(index) opts.deleted = (opts.deleted or 0) + 1; opts.macros[index] = nil end,
         CreateFrame = function()
             return { RegisterEvent = function() end, SetScript = function(_, _, fn) opts.fire = fn end }
         end,
@@ -32,7 +34,8 @@ local function load(client, opts)
     local NRF = {
         char = {},
         Bars = { MacroLookup = function(key)
-            return nil, (opts.macros or {})[key] and "character" or "missing"
+            local present = (opts.macros or {})[key]
+            return present and opts.bodies and key or nil, present and "character" or "missing"
         end },
         GetRotationSpells = function()
             local list = {}
@@ -44,7 +47,7 @@ local function load(client, opts)
     loader("NoRushFlow", NRF)
     local stored, synced = {}, 0
     NRF.StartRotationPresets({
-        records = function() return stored end,
+        records = function() return stored, opts.data end,
         serial = function() return NRF.char.rotationSerial or 0 end,
         setSerial = function(n) NRF.char.rotationSerial = n end,
         sync = function(record) synced = synced + 1; record.body = "macro"; opts.macros[record.key] = true end,
@@ -147,7 +150,8 @@ do
     -- A deleted default comes back as a fresh copy; a deleted macro is recreated.
     table.remove(stored, 2)
     opts.fire(nil, "UPDATE_MACROS")
-    assert(#stored == 2 and stored[2].preset == "heal" and stored[2].key == "NRFRot3" and synced() == 3)
+    assert(#stored == 2 and stored[2].preset == "heal" and stored[2].key == "NRFRot2" and synced() == 3,
+        "a default reuses the character's macro for its slot")
     opts.fire(nil, "SPELLS_CHANGED")
     assert(synced() == 3)
     opts.macros.NRFRot1 = nil
@@ -168,6 +172,31 @@ do
     table.remove(stored, 2)
     opts.fire(nil, "SPELLS_CHANGED")
     assert(#stored == 1 and NRF.char.rotationPresetsOff)
+end
+
+-- One macro per slot and character for all specializations: another spec's default takes the
+-- current key, its old unchanged macro is deleted; an edited default keeps its own macro.
+do
+    local names = { [589] = "Schattenwort: Schmerz", [14914] = "Heiliges Feuer", [585] = "Göttliche Pein",
+        [33076] = "Gebet der Besserung", [2061] = "Blitzheilung", [2050] = "Heilung" }
+    local other = {
+        { key = "NRFRot7", preset = "damage", body = "macro", steps = {} },
+        { key = "NRFRot8", preset = "heal", body = "changed by hand", steps = {} },
+        { key = "NRFRot9", preset = "damage", presetCustom = true, body = "macro", steps = {} },
+    }
+    local opts = {
+        names = names, class = "PRIEST", className = "Priester", spec = 257, specName = "Heilig",
+        known = { "Schattenwort: Schmerz", "Heiliges Feuer", "Göttliche Pein", "Blitzheilung", "Heilung" },
+        macros = { NRFRot7 = true, NRFRot8 = true, NRFRot9 = true },
+        bodies = { NRFRot7 = "macro", NRFRot8 = "old", NRFRot9 = "macro" },
+    }
+    opts.data = { specs = { [258] = other } }
+    local NRF, stored = load("Retail", opts)
+    local damage, heal = NRF.char.presetKeys.damage, NRF.char.presetKeys.heal
+    assert(stored[1].key == damage and stored[2].key == heal and damage ~= heal)
+    assert(other[1].key == damage and other[2].key == heal and other[3].key == "NRFRot9")
+    assert(opts.deleted == 1 and not opts.macros.NRFRot7 and opts.macros.NRFRot8 and opts.macros.NRFRot9,
+        "only the unchanged default macro of the other spec is deleted")
 end
 
 -- Forever: talent tree with most points, start template before talents, alternatives by rank.

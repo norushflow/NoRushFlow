@@ -80,7 +80,7 @@ Retail = {
     MONK = {
         heal = 270,
         start = {cycle = {100780, 100784}},
-        [268] = {cd = {132578}, cycle = {121253, 100784, 115181}},
+        [268] = {cd = {132578}, cycle = {121253, 100784, 115181, 100780}},
         [269] = {cd = {{1249625, 123904}, 443028}, cycle = {100780, {1250566, 107428}, 113656, 100784}},
         [270] = {cycle = {100780, 100784, 107428}, heal = {cd = {116680, 443028}, cycle = {115151, 116670, 124682}}},
     },
@@ -92,7 +92,7 @@ Retail = {
         [103] = {cd = {5217, {102543, 106951}}, once = {1822}, cycle = {{5221, x = 2}, 1079, 22568}},
         [104] = {cycle = {33917, 77758, 6807}, cd = {192081}},
         [105] = {once = {8921}, cycle = {{190984, 5176}},
-            heal = {cd = {{391528, 740}}, cycle = {33763, 774, 18562, 8936, {48438, bookOnly = true}}}},
+            heal = {cd = {391528}, cycle = {33763, 774, 18562, 8936, {48438, bookOnly = true}}}},
     },
     DEMONHUNTER = {
         start = {cycle = {162243, 162794}},
@@ -452,6 +452,45 @@ local function nextKey()
     return "NRFRot" .. serial
 end
 
+-- The defaults use one macro per slot and character (damage, heal) for every specialization: a spec
+-- switch rewrites the same macro, so the action bars keep it. The key of the current spec's default
+-- is kept; older default macros of other specs are deleted if unchanged. Edited defaults and own
+-- sequences keep their own macros.
+local function slotKey(slot, current)
+    local keys = type(NRF.char.presetKeys) == "table" and NRF.char.presetKeys or {}
+    NRF.char.presetKeys = keys
+    if not keys[slot] then
+        for _, record in ipairs(current) do
+            if record.preset == slot and not record.presetCustom then keys[slot] = record.key end
+        end
+        keys[slot] = keys[slot] or nextKey()
+    end
+    return keys[slot]
+end
+
+local function adopt(record, key)
+    if not key or record.key == key then return end
+    local index, scope = NRF.Bars.MacroLookup(record.key)
+    if index and scope == "character" and record.body and select(3, call(GetMacroInfo, index)) == record.body then
+        call(DeleteMacro, index)
+    end
+    record.key = key
+end
+
+local function shareDefaultMacros(current, data)
+    local lists = {current}
+    if type(data) == "table" and type(data.specs) == "table" then
+        for _, list in pairs(data.specs) do
+            if type(list) == "table" and list ~= current then lists[#lists + 1] = list end
+        end
+    end
+    for _, list in ipairs(lists) do
+        for _, record in ipairs(list) do
+            if record.preset and not record.presetCustom then adopt(record, slotKey(record.preset, current)) end
+        end
+    end
+end
+
 -- Keeps the bundled sequences available: a deleted default comes back as a fresh copy, a
 -- default edited in the window keeps its slot but no longer follows the template, and a
 -- deleted character macro is recreated for every saved sequence.
@@ -460,7 +499,9 @@ local function refresh()
     if not api or not NRF.char or InCombatLockdown() then pending = true return end
     pending = false
     if api.ready and not api.ready() then return end
-    local records, Bars = api.records(), NRF.Bars
+    local records, data = api.records()
+    local Bars = NRF.Bars
+    if not NRF.char.rotationPresetsOff then shareDefaultMacros(records, data) end
     local linked = {}
     for _, record in ipairs(records) do
         if record.preset then linked[record.preset] = record end
@@ -480,7 +521,7 @@ local function refresh()
                 if problem then print("NRFRotation (" .. record.label .. "): " .. problem) end
                 updated = updated + 1
             elseif not record and not NRF.char.rotationPresetsOff then
-                local key = nextKey()
+                local key = slotKey(slot, records)
                 if key then
                     record = {label = want.label, steps = want.steps, key = key, resetMode = want.resetMode,
                         preset = slot, presetSig = sig, attack = want.attack}

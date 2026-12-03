@@ -98,11 +98,18 @@ local function paint(button, hover)
     for _, edge in ipairs(button.nrfEdges or {}) do edge:SetColorTexture(color[1], color[2], color[3], color[4] or 1) end
 end
 
+-- Hidden instead of only transparent: for textures SetVertexColor also sets the alpha, so an addon
+-- that recolours its ring (BuddyReport on errors) would bring it back, oversized beside the slot.
+local function conceal(region)
+    region:SetAlpha(0)
+    if region.Hide then region:Hide() end
+end
+
 local function skin(button)
     if button.nrfSkinned then return end
     button.nrfSkinned = true
     for _, region in ipairs({button:GetRegions()}) do
-        if isRing(region) then region:SetAlpha(0) end
+        if isRing(region) then conceal(region) end
     end
     local icon = button.icon or button.Icon
     if not icon then
@@ -119,7 +126,7 @@ local function skin(button)
     end
     for _, key in ipairs({"border", "background", "Border", "Background"}) do
         local region = button[key]
-        if type(region) == "table" and region.SetAlpha and region ~= icon then region:SetAlpha(0) end
+        if type(region) == "table" and region.SetAlpha and region ~= icon then conceal(region) end
     end
     local plate = button:CreateTexture(nil, "BACKGROUND", nil, -3)
     plate:SetAllPoints(button)
