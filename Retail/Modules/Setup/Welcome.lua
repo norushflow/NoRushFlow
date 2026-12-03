@@ -348,7 +348,7 @@ local preset = {
     {"threatWarning", "3"},
     {"UberTooltips", "1"},
     {"floatingCombatTextCombatDamage_v2", "0"},
-    {"floatingCombatTextCombatHealing_v2", "1"},
+    {"floatingCombatTextCombatHealing_v2", "0"},
 
     -- Further options from the current main settings
     {"accessibilityScreenNarrationEnabled", "0"},
@@ -622,7 +622,7 @@ function UI.ShowWelcome(force)
         UI.welcome = panel
     end
     -- The template follows the detected screen automatically; only an unsupported screen is mentioned.
-    UI.welcome.description:SetText("Version " .. UI.VERSION .. L["\n\nDas Layout AzerothBuddyUI wird durch die passende Vorlage ersetzt. Eigene Änderungen an diesem Layout gehen verloren. Andere Layouts bleiben erhalten.\n\nBitte vorher den Bearbeitungsmodus schließen."] .. (UI.GetEditLayoutTemplate()
+    UI.welcome.description:SetText("Version " .. UI.VERSION .. L["\n\nDas Layout NoRushFlow wird durch die passende Vorlage ersetzt. Eigene Änderungen an diesem Layout gehen verloren. Andere Layouts bleiben erhalten.\n\nBitte vorher den Bearbeitungsmodus schließen."] .. (UI.GetEditLayoutTemplate()
         and "" or L["\n\nDiese Bildschirmauflösung wird nicht unterstützt. Das Layout bleibt unverändert."]))
     local setup = UI.welcome.setupButton
     setup:SetText(L["One Button Setup"])

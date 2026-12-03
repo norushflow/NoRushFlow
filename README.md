@@ -71,7 +71,7 @@ The previous Buddy slash commands still work as aliases.
 1. Keep AzerothBuddy and AzerothBuddyUI (Retail) or ForeverBuddy and ForeverBuddyUI (Forever) enabled. Enable NoRushFlow and log in with each character whose settings you want to move.
 2. Log out or `/reload` once to save the imported settings. Then disable the old pair and `/reload` again. An old addon keeps control of its features while it is loaded.
 
-WoW only exposes saved settings of loaded addons. For a character whose old addon is already disabled, enable it again for the first login. Existing NoRushFlow settings take priority. The Edit Mode layouts keep the names `AzerothBuddyUI` and `ForeverBuddyUI`.
+WoW only exposes saved settings of loaded addons. For a character whose old addon is already disabled, enable it again for the first login. Existing NoRushFlow settings take priority. The Edit Mode layout is called `NoRushFlow`. Layouts still named `AzerothBuddyUI` or `ForeverBuddyUI` keep working and are renamed the next time you run `/nrf setup`.
 
 ## Fonts
 

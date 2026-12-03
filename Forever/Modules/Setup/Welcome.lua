@@ -52,7 +52,7 @@ local function updateDescription()
     -- The template follows the detected screen automatically; only an unsupported screen is mentioned.
     local note = UI.IsSupportedDisplay(UI.GetDisplayInfo()) and ""
         or L["\n\nDiese Bildschirmauflösung wird nicht unterstützt. Das Layout bleibt unverändert."]
-    description:SetText("Version " .. UI.VERSION .. L["\n\nDas Layout ForeverBuddyUI wird durch die mitgelieferte Vorlage ersetzt. Eigene Änderungen an diesem Layout gehen verloren. Andere Layouts bleiben erhalten.\n\nBitte vorher den Bearbeitungsmodus schließen."] .. note)
+    description:SetText("Version " .. UI.VERSION .. L["\n\nDas Layout NoRushFlow wird durch die mitgelieferte Vorlage ersetzt. Eigene Änderungen an diesem Layout gehen verloren. Andere Layouts bleiben erhalten.\n\nBitte vorher den Bearbeitungsmodus schließen."] .. note)
 end
 
 -- Selected interface CVars from the reference character for this client.
@@ -115,7 +115,7 @@ local function confirmPreset()
         return
     end
     StaticPopupDialogs["FOREVERBUDDYUI_NORUSHFLOW_PRESET"] = {
-        text = L["Dieses Setup aktiviert die zusätzlichen Aktionsleisten, ersetzt das Layout ForeverBuddyUI und übernimmt das Norushflow-Preset. Dabei werden ausgewählte WoW-Optionen überschrieben. Manche Änderungen können auch andere Charaktere betreffen. Möchtest du fortfahren?"],
+        text = L["Dieses Setup aktiviert die zusätzlichen Aktionsleisten, ersetzt das Layout NoRushFlow und übernimmt das Norushflow-Preset. Dabei werden ausgewählte WoW-Optionen überschrieben. Manche Änderungen können auch andere Charaktere betreffen. Möchtest du fortfahren?"],
         button1 = L["Übernehmen"],
         button2 = L["Abbrechen"],
         OnAccept = function() UI.RunSetup(applyPreset) end,

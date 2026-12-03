@@ -192,9 +192,18 @@ local function action(entry)
     elseif entry.kind == "toy" and RETAIL then
         return "toy", "toy", entry.id
     elseif entry.kind == "mount" and RETAIL then
-        if entry.id == 0 then return "macro", "macrotext", "/run C_MountJournal.SummonByID(0)" end
-        local _, _, _, spellID = mountInfo(entry.id)
-        if spellID then return "spell", "spell", spellID end
+        -- Mounts are not in the spellbook, so a spell button with the mount's spell ID does nothing.
+        -- /cast with the name summons (and dismounts) like a macro; the random favorite has its own
+        -- spell (150544).
+        local name
+        if entry.id == 0 then
+            local _, randomName = spellInfo(150544)
+            name = randomName
+        else
+            local _, mountName = mountInfo(entry.id)
+            name = mountName
+        end
+        if name then return "macro", "macrotext", "/cast " .. name end
         return "macro", "macrotext", "/run C_MountJournal.SummonByID(" .. tonumber(entry.id) .. ")"
     elseif entry.kind == "macro" then
         if entry.text then return "macro", "macrotext", entry.text end

@@ -12,7 +12,7 @@ local function run(client)
             if type(key) == "string" and key:match("^%u") then return function() end end
         end})
     end
-    local spells = {[133] = "Fireball", [116] = "Frostbolt"}
+    local spells = {[133] = "Fireball", [116] = "Frostbolt", [150544] = "Zufälliges Lieblingsreittier herbeirufen"}
     local env = setmetatable({
         GetLocale = function() return "deDE" end,
         UIParent = frame("UIParent"),
@@ -28,6 +28,7 @@ local function run(client)
             if not id then for k, v in pairs(spells) do if v == value then id = k end end end
             if spells[id] then return spells[id], nil, 1, 0, 0, 0, id end
         end,
+        C_MountJournal = {GetMountInfoByID = function(id) if id == 42 then return "Schneller Greif", 32242, 4 end end},
         GetItemInfoInstant = function(value) return tonumber(value) end,
         GetItemInfo = function(id) return "Item " .. id end,
         GetItemIcon = function() return 2 end,
@@ -56,7 +57,7 @@ local function run(client)
             {kind = "spell", id = 133}, {kind = "item", id = 6948}, {kind = "macro", id = "Heal"},
             {kind = "macro", text = "/sit\n/wave"}, {kind = "system", id = "bags"},
             {kind = "system", id = "lfd"}, {kind = "toy", id = 1}, {kind = "mount", id = 0},
-            {kind = "system", id = "journal"},
+            {kind = "system", id = "journal"}, {kind = "mount", id = 42},
         }},
     }}}, Message = function() end}
     registered("NoRushFlow", nrf)
@@ -68,7 +69,7 @@ local function run(client)
     local attrs = button.attributes
     assert(attrs.useOnKeyDown == false and wraps[button][1] == "OnClick")
     -- Forever offers only its micro menu: the bags entry is skipped there, the group finder kept.
-    local expected = client == "Retail" and 8 or 5
+    local expected = client == "Retail" and 9 or 5
     assert(attrs["nrf-n"] == expected, "entries " .. tostring(attrs["nrf-n"]))
     assert(attrs["nrf-t1"] == "spell")
     assert(attrs["nrf-v1"] == (client == "Retail" and 133 or "Fireball"))
@@ -79,7 +80,9 @@ local function run(client)
     if client == "Retail" then
         assert(attrs["nrf-v6"] == "/click LFDMicroButton")
         assert(attrs["nrf-t7"] == "toy" and attrs["nrf-v7"] == 1)
-        assert(attrs["nrf-v8"]:find("SummonByID%(0%)"))
+        -- Mounts are summoned by name like a macro; the spell ID alone does nothing.
+        assert(attrs["nrf-v8"] == "/cast Zufälliges Lieblingsreittier herbeirufen")
+        assert(attrs["nrf-k9"] == "macrotext" and attrs["nrf-v9"] == "/cast Schneller Greif")
     end
     -- The adventure guide button is skipped while a function its OnClick calls is missing.
     assert(attrs["nrf-t" .. (expected + 1)] == nil)

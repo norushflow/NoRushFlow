@@ -177,7 +177,7 @@ L["NoRushFlow · Dungeon-Transmog"] = "NoRushFlow · Dungeon-Transmog"
 L["Änderungen automatisch gespeichert"] = "Änderungen automatisch gespeichert"
 L["Übersicht"] = "Übersicht"
 
-addon.L["Charakter-Sicherung durch ForeverBuddyUI"] = "Charakter-Sicherung durch ForeverBuddyUI"
+addon.L["Charakter-Sicherung durch NoRushFlow"] = "Charakter-Sicherung durch NoRushFlow"
 
 addon.L["Kräuter / Erz: Aus"] = "Kräuter / Erz: Aus"
 addon.L["Kräuter / Erz: An"] = "Kräuter / Erz: An"

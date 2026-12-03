@@ -183,7 +183,7 @@ addon.L = {
     ["Übersicht"] = "Overview",
 }
 
-addon.L["Charakter-Sicherung durch ForeverBuddyUI"] = "Character backup managed by ForeverBuddyUI"
+addon.L["Charakter-Sicherung durch NoRushFlow"] = "Character backup managed by NoRushFlow"
 
 addon.L["Kräuter / Erz: Aus"] = "Herbs / Ore: Off"
 addon.L["Kräuter / Erz: An"] = "Herbs / Ore: On"
