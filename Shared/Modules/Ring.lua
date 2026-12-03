@@ -8,7 +8,8 @@ local SLOTS, MAX_ENTRIES = 8, 12
 local de = GetLocale() == "deDE"
 local function tr(german, english) return de and german or english end
 local function bindingCommand(slot) return "CLICK NoRushFlowRing" .. slot .. ":LeftButton" end
-_G.BINDING_HEADER_NORUSHFLOWRING = "NoRushFlow · " .. tr("Ringmenü", "Ring menu")
+-- Bindings.xml files the rings under their own "NoRushFlow" category instead of "AddOns".
+_G.BINDING_HEADER_NORUSHFLOWRING = tr("Ringmenü", "Ring menu")
 for slot = 1, SLOTS do _G["BINDING_NAME_" .. bindingCommand(slot)] = "Ring " .. slot end
 
 Project.Register("Both", "NRF", function(...)
@@ -22,41 +23,61 @@ local RANDOM_MOUNT = "Interface\\Icons\\Ability_Mount_RidingHorse"
 local KINDS = {spell = true, item = true, toy = RETAIL, mount = RETAIL, macro = true, system = true}
 
 -- Game windows. "button" entries press Blizzard's micro menu button with /click, which also works in
--- combat; "func" entries call the toggle function Blizzard's own key bindings use.
+-- combat; "func" entries call the toggle function Blizzard's own key bindings use. "needs" lists the
+-- functions the button's OnClick calls: Forever has the Retail micro menu, but not every addon
+-- behind it (the adventure guide's CanShowEncounterJournal, for example), and a missing one raises
+-- a Lua error on every click. Forever offers only what its own micro menu has ("forever"), in that
+-- order; "retail = false" entries exist only there. "label" names Blizzard's localized caption.
+local QUICK = "KeybindFrames_InQuickKeybindMode"
 local SYSTEM = {
-    {id = "character", name = tr("Charakter", "Character"), button = "CharacterMicroButton",
-        icon = "Interface\\Icons\\INV_Chest_Cloth_17"},
+    {id = "character", name = tr("Charakter", "Character"), button = "CharacterMicroButton", forever = true,
+        needs = {QUICK, "ToggleCharacter"}, icon = "Interface\\Icons\\INV_Chest_Cloth_17"},
+    {id = "professions", name = tr("Berufe", "Professions"), button = "ProfessionMicroButton", forever = true,
+        needs = {QUICK, "ToggleProfessionsBook"}, icon = "Interface\\Icons\\Trade_BlackSmithing"},
     {id = "spellbook", name = tr("Zauberbuch", "Spellbook"), button = not RETAIL and "SpellbookMicroButton",
+        needs = {QUICK, "PlayerSpellsUtil.TogglePlayerSpellsFrame"}, forever = true,
         func = RETAIL and "PlayerSpellsUtil.ToggleSpellBookFrame", icon = "Interface\\Icons\\INV_Misc_Book_09"},
     {id = "talents", name = tr("Talente", "Talents"), button = RETAIL and "PlayerSpellsMicroButton" or "TalentMicroButton",
+        needs = {QUICK, "PlayerSpellsUtil.TogglePlayerSpellsFrame"}, forever = true,
         icon = "Interface\\Icons\\Ability_Marksmanship"},
-    {id = "professions", name = tr("Berufe", "Professions"), button = "ProfessionMicroButton",
-        icon = "Interface\\Icons\\Trade_BlackSmithing"},
+    {id = "legacy", name = tr("Klassisch", "Legacy"), label = "LEGACY_BUTTON", button = "LegacyMicroButton",
+        retail = false, forever = true, needs = {QUICK, "ToggleLegacySystemUI"},
+        icon = "Interface\\Icons\\INV_Misc_Book_11"},
+    {id = "questlog", name = tr("Questlog", "Quest log"), button = "QuestLogMicroButton", forever = true,
+        needs = {QUICK, "ToggleQuestLog"}, icon = "Interface\\Icons\\INV_Misc_Book_08"},
+    {id = "housing", name = "Housing", label = "HOUSING_MICRO_BUTTON", button = "HousingMicroButton",
+        retail = false, forever = true, needs = {QUICK, "HousingFramesUtil.ToggleHousingDashboard"},
+        icon = "Interface\\Icons\\INV_Misc_Key_03"},
     {id = "achievements", name = tr("Erfolge", "Achievements"), button = "AchievementMicroButton",
+        needs = {QUICK, "ToggleAchievementFrame", "CanShowAchievementUI"},
         icon = "Interface\\Icons\\Achievement_Quests_Completed_08"},
-    {id = "questlog", name = tr("Questlog", "Quest log"), button = "QuestLogMicroButton",
-        icon = "Interface\\Icons\\INV_Misc_Book_08"},
     {id = "map", name = tr("Weltkarte", "World map"), func = "ToggleWorldMap",
         icon = "Interface\\Icons\\INV_Misc_Map_01"},
     {id = "bags", name = tr("Taschen", "Bags"), func = "ToggleAllBags",
         icon = "Interface\\Icons\\INV_Misc_Bag_08"},
     {id = "social", name = tr("Freunde", "Friends"), func = "ToggleFriendsFrame",
         icon = "Interface\\Icons\\INV_Letter_02"},
-    {id = "guild", name = tr("Gilde und Gemeinschaften", "Guild and communities"),
-        button = RETAIL and "GuildMicroButton" or "SocialsMicroButton", icon = "Interface\\Icons\\INV_Shirt_GuildTabard_01"},
-    {id = "lfd", name = tr("Dungeonbrowser", "Group finder"), button = RETAIL and "LFDMicroButton" or "LFGMicroButton",
-        icon = "Interface\\Icons\\INV_Misc_GroupLooking"},
+    {id = "guild", name = tr("Gilde und Communitys", "Guild and communities"), button = "GuildMicroButton",
+        forever = true, needs = {QUICK, "ToggleGuildFrame"}, icon = "Interface\\Icons\\INV_Shirt_GuildTabard_01"},
+    {id = "lfd", name = tr("Dungeonbrowser", "Group finder"), button = "LFDMicroButton", forever = true,
+        needs = {QUICK, "ToggleGroupFinderFrame"}, icon = "Interface\\Icons\\INV_Misc_GroupLooking"},
     {id = "pvp", name = tr("PvP", "PvP"), func = "TogglePVPUI", icon = "Interface\\Icons\\Achievement_BG_winWSG"},
-    {id = "collections", name = tr("Sammlungen", "Collections"), button = "CollectionsMicroButton",
-        icon = "Interface\\Icons\\INV_Box_PetCarrier_01"},
+    {id = "collections", name = tr("Sammlungen", "Collections"), button = "CollectionsMicroButton", forever = true,
+        needs = {QUICK, "ToggleCollectionsJournal"}, icon = "Interface\\Icons\\INV_Box_PetCarrier_01"},
     {id = "journal", name = tr("Abenteuerführer", "Adventure guide"), button = "EJMicroButton",
-        icon = "Interface\\Icons\\INV_Misc_Book_17"},
+        needs = {QUICK, "CanShowEncounterJournal", "ToggleEncounterJournal"}, icon = "Interface\\Icons\\INV_Misc_Book_17"},
     {id = "calendar", name = tr("Kalender", "Calendar"), func = "ToggleCalendar",
         icon = "Interface\\Icons\\INV_Misc_PocketWatch_01"},
-    {id = "shop", name = tr("Shop", "Shop"), button = "StoreMicroButton", icon = "Interface\\Icons\\INV_Misc_Coin_02"},
-    {id = "menu", name = tr("Spielmenü", "Game menu"), button = "MainMenuMicroButton",
+    {id = "shop", name = tr("Shop", "Shop"), button = "StoreMicroButton", needs = {"ToggleStoreUI"}, forever = true,
+        icon = "Interface\\Icons\\INV_Misc_Coin_02"},
+    -- The game menu button only reacts while the mouse is over it, so /click does nothing.
+    {id = "menu", name = tr("Spielmenü", "Game menu"), func = "ToggleGameMenu", forever = true,
         icon = "Interface\\Icons\\INV_Misc_Gear_01"},
 }
+for _, info in ipairs(SYSTEM) do
+    local caption = info.label and _G[info.label]
+    if type(caption) == "string" and caption ~= "" then info.name = caption end
+end
 local SYSTEM_BY_ID = {}
 for _, info in ipairs(SYSTEM) do SYSTEM_BY_ID[info.id] = info end
 
@@ -72,7 +93,14 @@ end
 -- Only windows this client actually has.
 local function systemAvailable(info)
     if not info then return false end
-    if info.button then return resolve(info.button) ~= nil end
+    if RETAIL and info.retail == false or not RETAIL and not info.forever then return false end
+    if info.button then
+        if resolve(info.button) == nil then return false end
+        for _, path in ipairs(info.needs or {}) do
+            if type(resolve(path)) ~= "function" then return false end
+        end
+        return true
+    end
     return info.func and type(resolve(info.func)) == "function"
 end
 
@@ -562,12 +590,55 @@ local function button(parent, text, width, onClick)
     return b
 end
 
-local function iconButton(parent, texture, onClick)
+-- Move and remove buttons. Forever: Blizzard's textures, larger and cropped to the glyph. Retail:
+-- the Aurora plate of the close button with a drawn glyph (chevron or cross) in the theme colours.
+local GLYPHS = {
+    up = {{-5, -3, 0, 3}, {0, 3, 5, -3}},
+    down = {{-5, 3, 0, -3}, {0, -3, 5, 3}},
+    remove = {{-5, 5, 5, -5}, {-5, -5, 5, 5}},
+}
+
+local function glyphState(b)
+    local P = Menu.Palette or {}
+    local color = not b:IsEnabled() and (P.disabled or {.4, .4, .4, 1})
+        or b.glyphHover and (P.amber or {1, .82, .4, 1}) or (P.glyph or {.74, .88, .83, 1})
+    local a = b:IsEnabled() and (color[4] or 1) or .45
+    for _, line in ipairs(b.glyph) do line:SetColorTexture(color[1], color[2], color[3], a) end
+end
+
+local function iconButton(parent, texture, onClick, glyph)
     local b = CreateFrame("Button", nil, parent)
-    b:SetSize(20, 20)
-    b:SetNormalTexture(texture)
-    b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+    b:SetSize(NATIVE and 26 or 22, NATIVE and 26 or 22)
     b:SetScript("OnClick", onClick)
+    if not NATIVE and b.CreateLine and Menu.Icon then
+        Menu.Icon(b)
+        b.glyph = {}
+        for index, points in ipairs(GLYPHS[glyph]) do
+            local line = b:CreateLine(nil, "OVERLAY", nil, 2)
+            line:SetThickness(1.6)
+            line:SetStartPoint("CENTER", b, points[1], points[2])
+            line:SetEndPoint("CENTER", b, points[3], points[4])
+            b.glyph[index] = line
+        end
+        b:HookScript("OnEnter", function(self) self.glyphHover = true; glyphState(self) end)
+        b:HookScript("OnLeave", function(self) self.glyphHover = nil; glyphState(self) end)
+        b:HookScript("OnEnable", glyphState)
+        b:HookScript("OnDisable", glyphState)
+        glyphState(b)
+        return b
+    end
+    b:SetNormalTexture(texture)
+    b:SetPushedTexture((texture:gsub("%-Up$", "-Down")))
+    b:SetDisabledTexture(texture)
+    local normal, pushed, disabled = b:GetNormalTexture(), b:GetPushedTexture(), b:GetDisabledTexture()
+    if disabled then
+        disabled:SetDesaturated(true)
+        disabled:SetAlpha(.35)
+    end
+    for _, region in ipairs({normal, pushed, disabled}) do
+        if region then region:SetTexCoord(.1, .9, .1, .9) end
+    end
+    b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
     return b
 end
 
@@ -640,6 +711,8 @@ local function build()
     if NATIVE and Project.NativeMenu then Menu = Project.NativeMenu(NRF.Style) end
     C = Menu.Color
     panel = CreateFrame("Frame", "NoRushFlowRingEditor", UIParent)
+    -- New frames start shown; hidden here so the first toggle opens the editor instead of closing it.
+    panel:Hide()
     panel:SetSize(WIDTH, HEIGHT)
     panel:SetPoint("CENTER")
     panel:SetFrameStrata("DIALOG")
@@ -734,14 +807,15 @@ local function build()
         row.icon:SetSize(24, 24)
         row.icon:SetPoint("LEFT", 2, 0)
         row.icon:SetTexCoord(.07, .93, .07, .93)
-        row.remove = iconButton(row, "Interface\\Buttons\\UI-GroupLoot-Pass-Up", function() remove(index) end)
+        row.remove = iconButton(row, "Interface\\Buttons\\UI-GroupLoot-Pass-Up",
+            function() remove(index) end, "remove")
         row.remove:SetPoint("RIGHT", -2, 0)
         row.down = iconButton(row, "Interface\\Buttons\\UI-ScrollBar-ScrollDownButton-Up",
-            function() move(index, 1) end)
-        row.down:SetPoint("RIGHT", row.remove, "LEFT", -4, 0)
+            function() move(index, 1) end, "down")
+        row.down:SetPoint("RIGHT", row.remove, "LEFT", -6, 0)
         row.up = iconButton(row, "Interface\\Buttons\\UI-ScrollBar-ScrollUpButton-Up",
-            function() move(index, -1) end)
-        row.up:SetPoint("RIGHT", row.down, "LEFT", -2, 0)
+            function() move(index, -1) end, "up")
+        row.up:SetPoint("RIGHT", row.down, "LEFT", -3, 0)
         row.kind = label(row, "small", C.muted)
         row.kind:SetJustifyH("RIGHT")
         row.kind:SetWidth(90)
@@ -787,7 +861,10 @@ local function build()
     picker:Hide()
     local available = {}
     for _, info in ipairs(SYSTEM) do
-        if systemAvailable(info) then available[#available + 1] = info end
+        -- Forever: only the buttons its micro menu shows (game rules hide some, such as housing).
+        local frame = info.button and resolve(info.button)
+        local shown = RETAIL or type(frame) ~= "table" or not frame.IsShown or frame:IsShown()
+        if systemAvailable(info) and shown then available[#available + 1] = info end
     end
     local columns, pickW, pickH = 2, 190, 28
     local pickRows = math.ceil(#available / columns)
@@ -883,8 +960,8 @@ local function build()
     hint:SetPoint("BOTTOMLEFT", PAD + 2, 18)
     hint:SetPoint("RIGHT", panel, "RIGHT", -PAD, 0)
     hint:SetWordWrap(true)
-    hint:SetText(tr("Tasten: Optionen › Tastaturbelegung › AddOns › NoRushFlow · Ringmenü.",
-        "Keys: Options › Keybindings › AddOns › NoRushFlow · Ring menu."))
+    hint:SetText(tr("Tasten: Optionen › Tastaturbelegung › NoRushFlow › Ringmenü.",
+        "Keys: Options › Keybindings › NoRushFlow › Ring menu."))
 
     panel:SetScript("OnShow", draw)
     panel:RegisterEvent("UPDATE_BINDINGS")

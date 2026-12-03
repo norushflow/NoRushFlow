@@ -35,6 +35,11 @@ local function run(client)
         SlashCmdList = {},
         ToggleAllBags = function() end,
         LFDMicroButton = {},
+        KeybindFrames_InQuickKeybindMode = function() return false end,
+        ToggleGroupFinderFrame = function() end,
+        -- Forever case: the button exists, its OnClick needs CanShowEncounterJournal, which is missing.
+        EJMicroButton = {},
+        ToggleEncounterJournal = function() end,
     }, {__index = _G})
     env._G = env
     local registered
@@ -51,6 +56,7 @@ local function run(client)
             {kind = "spell", id = 133}, {kind = "item", id = 6948}, {kind = "macro", id = "Heal"},
             {kind = "macro", text = "/sit\n/wave"}, {kind = "system", id = "bags"},
             {kind = "system", id = "lfd"}, {kind = "toy", id = 1}, {kind = "mount", id = 0},
+            {kind = "system", id = "journal"},
         }},
     }}}, Message = function() end}
     registered("NoRushFlow", nrf)
@@ -61,19 +67,22 @@ local function run(client)
     for _, f in ipairs(frames) do if f.name == "NoRushFlowRing1" then button = f end end
     local attrs = button.attributes
     assert(attrs.useOnKeyDown == false and wraps[button][1] == "OnClick")
+    -- Forever offers only its micro menu: the bags entry is skipped there, the group finder kept.
     local expected = client == "Retail" and 8 or 5
     assert(attrs["nrf-n"] == expected, "entries " .. tostring(attrs["nrf-n"]))
     assert(attrs["nrf-t1"] == "spell")
     assert(attrs["nrf-v1"] == (client == "Retail" and 133 or "Fireball"))
     assert(attrs["nrf-v2"] == "item:6948" and attrs["nrf-k3"] == "macro" and attrs["nrf-v3"] == "Heal")
     assert(attrs["nrf-k4"] == "macrotext" and attrs["nrf-v4"] == "/sit\n/wave")
-    assert(attrs["nrf-k5"] == "macrotext" and attrs["nrf-v5"] == "/run ToggleAllBags()")
-    -- Forever has no LFDMicroButton entry (it uses LFGMicroButton), so the slot is skipped there.
+    assert(attrs["nrf-k5"] == "macrotext")
+    assert(attrs["nrf-v5"] == (client == "Retail" and "/run ToggleAllBags()" or "/click LFDMicroButton"))
     if client == "Retail" then
         assert(attrs["nrf-v6"] == "/click LFDMicroButton")
         assert(attrs["nrf-t7"] == "toy" and attrs["nrf-v7"] == 1)
         assert(attrs["nrf-v8"]:find("SummonByID%(0%)"))
     end
+    -- The adventure guide button is skipped while a function its OnClick calls is missing.
+    assert(attrs["nrf-t" .. (expected + 1)] == nil)
     assert(env["BINDING_NAME_CLICK NoRushFlowRing1:LeftButton"] == "Ring 1: Kampf")
 
     -- Restricted snippet on a handle that reads the cursor in normalised screen coordinates.

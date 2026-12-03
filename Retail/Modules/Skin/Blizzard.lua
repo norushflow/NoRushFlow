@@ -91,7 +91,9 @@ local function kind(child, parentKey)
     if child:IsObjectType("Button") then
         local label = child.GetText and child:GetText()
         -- A labelled "Close" button (SettingsPanel.CloseButton) is a normal button, not the X.
-        if (label == nil or label == "") and (parentKey == "CloseButton"
+        -- Parent keys vary: CloseButton, TopCloseButton (SplashFrame), ClosePanelButton.
+        local key = type(parentKey) == "string" and parentKey or ""
+        if (label == nil or label == "") and (key:find("CloseButton$") or key == "ClosePanelButton"
             or type(name) == "string" and name:find("CloseButton$")) then return "close" end
         if child:IsObjectType("CheckButton") and child.GetCheckedTexture and child:GetCheckedTexture() then
             -- Side tabs and profession buttons are CheckButtons too: with an icon they are not check boxes.
