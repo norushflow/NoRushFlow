@@ -164,10 +164,10 @@ function O.Step()
  end
  if not chosen then
   local missing=0;for _,row in ipairs(s.rows) do if not row.match then missing=missing+1 end end
-  stop(missing==0 and L["Alle fünf Runen passen zum Profil."] or L["Verfügbare Runen fertig. Nicht erkannt oder gesperrt: "]..missing..".");return
+  stop(missing==0 and L["Alle Runen passen zum Profil."] or L["Verfügbare Runen fertig. Nicht erkannt oder gesperrt: "]..missing..".");return
  end
  O.running.steps=O.running.steps+1
- if O.running.steps>5 then stop(L["Auswahl bitte prüfen; keine weiteren automatischen Versuche."]);return end
+ if O.running.steps>#s.rows then stop(L["Auswahl bitte prüfen; keine weiteren automatischen Versuche."]);return end
  local tx={config=id,node=chosen.node,entry=chosen.entry,spec=s.spec};O.pending=tx
  local staged=not chosen.choice or call(C_Traits,"SetSelection",id,chosen.node,chosen.entry)==true
  if staged and chosen.rank==0 then

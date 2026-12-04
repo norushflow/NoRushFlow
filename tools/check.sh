@@ -9,4 +9,5 @@ lua_bin=${WOW_LUA:-$(command -v luajit || command -v lua5.1 || command -v lua)}
 "$lua_bin" tests/test_forever_merchant.lua
 "$lua_bin" tests/test_rotation_presets.lua
 "$lua_bin" tests/test_ring.lua
+"$lua_bin" tests/test_omnium.lua
 python3 tools/package.py --check
