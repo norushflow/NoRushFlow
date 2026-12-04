@@ -450,6 +450,42 @@ function NRF.AuroraMenu(base)
         return button
     end
 
+    -- Move and remove buttons: the icon plate with a drawn chevron or cross in the theme colours.
+    -- Drawn lines instead of Blizzard textures, which turn into grey smudges once tinted.
+    local glyphs = {
+        up = {{-5, -3, 0, 3}, {0, 3, 5, -3}},
+        down = {{-5, 3, 0, -3}, {0, -3, 5, 3}},
+        remove = {{-5, 5, 5, -5}, {-5, -5, 5, 5}},
+    }
+
+    local function glyphState(button)
+        local enabled = not button.IsEnabled or button:IsEnabled()
+        local color = not enabled and P.disabled or button.auroraGlyphHover and P.amber or P.glyph
+        local r, g, b = rgba(color)
+        for _, line in ipairs(button.auroraGlyph) do line:SetColorTexture(r, g, b, enabled and 1 or .45) end
+    end
+
+    function style.Glyph(button, kind)
+        if not glyphs[kind] or not button.CreateLine then return end
+        style.Icon(button)
+        if not button.auroraGlyph then
+            button.auroraGlyph = {}
+            for index, points in ipairs(glyphs[kind]) do
+                local line = button:CreateLine(nil, "OVERLAY", nil, 3)
+                line:SetThickness(1.6)
+                line:SetStartPoint("CENTER", button, points[1], points[2])
+                line:SetEndPoint("CENTER", button, points[3], points[4])
+                button.auroraGlyph[index] = line
+            end
+            button:HookScript("OnEnter", function(self) self.auroraGlyphHover = true; glyphState(self) end)
+            button:HookScript("OnLeave", function(self) self.auroraGlyphHover = nil; glyphState(self) end)
+            button:HookScript("OnEnable", glyphState)
+            button:HookScript("OnDisable", glyphState)
+        end
+        glyphState(button)
+        return button
+    end
+
     -- Independent of the base as well: the HUD base would turn the check box into a button plate.
     -- Check boxes share the plate, rim and hover of the close button. The client still shows and
     -- hides the checked textures, so the state needs no hooks.

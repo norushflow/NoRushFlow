@@ -600,41 +600,11 @@ end
 
 -- Move and remove buttons. Forever: Blizzard's textures, larger and cropped to the glyph. Retail:
 -- the Aurora plate of the close button with a drawn glyph (chevron or cross) in the theme colours.
-local GLYPHS = {
-    up = {{-5, -3, 0, 3}, {0, 3, 5, -3}},
-    down = {{-5, 3, 0, -3}, {0, -3, 5, 3}},
-    remove = {{-5, 5, 5, -5}, {-5, -5, 5, 5}},
-}
-
-local function glyphState(b)
-    local P = Menu.Palette or {}
-    local color = not b:IsEnabled() and (P.disabled or {.4, .4, .4, 1})
-        or b.glyphHover and (P.amber or {1, .82, .4, 1}) or (P.glyph or {.74, .88, .83, 1})
-    local a = b:IsEnabled() and (color[4] or 1) or .45
-    for _, line in ipairs(b.glyph) do line:SetColorTexture(color[1], color[2], color[3], a) end
-end
-
 local function iconButton(parent, texture, onClick, glyph)
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(NATIVE and 26 or 22, NATIVE and 26 or 22)
     b:SetScript("OnClick", onClick)
-    if not NATIVE and b.CreateLine and Menu.Icon then
-        Menu.Icon(b)
-        b.glyph = {}
-        for index, points in ipairs(GLYPHS[glyph]) do
-            local line = b:CreateLine(nil, "OVERLAY", nil, 2)
-            line:SetThickness(1.6)
-            line:SetStartPoint("CENTER", b, points[1], points[2])
-            line:SetEndPoint("CENTER", b, points[3], points[4])
-            b.glyph[index] = line
-        end
-        b:HookScript("OnEnter", function(self) self.glyphHover = true; glyphState(self) end)
-        b:HookScript("OnLeave", function(self) self.glyphHover = nil; glyphState(self) end)
-        b:HookScript("OnEnable", glyphState)
-        b:HookScript("OnDisable", glyphState)
-        glyphState(b)
-        return b
-    end
+    if not NATIVE and Menu.Glyph and Menu.Glyph(b, glyph) then return b end
     b:SetNormalTexture(texture)
     b:SetPushedTexture((texture:gsub("%-Up$", "-Down")))
     b:SetDisabledTexture(texture)

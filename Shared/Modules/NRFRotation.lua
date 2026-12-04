@@ -987,9 +987,14 @@ local function listRow(pool, parent, index)
     return row
 end
 
-local function iconButton(parent, texture, tip)
+local function iconButton(parent, texture, tip, glyph)
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(22, 22)
+    -- Aurora: drawn chevron or cross. Tinted Blizzard textures turn into grey smudges.
+    if not NATIVE and Menu.Glyph and Menu.Glyph(b, glyph) then
+        tooltip(b, tip)
+        return b
+    end
     b:SetNormalTexture(texture)
     b:SetHighlightTexture(texture, "ADD")
     local normal, highlight = b:GetNormalTexture(), b:GetHighlightTexture()
@@ -1038,11 +1043,11 @@ local function stepRow(index)
     local mo = text(row, "small", C.muted)
     mo:SetPoint("LEFT", row.mouseover, "RIGHT", 0, 0)
     mo:SetText("MO")
-    row.up = iconButton(row, ICON_UP, tr("Nach oben", "Move up"))
+    row.up = iconButton(row, ICON_UP, tr("Nach oben", "Move up"), "up")
     row.up:SetPoint("LEFT", 284, 0)
-    row.down = iconButton(row, ICON_DOWN, tr("Nach unten", "Move down"))
+    row.down = iconButton(row, ICON_DOWN, tr("Nach unten", "Move down"), "down")
     row.down:SetPoint("LEFT", row.up, "RIGHT", 2, 0)
-    row.remove = iconButton(row, ICON_REMOVE, tr("Entfernen", "Remove"))
+    row.remove = iconButton(row, ICON_REMOVE, tr("Entfernen", "Remove"), "remove")
     row.remove:SetPoint("LEFT", row.down, "RIGHT", 4, 0)
     pools.step[index] = row
     reskin(row, "row")
@@ -1271,8 +1276,10 @@ local function drawSteps()
             end)
             row.up:SetEnabled(i > 1)
             row.down:SetEnabled(i < #draft)
-            row.up:SetAlpha(i > 1 and 1 or .35)
-            row.down:SetAlpha(i < #draft and 1 or .35)
+            if not row.up.auroraGlyph then
+                row.up:SetAlpha(i > 1 and 1 or .35)
+                row.down:SetAlpha(i < #draft and 1 or .35)
+            end
             for button, delta in pairs({[row.up] = -1, [row.down] = 1}) do
                 button:SetScript("OnClick", function()
                     local j = i + delta
