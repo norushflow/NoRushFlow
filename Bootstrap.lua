@@ -39,8 +39,9 @@ local legacy = {
             chars = "ALTM", bars = "AZEROTHBUDDYBARS", meter = "AZEROTHBUDDYMETERS",
             transmog = "AZEROTHBUDDYTRANSMOG", delves = "TIEFENBEGLEITER", omnium = "AZEROTHBUDDYOMNIUM",
             rotation = "NRFROTATION", rota = "NRFROTATION", ring = "NRFRING", rings = "NRFRING",
+            beacon = "NRFBEACON",
         },
-        help = "setup · ui · chars · bars · meter · transmog · delves · omnium · rotation · ring",
+        help = "setup · ui · chars · bars · meter · transmog · delves · omnium · rotation · ring · beacon",
     },
     Forever = {
         NRF = { "Foreverbuddy", "ForeverbuddyDB", "ForeverbuddyCharDB" },
@@ -51,8 +52,9 @@ local legacy = {
             chars = "FOREVERBUDDYCHARS", bars = "FOREVERBUDDYBARS", meter = "FOREVERBUDDYMETERS",
             transmog = "FOREVERBUDDYTRANSMOG", mail = "FOREVERBUDDYMAIL",
             consumables = "FOREVERBUDDYCONSUMABLES", rotation = "NRFROTATION", rota = "NRFROTATION", ring = "NRFRING", rings = "NRFRING",
+            beacon = "NRFBEACON",
         },
-        help = "setup · ui · chars · bars · meter · transmog · mail · consumables · rotation · ring",
+        help = "setup · ui · chars · bars · meter · transmog · mail · consumables · rotation · ring · beacon",
     },
 }
 
