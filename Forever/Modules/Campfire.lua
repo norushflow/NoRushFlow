@@ -1,6 +1,6 @@
 local addonName, Project = ...
--- Lagerfeuer: near a campfire Forever grants "Lagerfeuer in der Nähe" or "Lagervorteile". While one is active and the
--- player stands, a round campfire button glows at the top centre; a click sits down.
+-- Lagerfeuer: near a campfire Forever grants "Lagerfeuer in der Nähe". While it is active, the player stands and
+-- does not have "Lagervorteile" yet, a round campfire button glows at the top centre; a click sits down.
 -- Moving again brings the button back. Shift-drag moves it, /nrf lagerfeuer switches it.
 local de = GetLocale() == "deDE"
 local function tr(german, english) return de and german or english end
@@ -10,9 +10,8 @@ local _, NRF = ...
 local Campfire = {}
 NRF.Campfire = Campfire
 
--- Lagerfeuer in der Nähe (campfire nearby), Lagervorteile (camp benefits).
-local CAMP_AURAS = {1283391, 1229741}
-local IS_CAMP = {[1283391] = true, [1229741] = true}
+-- Lagerfeuer in der Nähe (campfire nearby), Lagervorteile (camp benefits, kept after leaving the fire).
+local NEARBY, BENEFITS = 1283391, 1229741
 local MEDIA = "Interface\\AddOns\\" .. addonName .. "\\Shared\\Media\\"
 local FALLBACK_ICON = "Interface\\Icons\\Spell_Fire_Fire"
 -- Forever look like the beacon: warm gold light, bronze rim, dark brown plate.
@@ -31,23 +30,26 @@ local function settings()
     return db
 end
 
--- Returns the icon of the first active campfire aura.
-function Campfire.Aura()
+local function playerAura(id)
     local auras = C_UnitAuras
     if auras and auras.GetPlayerAuraBySpellID then
-        for _, id in ipairs(CAMP_AURAS) do
-            local aura = auras.GetPlayerAuraBySpellID(id)
-            if type(aura) == "table" then return aura.icon or FALLBACK_ICON end
-        end
-        return
+        local aura = auras.GetPlayerAuraBySpellID(id)
+        return type(aura) == "table" and aura or nil
     end
     if auras and auras.GetAuraDataByIndex then
         for index = 1, 40 do
             local aura = auras.GetAuraDataByIndex("player", index, "HELPFUL")
             if type(aura) ~= "table" then return end
-            if public(aura.spellId) and IS_CAMP[aura.spellId] then return aura.icon or FALLBACK_ICON end
+            if public(aura.spellId) and aura.spellId == id then return aura end
         end
     end
+end
+
+-- Returns the icon while a campfire is nearby and its benefits are still missing.
+function Campfire.Aura()
+    if playerAura(BENEFITS) then return end
+    local aura = playerAura(NEARBY)
+    return aura and (aura.icon or FALLBACK_ICON) or nil
 end
 
 local function blocked()
@@ -177,7 +179,7 @@ local function create()
     return b
 end
 
--- Shows the button while the campfire buff is active and the player can sit down.
+-- Shows the button near a campfire while the player can sit down and still lacks the benefits.
 function Campfire.Update()
     local icon = settings().enabled and Campfire.Aura()
     if not icon then seated = false end

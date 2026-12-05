@@ -11,13 +11,16 @@ local function stub()
     end})
 end
 
-local aura, auraID, combat, emotes = nil, 1229741, false, {}
+local aura, auraID, benefits, combat, emotes = nil, 1283391, nil, false, {}
 local frames = {}
 local env = setmetatable({
     GetLocale = function() return "deDE" end,
     UIParent = stub(),
     CreateFrame = function() local f = stub() frames[#frames + 1] = f return f end,
-    C_UnitAuras = {GetPlayerAuraBySpellID = function(id) return id == auraID and aura or nil end},
+    C_UnitAuras = {GetPlayerAuraBySpellID = function(id)
+        if id == 1229741 then return benefits end
+        return id == auraID and aura or nil
+    end},
     InCombatLockdown = function() return combat end,
     UnitAffectingCombat = function() return combat end,
     IsMounted = function() return false end,
@@ -64,8 +67,17 @@ assert(button.shown)
 aura = nil
 fire("UNIT_AURA")
 assert(not button.shown)
--- "Lagerfeuer in der Nähe" counts too.
-auraID, aura = 1283391, {icon = 135805}
+-- With "Lagervorteile" there is nothing to sit down for, near the fire or far away.
+aura = {icon = 135805}
+fire("UNIT_AURA")
+assert(button.shown)
+benefits = {icon = 135805}
+fire("UNIT_AURA")
+assert(not button.shown and Campfire.Update() == false)
+aura = nil
+fire("UNIT_AURA")
+assert(not button.shown, "benefits alone never show the button")
+benefits, aura = nil, {icon = 135805}
 fire("UNIT_AURA")
 assert(button.shown)
 -- Switch off and on.
