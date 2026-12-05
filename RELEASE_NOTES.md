@@ -1,24 +1,19 @@
-# NoRushFlow 1.1.0
+# NoRushFlow 1.1.1
 
 Retail and Forever:
 
-- New beacon for waypoints: a light column above your destination with distance, arrival time and title. It follows quests, your own map pins and Zygor steps, matches the menu theme (Aurora, Dark, Gold; Forever gets its own gold-and-bronze look) and replaces Blizzard's doubled distance text. Settings with `/nrf beacon`.
-- Rotation editor: extra spells you have not learned yet are shown greyed out with "from level N". The window is now exactly as tall as the spellbook. Arrows and the remove cross are drawn instead of font glyphs.
-- Damage and healing meters: new "Combat only" mode. The button in the window header shows the current mode ("Always" / "Combat only"); also `/nrf meter kampf`. The windows stay visible for a few seconds after combat.
-- Also loads on the 12.2.0 test client.
+- Damage and healing meters: the "Combat only" button is now as wide as its label.
+- A running dungeon finder search no longer hides the queue eye behind the character portrait; it sits beside the micro menu.
 
 Retail:
 
-- Omnium Tome: updated for the rune tree of patch 12.1.7. All seven runes are listed, including Empowerment; runes not yet active show their icon greyed out.
-- Blizzard window skin: gossip and quest text no longer starts dark, the yellow area in the world map "Events" panel is gone, quest details in the world map quest log are readable again, and the world map close button is back.
+- New XP bar below the minimap: current XP, rested bonus and the XP of finished quests, with exact numbers in the tooltip.
+- Cast bars in the Aurora style: mint for casts, light blue for channels, amber for empowered casts.
+- The talking head is replaced by a quiet line of speaker and text at the top centre; the voice keeps playing.
+- The FPS text moves aside for the queue eye.
+- Setup: applying the NoRushFlow preset now sets up the layout in the same run with a single reload. This also replaces the NoRushFlow layout, so your changes to it are lost.
 
 Forever:
 
-- New: at a campfire a round "Sit down" button appears at the top centre. A click sits you down; it returns when you move. Shift-drag moves it, `/nrf lagerfeuer on|off|reset`.
-- New XP bar in the slim swing-timer style: current XP, rested bonus and the XP of finished quests in your log, with a short summary line and exact numbers in the tooltip. Blizzard's bar returns at the level cap.
-- Character overview: click a profession to make that character the profession mail recipient, click a name to make it the bank character. You can still change both in the mail window.
-- Profession mail uses the Blizzard look again; "Alchimie" is recognised correctly on German clients.
-- Consumables: one row of at most eight items per bar, the strongest usable item on the left.
-- NoRushFlow preset rebuilt from current settings.
-- Rotation: Restoration Shaman healing uses Riptide, Holy Priest healing uses Prayer of Mending.
-- Arcane Mage no longer shows four empty charge points.
+- Cast bars in the Forever look: dark brown, bronze rim, gold fill, green channels.
+- The campfire "Sit down" button no longer stays visible once you have the camp benefits.
