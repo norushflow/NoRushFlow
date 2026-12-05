@@ -219,6 +219,7 @@ function UI.Start()
     UI.Message(L["Version %s geladen. /nrf ui zeigt die Befehle."]:format(UI.VERSION))
 end
 local waitingForActionBars
+local setupExtra -- step run once when the setup completes (the preset), before the reload button
 local actionBarFailure = "Aktionsleisten 2 bis 4 wurden nicht bestätigt. Bitte die WoW-Optionen prüfen."
 
 local function finishSetup()
@@ -236,6 +237,9 @@ local function finishSetup()
     UI.GetCharacterSettings().welcomeVersion = UI.VERSION
     uiDB.enabled = true
     if NRF.DisableBuddyRotation() then UI.Message(L["BuddyRotation wurde deaktiviert, NoRushFlow enthält die Rotation. Gilt nach /reload."]) end
+    local extra = setupExtra
+    setupExtra = nil
+    if extra then pcall(extra) end
     UI.ShowSetupComplete()
 end
 
@@ -259,9 +263,12 @@ local function confirmActionBars(remaining)
 end
 
 -- Called only by the explicit setup button after displaying the overwrite warning.
-function UI.RunSetup()
+function UI.RunSetup(onComplete)
     if InCombatLockdown() then UI.Message(L["Bitte nach dem Kampf erneut versuchen."]); return end
-    if waitingForActionBars or not UI.EnableEditLayout() then return end
+    if waitingForActionBars then return end
+    setupExtra = nil
+    if not UI.EnableEditLayout() then return end
+    setupExtra = onComplete
     UI.CompleteEditLayoutSetup(function()
         if InCombatLockdown() then
             UI.Message(L["Bitte nach dem Kampf erneut versuchen."])

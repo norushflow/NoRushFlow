@@ -8,7 +8,7 @@ L["Aktionsleisten 2 bis 4 wurden nicht bestätigt. Bitte die WoW-Optionen prüfe
 L["Norushflow-Preset übernehmen"] = "Norushflow-Preset übernehmen"
 L["Übernehmen"] = "Übernehmen"
 L["Ohne Preset"] = "Ohne Preset"
-L["Die persönlichen NoRushFlow-Spielsettings überschreiben WoW-Optionen für Gameplay, Grafik, Audio und Netzwerk. Manche Änderungen können auch andere Charaktere betreffen. Danach wird die UI neu geladen. Möchtest du sie übernehmen?"] = "Die persönlichen NoRushFlow-Spielsettings überschreiben WoW-Optionen für Gameplay, Grafik, Audio und Netzwerk. Manche Änderungen können auch andere Charaktere betreffen. Danach wird die UI neu geladen. Möchtest du sie übernehmen?"
+L["Die persönlichen NoRushFlow-Spielsettings überschreiben WoW-Optionen für Gameplay, Grafik, Audio und Netzwerk. Manche Änderungen können auch andere Charaktere betreffen. Außerdem wird das Layout NoRushFlow ersetzt, eigene Änderungen daran gehen verloren. Danach die UI neu laden. Möchtest du sie übernehmen?"] = "Die persönlichen NoRushFlow-Spielsettings überschreiben WoW-Optionen für Gameplay, Grafik, Audio und Netzwerk. Manche Änderungen können auch andere Charaktere betreffen. Außerdem wird das Layout NoRushFlow ersetzt, eigene Änderungen daran gehen verloren. Danach die UI neu laden. Möchtest du sie übernehmen?"
 L["Norushflow-Preset: %d von %d Optionen bestätigt."] = "Norushflow-Preset: %d von %d Optionen bestätigt."
 L["Nicht lesbar: "] = "Nicht lesbar: "
 L["Abweichender Wert: "] = "Abweichender Wert: "

@@ -448,12 +448,12 @@ local function applyPreset()
     end
 
     -- Options written by addon code (action bars among them) stay tainted until a reload, and
-    -- Blizzard then blocks their action bar updates in combat. Reload right away; the status is
-    -- read back after login, when graphics options that affect one another have settled.
+    -- Blizzard then blocks their action bar updates in combat. The setup runs first and ends with
+    -- its reload button; the preset status is read back after login, when graphics options that
+    -- affect one another have settled. One reload covers the preset and the layout.
     local character = UI.GetCharacterSettings()
     character.norushflowPreset = true
     character.presetCheck = true
-    ReloadUI()
 end
 
 local function confirmPreset()
@@ -462,10 +462,10 @@ local function confirmPreset()
         return
     end
     StaticPopupDialogs["AZEROTHBUDDYUI_NORUSHFLOW_PRESET"] = {
-        text = L["Die persönlichen NoRushFlow-Spielsettings überschreiben WoW-Optionen für Gameplay, Grafik, Audio und Netzwerk. Manche Änderungen können auch andere Charaktere betreffen. Danach wird die UI neu geladen. Möchtest du sie übernehmen?"],
+        text = L["Die persönlichen NoRushFlow-Spielsettings überschreiben WoW-Optionen für Gameplay, Grafik, Audio und Netzwerk. Manche Änderungen können auch andere Charaktere betreffen. Außerdem wird das Layout NoRushFlow ersetzt, eigene Änderungen daran gehen verloren. Danach die UI neu laden. Möchtest du sie übernehmen?"],
         button1 = L["Übernehmen"],
         button2 = L["Ohne Preset"],
-        OnAccept = applyPreset,
+        OnAccept = function() UI.RunSetup(applyPreset) end,
         OnCancel = function()
             skipPreset()
             UI.welcome.presetButton:Hide()
