@@ -22,7 +22,8 @@ function M.Matches(group, itemID)
     return mask ~= nil and (profession == 0 or mask % (profession * 2) >= profession)
 end
 function NRF.LoadMail()
-    local style = Project.AuroraMenu(NRF.Style)
+    -- Blizzard look like the other Forever windows (Aurora is Retail only).
+    local style = Project.NativeMenu(NRF.Style)
     local db = NRF.db.mail
     -- Legacy recipients have no faction information: retain them for reference,
     -- but never silently assign them to either faction.

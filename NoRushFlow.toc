@@ -68,6 +68,7 @@ Forever\Modules\Skin\Merchant.lua
 Shared\Modules\Equipment.lua
 Shared\Modules\GroupDebuffs.lua
 Shared\Modules\Alerts.lua
+Shared\Modules\Beacon.lua
 Retail\Modules\UnitFrames\Units.lua
 Retail\Modules\NameplateQuestProgress.lua
 Retail\Modules\QuestSpace.lua

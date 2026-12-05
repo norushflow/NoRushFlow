@@ -53,8 +53,24 @@ local function isArt(texture)
     return false
 end
 
+-- Art holders that also carry buttons (WorldMapFrame.BorderFrame holds the X and the maximize
+-- button): only their textures fade, buttons and text stay. Plain art frames fade as a whole.
+local function fadeArt(object, depth)
+    if not isTable(object) then return end
+    local children = object.GetChildren and {object:GetChildren()} or {}
+    if depth > 3 or #children == 0 or not object.GetRegions then return fade(object) end
+    for _, region in ipairs({object:GetRegions()}) do
+        if UI.Public(region) and region.IsObjectType and region:IsObjectType("Texture") then fade(region) end
+    end
+    for _, child in ipairs(children) do
+        if UI.Public(child) and not (child.IsObjectType and child:IsObjectType("Button")) then
+            fadeArt(child, depth + 1)
+        end
+    end
+end
+
 local function stripArt(frame)
-    for _, key in ipairs(artKeys) do fade(frame[key]) end
+    for _, key in ipairs(artKeys) do fadeArt(frame[key], 1) end
     if frame.GetRegions then
         for _, region in ipairs({frame:GetRegions()}) do
             if UI.Public(region) and region.IsObjectType and region:IsObjectType("Texture") and isArt(region) then
@@ -202,11 +218,14 @@ local function deepPass(root)
 end
 
 -- Runs only while a deep window is open: process() shows it, and it hides itself once none is.
-local ticker, elapsed = CreateFrame("Frame"), 0
+-- Gossip and quest windows fill their scroll lists only after OnShow, and Blizzard writes the
+-- text in its dark parchment colour: a short burst repaints every frame so it never shows dark.
+local ticker, elapsed, burst = CreateFrame("Frame"), 0, 0
 ticker:Hide()
 ticker:SetScript("OnUpdate", function(self, dt)
     elapsed = elapsed + dt
-    if elapsed < .5 then return end
+    burst = burst - dt
+    if elapsed < .5 and burst <= 0 then return end
     elapsed = 0
     local open = false
     for frame in pairs(deep) do
@@ -337,6 +356,19 @@ function walk(frame, depth, budget)
     end
 end
 
+-- The world map's events page has a plain yellow fill at the bottom (a colour, no file or atlas),
+-- normally hidden under the parchment the skin fades. Only such unnamed BACKGROUND fills go.
+local function fadeEventsFill()
+    local events = isTable(QuestMapFrame) and QuestMapFrame.EventsFrame
+    if not isTable(events) or not events.GetRegions then return end
+    for _, region in ipairs({events:GetRegions()}) do
+        if UI.Public(region) and region.IsObjectType and region:IsObjectType("Texture") and nameOf(region) == ""
+            and region:GetDrawLayer() == "BACKGROUND" then
+            fade(region)
+        end
+    end
+end
+
 local function skinWindow(frame)
     if skinned[frame] then return end
     skinned[frame] = true
@@ -382,9 +414,11 @@ local function process(frame)
     end
     UI.Foreign(frame, function(f)
         if pages[f] then stripArt(f) else skinWindow(f) end
+        if f == WorldMapFrame then fadeEventsFill() end
         walk(f, 1, {left = 400})
         if deep[f] then
             deepPass(f)
+            burst = .6
             ticker:Show()
         end
         if f == GameMenuFrame or dialogs[f] then
@@ -420,6 +454,7 @@ local frames = {
     {"ItemInteractionFrame", "Blizzard_ItemInteractionUI"}, {"VoidStorageFrame", "Blizzard_VoidStorageUI"},
     {"PlayerChoiceFrame", "Blizzard_PlayerChoice"}, {"WeeklyRewardsFrame", "Blizzard_WeeklyRewards"},
     {"GenericTraitFrame", "Blizzard_GenericTraitUI"}, {"HousingDashboardFrame", "Blizzard_HousingDashboard"},
+    {"QuestMapFrame.DetailsFrame", "Blizzard_WorldMap"},
 }
 for index = 1, 13 do frames[#frames + 1] = {"ContainerFrame" .. index} end
 
@@ -429,10 +464,13 @@ local deepNames = {PlayerSpellsFrame = true, SpellBookFrame = true, ProfessionsF
     QuestFrame = true, GossipFrame = true, GuildFrame = true, ReputationFrame = true, TokenFrame = true,
     ["CharacterFrame.ReputationFrame"] = true, ["CharacterFrame.TokenFrame"] = true,
     ["ReputationFrame.ReputationDetailFrame"] = true, ReputationDetailFrame = true,
-    ["CharacterFrame.ReputationFrame.ReputationDetailFrame"] = true}
+    ["CharacterFrame.ReputationFrame.ReputationDetailFrame"] = true,
+    -- Quest details in the world map's quest log only: the map itself must keep its large tiles.
+    ["QuestMapFrame.DetailsFrame"] = true}
 
 -- Content pages of a window (no window frame of their own): only their art and controls are skinned.
 local pageNames = {["ReputationFrame"] = true, ["CharacterFrame.ReputationFrame"] = true,
+    ["QuestMapFrame.DetailsFrame"] = true,
     ["TokenFrame"] = true, ["CharacterFrame.TokenFrame"] = true}
 
 local function resolve(name)
@@ -460,6 +498,24 @@ end
 function Skin.Apply()
     for _, entry in ipairs(frames) do hookFrame(entry[1]) end
 end
+
+-- New page in an open gossip or quest window (no new OnShow): repaint right away.
+local pageEvents = CreateFrame("Frame")
+for _, event in ipairs({"GOSSIP_SHOW", "QUEST_GREETING", "QUEST_DETAIL", "QUEST_PROGRESS", "QUEST_COMPLETE"}) do
+    pcall(pageEvents.RegisterEvent, pageEvents, event)
+end
+local function repaintSoon()
+    for frame in pairs(deep) do
+        if frame:IsShown() then
+            burst = .6
+            ticker:Show()
+            return
+        end
+    end
+end
+-- Another quest in an open quest log or popup fills the same frames anew.
+if type(QuestInfo_Display) == "function" then hooksecurefunc("QuestInfo_Display", repaintSoon) end
+pageEvents:SetScript("OnEvent", repaintSoon)
 
 -- Dialog and menu buttons are created lazily by pools; skin them whenever the owner is shown again.
 local function hookTabs()
