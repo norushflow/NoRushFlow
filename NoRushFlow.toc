@@ -39,6 +39,7 @@ Retail\Modules\HUD\Style.lua
 Retail\Modules\HUD\Core.lua
 Retail\Modules\Setup\EditLayout.lua
 Retail\Modules\Tooltips.lua
+Retail\Modules\TalkingHead.lua
 Shared\Modules\Fonts.lua
 Retail\Modules\Skin\Blizzard.lua
 Forever\Locales\Menu\enUS.lua
