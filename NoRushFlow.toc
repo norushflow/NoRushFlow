@@ -74,6 +74,7 @@ Retail\Modules\UnitFrames\Units.lua
 Retail\Modules\NameplateQuestProgress.lua
 Retail\Modules\QuestSpace.lua
 Retail\Modules\Progress.lua
+Retail\Modules\XPBar.lua
 Retail\Modules\MinimapButtons.lua
 Retail\Modules\Castbars.lua
 Retail\Modules\ClassPower.lua
