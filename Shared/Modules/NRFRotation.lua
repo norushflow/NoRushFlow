@@ -437,15 +437,68 @@ local function mouseoverOptions(steps, friendlyOnly)
     return options
 end
 
-local function castSequence(steps, options, once, resetTarget)
+-- Channeled spells run only while no other line casts: every line of such a sequence gets [nochanneling],
+-- so a key press during the channel does nothing instead of cancelling it. Known channels by spell ID cover
+-- tooltips that are not loaded yet; the spell tooltip's "Channeled" cast line finds the rest.
+local CHANNELED = {[47540] = true, [15407] = true, [5143] = true, [257044] = true, [356995] = true, [113656] = true,
+    [64843] = true, [263165] = true, [205021] = true, [391528] = true, [48045] = true, [234153] = true,
+    [740] = true, [689] = true, [1120] = true, [755] = true, [10] = true, [5740] = true, [16914] = true,
+    [198590] = true, [212084] = true, [404977] = true, [443028] = true, [473728] = true, [51690] = true, [1261193] = true,
+    -- Forever ranks: a spell found by name carries the ID of the highest learned rank.
+    [17311] = true, [17312] = true, [17313] = true, [17314] = true, [18807] = true, [5144] = true, [5145] = true,
+    [8416] = true, [8417] = true, [10211] = true, [10212] = true, [25345] = true, [1240720] = true, [1240721] = true,
+    [1316995] = true, [699] = true, [709] = true, [7651] = true, [11699] = true, [11700] = true, [8288] = true,
+    [8289] = true, [11675] = true, [3698] = true, [3699] = true, [3700] = true, [11693] = true, [11694] = true,
+    [11695] = true, [5138] = true, [6226] = true, [11703] = true, [11704] = true, [6141] = true, [8427] = true,
+    [10185] = true, [10186] = true, [10187] = true, [6219] = true, [11677] = true, [11678] = true, [1949] = true,
+    [11683] = true, [11684] = true, [17401] = true, [17402] = true, [8918] = true, [9862] = true, [9863] = true,
+    [1510] = true, [14294] = true, [14295] = true, [605] = true, [10911] = true, [10912] = true, [12051] = true}
+local channelCache = {}
+local function isChanneled(name)
+    if not Bars.Text(name) then return false end
+    local cached = channelCache[name]
+    if cached ~= nil then return cached end
+    local info = C_Spell and Bars.Call(C_Spell.GetSpellInfo, name)
+    local id = Bars.Table(info) and Bars.Number(info.spellID) and info.spellID
+    if not id then return false end
+    if CHANNELED[id] then channelCache[name] = true return true end
+    local word = _G.SPELL_CAST_CHANNELED
+    local data = C_TooltipInfo and C_TooltipInfo.GetSpellByID and Bars.Call(C_TooltipInfo.GetSpellByID, id)
+    local lines = Bars.Table(data) and Bars.Table(data.lines) and data.lines
+    if not (lines and #lines > 0 and Bars.Text(word)) then return false end
+    local found = false
+    for _, line in ipairs(lines) do
+        if Bars.Table(line) then
+            local left, right = line.leftText, line.rightText
+            if (Bars.Text(left) and left:find(word, 1, true)) or (Bars.Text(right) and right:find(word, 1, true)) then
+                found = true
+            end
+        end
+    end
+    channelCache[name] = found
+    return found
+end
+
+-- "[a][b]" becomes "[a,nochanneling][b,nochanneling][nochanneling]" (the empty group keeps the default target).
+local function guarded(condition)
+    if condition == "" then return "[nochanneling]" end
+    return (condition:gsub("%]", ",nochanneling]")) .. "[nochanneling]"
+end
+
+-- native: the sequence runs as WoW's own /castsequence even without a shared target condition (its pointer
+-- only moves on after the spell was cast, so cast-time spells are not skipped); the assistant step is left out.
+local function castSequence(steps, options, once, resetTarget, guard, native)
     local names, condition = {}
     for i, step in ipairs(steps) do
         if (not not step.oncePerTarget) == once then
-            if step.assistant then
+            if step.assistant and native then
+                -- not part of a native sequence
+            elseif step.assistant then
                 if not resetTarget then return end
                 return nil, tr("Einzeltasten-Assistent: Für gemischte Folgen Reset Aus oder Kampf wählen, ohne 1×/Ziel für den Assistenten.",
                     "Single-Button Assistant: For mixed sequences, choose Off or Combat and leave once-per-target off for the assistant.")
             end
+            if not (step.assistant and native) then
             local current = options[i] or ""
             if condition and condition ~= current then
                 if not resetTarget then return end
@@ -459,12 +512,14 @@ local function castSequence(steps, options, once, resetTarget)
             for _ = 1, once and 1 or (step.repeats or 1) do
                 names[#names + 1] = step.castName or step.name
             end
+            end
         end
     end
-    if #names == 0 or (not resetTarget and condition == "") then return end
+    if #names == 0 or (not resetTarget and condition == "" and not native) then return end
     if once then names[#names + 1] = "null" end
-    if condition ~= "" then condition = condition .. "[] " end
-    local reset = resetTarget and "reset=target " or ""
+    if guard then condition = guarded(condition) .. " "
+    elseif condition ~= "" then condition = condition .. "[] " end
+    local reset = resetTarget and "reset=target " or native and "reset=combat " or ""
     return "/castsequence " .. condition .. reset .. table.concat(names, ", ")
 end
 
@@ -530,8 +585,9 @@ end
 
 -- Macro line for a ground spell, once per target or fight: totems such as Surging Totem can be moved
 -- again without a cooldown, and a plain /cast would take every press and stall the sequence.
-local function groundLine(name, condition)
+local function groundLine(name, condition, guard)
     local combat = (condition or ""):find("^%[combat") and "combat," or ""
+    if guard then combat = combat .. "nochanneling," end
     return "/castsequence [" .. combat .. "@" .. isGround(name) .. "] reset=target/combat "
         .. groundCastName(name) .. ", null"
 end
@@ -553,21 +609,27 @@ local function launcher(record, options)
     local key, steps, mode = record.key, record.steps, record.resetMode
     local fallback = macroSpellName(record.fallback)
     local priority = priorityNames(record.priority)
-    local opening, problem = castSequence(steps, options, true, true)
+    -- A channeled spell anywhere in the sequence, its cooldowns or the fallback guards all lines.
+    local guard = isChanneled(fallback)
+    for _, name in ipairs(priority) do guard = guard or isChanneled(name) end
+    for _, step in ipairs(steps) do guard = guard or (not step.assistant and isChanneled(step.castName or step.name)) end
+    local nc = guard and "nochanneling" or nil
+    local opening, problem = castSequence(steps, options, true, true, guard)
     if problem then return nil, problem end
     local lines = {}
     if record.attack == "melee" then
         lines[1] = "/startattack [harm,nodead]"
     elseif record.attack == "ranged" then
         local autoShot = macroSpellName(75)
-        if autoShot then lines[1] = "/cast [harm,nodead] !" .. autoShot end
+        if autoShot then lines[1] = "/cast [harm,nodead" .. (nc and ",nochanneling" or "") .. "] !" .. autoShot end
     end
     if opening then lines[#lines + 1] = opening end
     -- Cooldowns first: a ready one takes the global cooldown, otherwise the line fails quietly.
     local first, count = #lines + 1, 0
-    local priorityCondition = record.combatPriority and "[combat,harm,nodead] " or ""
+    local priorityCondition = record.combatPriority and "[combat,harm,nodead" .. (nc and ",nochanneling" or "") .. "] "
+        or nc and "[nochanneling] " or ""
     for _, name in ipairs(priority) do
-        lines[#lines + 1] = isGround(name) and groundLine(name, priorityCondition)
+        lines[#lines + 1] = isGround(name) and groundLine(name, priorityCondition, guard)
             or "/cast " .. priorityCondition .. name
         count = count + 1
     end
@@ -580,7 +642,7 @@ local function launcher(record, options)
             local name = step.castName or step.name
             if not placed[name] then
                 placed[name] = true
-                lines[#lines + 1] = groundLine(name)
+                lines[#lines + 1] = groundLine(name, nil, guard)
                 count = count + 1
             end
         else
@@ -591,14 +653,14 @@ local function launcher(record, options)
     steps, options = rest, restOptions
     local cycle
     if #steps == 1 and steps[1].assistant then
-        local condition = options[1] and options[1] .. "[] " or ""
+        local condition = guard and guarded(options[1] or "") .. " " or options[1] and options[1] .. "[] " or ""
         cycle = "/cast " .. condition .. steps[1].name
     elseif mode == "target" then
-        cycle, problem = castSequence(steps, options, false, true)
+        cycle, problem = castSequence(steps, options, false, true, guard)
         if problem then return nil, problem end
-    elseif mode == "none" then
+    elseif mode == "none" or record.native then
         -- A shared mouseover condition lets WoW advance only after each successful cast.
-        cycle = castSequence(steps, options, false, false)
+        cycle = castSequence(steps, options, false, false, guard, record.native)
         if cycle and #cycle + (opening and #opening + 1 or 0) > 255 then cycle = nil end
     end
     if cycle then
@@ -606,14 +668,15 @@ local function launcher(record, options)
     elseif mode ~= "target" then
         for _, step in ipairs(steps) do
             if not step.oncePerTarget then
-                lines[#lines + 1] = "/click " .. sequenceButtonName(key)
+                lines[#lines + 1] = "/click " .. (guard and "[nochanneling] " or "") .. sequenceButtonName(key)
                 break
             end
         end
     end
     if fallback and #lines > 0 then
-        local condition = record.combatPriority and "[harm,nodead] " or ""
-        lines[#lines + 1] = isGround(fallback) and groundLine(fallback, condition) or "/cast " .. condition .. fallback
+        local condition = record.combatPriority and "[harm,nodead" .. (nc and ",nochanneling" or "") .. "] "
+            or nc and "[nochanneling] " or ""
+        lines[#lines + 1] = isGround(fallback) and groundLine(fallback, condition, guard) or "/cast " .. condition .. fallback
     end
     local body = table.concat(lines,"\n")
     -- Priority lines need the quiet prefix; drop the last ones until the macro fits.
@@ -724,8 +787,7 @@ local function applySequence(record, body, options)
     end
     local runner = runners[key]
     if runner then
-        local click = "/click " .. sequenceButtonName(key)
-        runner.rotationBody = body:find(click, 1, true) and body or nil
+        runner.rotationBody = body:find(sequenceButtonName(key), 1, true) and body or nil
         queueIconRefresh()
     end
     return body

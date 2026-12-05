@@ -393,6 +393,7 @@ do
     env.C_Spell = { GetSpellInfo = function(id)
         if id == totemID or id == totemName then return { name = totemName, iconID = 7, spellID = totemID } end
         if id == rainID then return { name = rainName, iconID = 8, spellID = rainID } end
+        if id == "Gedankenschinden" or id == 15407 then return { name = "Gedankenschinden", iconID = 9, spellID = 15407 } end
         if id == assistantID then return { name = assistantName, iconID = 42 } end
     end }
     local assistant = addon.GetRotationSpells()[1]
@@ -428,6 +429,9 @@ do
         { key = "NRFRot4", label = "Totem", resetMode = "none", combatPriority = true, priority = { totemID },
             steps = { {name = "Zorn"}, {name = totemName} } },
         { key = "NRFRot5", label = "Totem step", resetMode = "none", steps = { {name = totemName}, {name = "Zorn"} } },
+        { key = "NRFRot6", label = "Channel", resetMode = "none", steps = { {name = "Zorn"}, {name = "Gedankenschinden"} } },
+        { key = "NRFRot7", label = "Channel target reset", resetMode = "target", priority = { totemID },
+            steps = { {name = "Zorn"}, {name = "Gedankenschinden", repeats = 2} } },
     }
     addon.InitializeRotation()
     assert(macros.NRFRot1.body:find("/cast " .. assistantName, 1, true))
@@ -443,6 +447,13 @@ do
     assert(select(2, body:gsub(rainName, "")) == 1, "a spell both cooldown and step gets one line")
     assert(macros.NRFRot5.body:find("/castsequence [@player] reset=target/combat " .. rainName .. ", null", 1, true),
         "a ground step gets its own line")
+    -- A channeled spell keeps its channel: every other line waits for it with [nochanneling].
+    assert(macros.NRFRot6.body:find("/click [nochanneling] NRFSequenceNRFRot6", 1, true), macros.NRFRot6.body)
+    assert(secureButtons.NRFSequenceNRFRot6.rotationBody == macros.NRFRot6.body)
+    local channel = macros.NRFRot7.body
+    assert(channel:find("[nochanneling] reset=target Zorn, Gedankenschinden, Gedankenschinden", 1, true), channel)
+    assert(channel:find("/castsequence [nochanneling,@player] reset=target/combat " .. rainName, 1, true), channel)
+    assert(not macros.NRFRot5.body:find("nochanneling", 1, true), "plain sequences stay unguarded")
     for _, key in ipairs({"NRFRot4", "NRFRot5"}) do
         local runner = secureButtons["NRFSequence" .. key]
         assert(runner.count == 1 and runner.step1 == "Zorn", "the sequence button skips ground steps")

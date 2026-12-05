@@ -68,7 +68,7 @@ do
     local function learn(template, names, known)
         assert(#template.cycle >= 1 and #template.cycle <= 9)
         assert(#(template.once or {}) <= 3 and #(template.cd or {}) <= 2)
-        for _, list in ipairs({template.cycle, template.once or {}, template.cd or {}}) do
+        for _, list in ipairs({template.cycle, template.once or {}, template.cd or {}, template.priority or {}}) do
             for _, entry in ipairs(list) do
                 for _, spell in ipairs(type(entry) == "table" and entry or {entry}) do
                     assert(type(spell) == "number" and spell > 0)
@@ -107,7 +107,8 @@ do
                     local cooldowns = template.cd or {}
                     local opener = #(template.once or {})
                     local assistantCount = client == "Retail" and 1 or 0
-                    assert(not damage.fallback and not damage.priority)
+                    -- Only templates with priority spells put them in front of the sequence.
+                    assert(not damage.fallback and (damage.priority and #damage.priority or 0) == #(template.priority or {}))
                     assert(#damage.steps == #template.cycle + opener + #cooldowns + assistantCount)
                     for i, cooldown in ipairs(cooldowns) do
                         local id = type(cooldown) == "table" and cooldown[1] or cooldown

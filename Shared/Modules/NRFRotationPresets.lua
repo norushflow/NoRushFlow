@@ -69,7 +69,9 @@ Retail = {
         start = {cycle = {{116, 133, 30451}, 319836}},
         [62] = {cd = {365350, 321507}, cycle = {30451, 5143, 44425}},
         [63] = {cd = {190319}, cycle = {{431044, 133}, 108853, 11366}},
-        [64] = {cd = {{1247777, 205021}}, cycle = {{431044, 116}, 30455, 44614}},
+        -- Frost: a weighted filler only. Frostbolt (or Frostfire Bolt) builds Freezing and icicles, Flurry into
+        -- Ice Lances shatters. Priority lines and a native /castsequence did not work in the client test.
+        [64] = {cycle = {{431044, 116, x = 3}, 44614, {30455, x = 2}}},
     },
     WARLOCK = {
         start = {cycle = {686, 172}},
@@ -327,6 +329,16 @@ local function buildSteps(template, mouseover, attack)
     if #steps > 0 and (attack or not steps[#steps].oncePerTarget) then return steps end
 end
 
+-- Spells that fire first on every press when ready: known active spells only.
+local function buildPriority(template)
+    local ids = {}
+    for _, entry in ipairs(template.priority or {}) do
+        local id = firstKnown(entry, true)
+        if id then ids[#ids + 1] = id end
+    end
+    return #ids > 0 and ids or nil
+end
+
 local function signature(want)
     local parts = {want.label}
     for _, s in ipairs(want.steps) do
@@ -335,6 +347,8 @@ local function signature(want)
             .. (s.castName and ":cast:" .. s.castName or "")
     end
     if want.attack then parts[#parts + 1] = want.attack end
+    if want.native then parts[#parts + 1] = "native" end
+    if want.priority then parts[#parts + 1] = "p:" .. table.concat(want.priority, ",") end
     return table.concat(parts, "|")
 end
 
@@ -369,7 +383,8 @@ local function wanted()
             steps[#steps + 1] = {name = assistant.name, icon = assistant.icon, assistant = assistant.assistant,
                 mouseover = template.mouseover}
         end
-        result.damage = {label = label, steps = steps, resetMode = "combat", attack = attack}
+        result.damage = {label = label, steps = steps, resetMode = "combat", attack = attack,
+            priority = buildPriority(template), native = template.native}
     end
     if heal then
         steps = buildSteps(heal, true)
@@ -408,11 +423,11 @@ local function report()
     if template.heal then own[2] = heal end
     local missing, later, invalid, seen = {}, {}, {}, {}
     for _, t in ipairs(own) do
-        for _, group in ipairs({"once", "cycle", "cd"}) do
+        for _, group in ipairs({"once", "cycle", "cd", "priority"}) do
             for _, entry in ipairs(t[group] or {}) do
                 local ids = type(entry) == "table" and entry or {entry}
                 local key = table.concat(ids, "/")
-                if not seen[key] and not firstKnown(entry, group == "cd") then
+                if not seen[key] and not firstKnown(entry, group == "cd" or group == "priority") then
                     local name
                     for _, id in ipairs(ids) do name = name or spellName(id) end
                     local level = name and laterLevel(ids)
@@ -514,7 +529,8 @@ local function refresh()
             local sig = signature(want)
             if record and not record.presetCustom and (record.presetSig ~= sig or record.resetMode ~= want.resetMode) then
                 record.label, record.steps, record.resetMode = want.label, want.steps, want.resetMode
-                record.fallback, record.priority, record.combatPriority = nil, nil, nil
+                record.fallback, record.priority, record.combatPriority = nil, want.priority, nil
+                record.native = want.native
                 record.attack = want.attack
                 record.presetSig = sig
                 local problem = api.sync(record)
@@ -524,7 +540,8 @@ local function refresh()
                 local key = slotKey(slot, records)
                 if key then
                     record = {label = want.label, steps = want.steps, key = key, resetMode = want.resetMode,
-                        preset = slot, presetSig = sig, attack = want.attack}
+                        preset = slot, presetSig = sig, attack = want.attack, priority = want.priority,
+                        native = want.native}
                     records[#records + 1] = record
                     local problem = api.sync(record)
                     if problem then
