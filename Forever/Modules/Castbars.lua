@@ -4,6 +4,18 @@ local _, UI = ...
 local Style = UI.Style
 -- Do not instantiate Blizzard's CastingBarMixin in addon execution: it branches
 -- on restricted interruptibility/timestamps. Native duration widgets handle time.
+-- Forever look like the XP bar and the campfire button: dark brown well, bronze rim, gold fill with a warm
+-- amber start, green for channels, ember for empowered casts and a thin light spark.
+local GOLD, AMBER, EMBER, RIM = {1, .82, .44}, {.93, .58, .34}, {.93, .50, .30}, {.80, .60, .32}
+local CHANNEL = {.51, .84, .44}
+local function paint(fill, color, from)
+    fill:SetStatusBarColor(color[1], color[2], color[3], 1)
+    local texture = fill:GetStatusBarTexture()
+    if texture and texture.SetGradient and CreateColor then
+        local start = from or color
+        texture:SetGradient("HORIZONTAL", CreateColor(start[1], start[2], start[3], 1), CreateColor(color[1], color[2], color[3], 1))
+    end
+end
 function UI.CreateCastBar(parent, unit, width, height)
     height = height or 18
     local frame = CreateFrame("Frame", nil, parent)
@@ -13,15 +25,18 @@ function UI.CreateCastBar(parent, unit, width, height)
     frame.fill = CreateFrame("StatusBar", nil, frame)
     frame.fill:SetPoint("TOPLEFT", 2, -2)
     frame.fill:SetPoint("BOTTOMRIGHT", -2, 2)
-    Style.Bar(frame.fill)
-    -- Classic Blizzard cast bar: black well, gold frame, yellow fill, additive spark.
-    frame.background:SetColorTexture(0, 0, 0, .78)
-    frame:SetBackdropBorderColor(unpack(Style.Color.gold))
-    frame.fill:SetStatusBarColor(1, .7, 0)
-    frame.spark = frame.fill:CreateTexture(nil, "OVERLAY")
-    frame.spark:SetTexture("Interface\\CastingBar\\UI-CastingBar-Spark")
-    frame.spark:SetBlendMode("ADD")
-    frame.spark:SetSize(height * 1.6, height * 2.4)
+    frame.fill:SetStatusBarTexture(Style.WHITE)
+    frame.background:SetColorTexture(.048, .035, .024, .94)
+    frame:SetBackdropBorderColor(RIM[1], RIM[2], RIM[3], .95)
+    paint(frame.fill, GOLD, AMBER)
+    local sheen = frame.fill:CreateTexture(nil, "OVERLAY")
+    sheen:SetPoint("TOPLEFT")
+    sheen:SetPoint("TOPRIGHT")
+    sheen:SetHeight(1)
+    sheen:SetColorTexture(1, 1, 1, .14)
+    frame.spark = frame.fill:CreateTexture(nil, "OVERLAY", nil, 2)
+    frame.spark:SetColorTexture(1, .95, .80, .9)
+    frame.spark:SetSize(2, height)
     frame.spark:SetPoint("CENTER", frame.fill:GetStatusBarTexture(), "RIGHT", 0, 0)
     local overlay = CreateFrame("Frame", nil, frame)
     overlay:SetAllPoints(frame)
@@ -46,7 +61,9 @@ function UI.CreateCastBar(parent, unit, width, height)
         -- A duration may itself be secret. Forward it without a boolean test.
         frame.fill:SetTimerDuration(duration, Enum.StatusBarInterpolation.Immediate,
             channel and not empowered and Enum.StatusBarTimerDirection.RemainingTime or Enum.StatusBarTimerDirection.ElapsedTime)
-        if channel then frame.fill:SetStatusBarColor(0, 1, 0) else frame.fill:SetStatusBarColor(1, .7, 0) end
+        if channel and empowered then paint(frame.fill, EMBER, AMBER)
+        elseif channel then paint(frame.fill, CHANNEL)
+        else paint(frame.fill, GOLD, AMBER) end
         frame.label:SetText(name)
         frame:Show()
     end
