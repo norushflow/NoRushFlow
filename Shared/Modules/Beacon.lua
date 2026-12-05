@@ -14,7 +14,14 @@ NRF.Beacon = Beacon
 
 local MEDIA = "Interface\\AddOns\\" .. addonName .. "\\Shared\\Media\\"
 local FONT = MEDIA .. "Inter-SemiBold.ttf"
-local THEMES = {auto = true, aurora = true, dark = true, gold = true}
+local THEMES = {auto = true, aurora = true, dark = true, gold = true, forever = true}
+-- Forever look: the Forever HUD and Blizzard menus there. Gold light, bronze rim, warm dark brown,
+-- Blizzard's own font. Same keys as the Aurora colours.
+local FOREVER = {
+    mint = {1, .82, .44, 1}, frost = {1, .93, .72, 1}, ember = {.93, .58, .34, 1}, amber = {1, .82, .44, 1},
+    rimBright = {.80, .60, .32, 1}, night = {.048, .035, .024, .96}, ink = {1, .96, .86, 1},
+    muted = {.78, .72, .60, 1},
+}
 local PULSE_TIME, TEXT_INTERVAL, FOCUS_RADIUS = 2.2, .1, 160
 local STATE = Enum and Enum.NavigationState or {}
 local INVALID, OCCLUDED, IN_RANGE, DISABLED =
@@ -47,7 +54,9 @@ end
 -- "auto" follows the menu variant chosen in the setup; Forever menus have none and use Aurora.
 function Beacon.ThemeName()
     local name = settings().theme
-    if name == "auto" then name = Project.auroraVariant or "aurora" end
+    if name == "auto" then
+        name = Project.client == "Forever" and "forever" or Project.auroraVariant or "aurora"
+    end
     return name
 end
 
@@ -166,11 +175,16 @@ end
 
 function Beacon.ApplyTheme()
     if not root then return end
-    local c = Project.AuroraColors(Beacon.ThemeName())
+    local name = Beacon.ThemeName()
+    local c = name == "forever" and FOREVER or Project.AuroraColors(name)
+    -- Forever uses Blizzard's font like its menus, Aurora the shipped Inter.
+    local font = name == "forever" and (GameFontNormal and GameFontNormal:GetFont() or STANDARD_TEXT_FONT) or FONT
+    for _, entry in ipairs({{parts.distance, 12, GameFontNormal}, {parts.title, 11, GameFontNormalSmall}}) do
+        if not (font and entry[1]:SetFont(font, entry[2], "")) and entry[3] then entry[1]:SetFontObject(entry[3]) end
+    end
     parts.colors = c
     tint(parts.beam, c.mint, .55)
     tint(parts.beamCore, c.frost, .65)
-    tint(parts.drop, c.mint, .5)
     tint(parts.glow, c.ember, .40)
     tint(parts.halo, c.amber, .35)
     tint(parts.ring, c.rimBright, 1)
@@ -202,12 +216,6 @@ local function build()
     parts.beam:SetPoint("BOTTOM", root, "CENTER", 0, 2)
     parts.beamCore = texture(root, "BeaconBeam.tga", "BACKGROUND", 2, 10, 210, true)
     parts.beamCore:SetPoint("BOTTOM", root, "CENTER", 0, 2)
-    -- Map pins (Zygor steps) have no height; the game puts them at the player's height. The true
-    -- destination lies straight below, so for them the light also falls to the ground.
-    parts.drop = texture(root, "BeaconBeam.tga", "BACKGROUND", 1, 14, 400, true)
-    parts.drop:SetTexCoord(0, 1, 1, 0)
-    parts.drop:SetPoint("TOP", root, "CENTER", 0, -2)
-    parts.drop:Hide()
     parts.glow = texture(root, "BeaconGlow.tga", "BACKGROUND", 3, 70, 70, true)
     parts.glow:SetPoint("CENTER")
     parts.halo = texture(root, "BeaconGlow.tga", "BORDER", 1, 30, 30, true)
@@ -232,7 +240,6 @@ local function build()
     info:SetPoint("TOP", root, "BOTTOM", 0, -2)
     parts.info = info
     parts.distance = info:CreateFontString(nil, "OVERLAY")
-    if not parts.distance:SetFont(FONT, 12, "") then parts.distance:SetFontObject(GameFontNormal) end
     parts.distance:SetShadowOffset(1, -1)
     parts.distance:SetShadowColor(0, 0, 0, .9)
     parts.distance:SetPoint("TOP", info, "TOP", 0, -3)
@@ -249,7 +256,6 @@ local function build()
     parts.lineRight:SetPoint("TOPLEFT", parts.textPlate, "BOTTOM", 0, 0)
     parts.lineRight:SetPoint("TOPRIGHT", parts.textPlate, "BOTTOMRIGHT", 0, 0)
     parts.title = info:CreateFontString(nil, "OVERLAY")
-    if not parts.title:SetFont(FONT, 11, "") then parts.title:SetFontObject(GameFontNormalSmall) end
     parts.title:SetShadowOffset(1, -1)
     parts.title:SetShadowColor(0, 0, 0, .9)
     parts.title:SetPoint("TOP", parts.textPlate, "BOTTOM", 0, -4)
@@ -264,7 +270,6 @@ end
 
 local nav, elapsedText, pulse, focus = nil, 0, 0, 0
 local lastDistance, lastTime, speed = nil, nil, 0
-local mapPin = false
 
 -- Screen offset of the navigation frame from the screen centre, in UIParent units.
 local function screenOffset()
@@ -275,8 +280,25 @@ local function screenOffset()
     return x * ratio - cx, y * ratio - cy
 end
 
+-- A newly placed map pin becomes the target when nothing else is tracked. Retail does this itself;
+-- Forever does not (and has no USER_WAYPOINT_UPDATED event). Each pin is adopted only once, so
+-- untracking it by hand sticks.
+local adoptedPin
+local function adoptPin()
+    if not call(C_Map, "HasUserWaypoint") then adoptedPin = nil return end
+    local point = call(C_Map, "GetUserWaypoint")
+    local key = type(point) == "table" and point.position
+        and tostring(point.uiMapID) .. ":" .. tostring(point.position.x) .. ":" .. tostring(point.position.y)
+    if not key or key == adoptedPin then return end
+    adoptedPin = key
+    if call(C_SuperTrack, "IsSuperTrackingUserWaypoint") then return end
+    local quest = call(C_SuperTrack, "GetSuperTrackedQuestID")
+    if type(quest) == "number" and quest > 0 then return end
+    call(C_SuperTrack, "SetSuperTrackedUserWaypoint", true)
+end
+Beacon.AdoptPin = adoptPin
+
 local function updateText(now)
-    mapPin = call(C_SuperTrack, "IsSuperTrackingUserWaypoint") and true or false
     local distance = call(C_Navigation, "GetDistance")
     local text = Beacon.FormatDistance(distance)
     if text and type(distance) == "number" then
@@ -301,7 +323,13 @@ local function onUpdate(_, delta)
     if not nav then return end
     local now = GetTime()
     local state = call(C_Navigation, "GetTargetState")
-    if state == INVALID or state == DISABLED then root:SetAlpha(0) return end
+    -- Forever reports state 0 (invalid) even for a valid target; the screen position decides there.
+    -- Retail keeps Blizzard's rule (valid state and screen position, as its own marker does).
+    local valid = state ~= DISABLED and (Project.client == "Forever" or state ~= INVALID)
+    if valid and C_Navigation.HasValidScreenPosition then
+        valid = call(C_Navigation, "HasValidScreenPosition") and true or false
+    end
+    if not valid then root:SetAlpha(0) return end
     local clamped = call(C_Navigation, "WasClampedToScreen") and true or false
     local arrived = state == IN_RANGE
     local occluded = state == OCCLUDED
@@ -314,13 +342,6 @@ local function onUpdate(_, delta)
     local beamAlpha = (clamped or arrived) and 0 or (occluded and .5 or 1)
     parts.beam:SetAlpha(beamAlpha * (.45 + wave * .15))
     parts.beamCore:SetAlpha(beamAlpha * (.55 + wave * .2))
-    if mapPin and beamAlpha > 0 then
-        parts.drop:SetHeight(math.max(120, (UIParent:GetHeight() or 800) * .6 / (db.scale or 1)))
-        parts.drop:SetAlpha(beamAlpha * (.5 + wave * .15))
-        parts.drop:Show()
-    else
-        parts.drop:Hide()
-    end
     parts.glow:SetAlpha(arrived and .2 or .4)
 
     local dx, dy = screenOffset()
@@ -394,7 +415,7 @@ end
 
 local events = CreateFrame("Frame")
 for _, event in ipairs({"PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "NAVIGATION_FRAME_CREATED",
-    "NAVIGATION_FRAME_DESTROYED", "SUPER_TRACKING_CHANGED", "ADDON_LOADED"}) do
+    "NAVIGATION_FRAME_DESTROYED", "SUPER_TRACKING_CHANGED", "USER_WAYPOINT_UPDATED", "ADDON_LOADED"}) do
     pcall(events.RegisterEvent, events, event)
 end
 events:SetScript("OnEvent", function(_, event, name)
@@ -403,9 +424,17 @@ events:SetScript("OnEvent", function(_, event, name)
         return
     end
     if event == "PLAYER_LOGIN" then hookZygor() end
+    if event == "USER_WAYPOINT_UPDATED" and settings().enabled then adoptPin() end
     if event == "SUPER_TRACKING_CHANGED" then lastDistance, speed = nil, 0 end
     Beacon.Refresh()
 end)
+
+-- Forever: no pin event, so a light check twice a second picks up a new pin.
+if C_Timer and C_Timer.NewTicker and Project.client == "Forever" then
+    C_Timer.NewTicker(.5, function()
+        if settings().enabled then adoptPin() end
+    end)
+end
 
 local function say(text) (NRF.Message or print)(text) end
 local function onOff(value) return value and tr("an", "on") or tr("aus", "off") end
@@ -419,12 +448,62 @@ local function status()
         say(tr("Dieser Client bietet keine Navigation (C_Navigation); der Beacon bleibt aus.",
             "This client has no navigation (C_Navigation); the beacon stays off."))
     end
-    say("/nrf beacon on · off · theme auto|aurora|dark|gold · scale 0.5-2 · zygor on|off · blizzard on|off")
+    say("/nrf beacon on · off · theme auto|aurora|dark|gold|forever · scale 0.5-2 · zygor on|off · blizzard on|off")
+end
+
+-- /nrf beacon debug: navigation state and a visible attempt to set the current Zygor step.
+local function debug()
+    local function show(...)
+        local parts = {}
+        for i = 1, select("#", ...) do parts[#parts + 1] = tostring((select(i, ...))) end
+        say(table.concat(parts, " · "))
+    end
+    -- Which navigation functions this client has at all (Forever lacks some of Retail's).
+    for _, name in ipairs({"C_Navigation", "C_SuperTrack"}) do
+        local api, keys = _G[name], {}
+        if type(api) == "table" then for key in pairs(api) do keys[#keys + 1] = key end end
+        table.sort(keys)
+        show(name, table.concat(keys, ", "))
+    end
+    show("nav", call(C_Navigation, "GetFrame") ~= nil, "state", call(C_Navigation, "GetTargetState"),
+        "pin", call(C_Map, "HasUserWaypoint"), "tracking", call(C_SuperTrack, "IsSuperTrackingUserWaypoint"))
+    if call(C_Map, "HasUserWaypoint") then
+        local ok, err = pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true)
+        show("track pin", ok and "ok" or err)
+        C_Timer.After(.5, function()
+            show("after .5 s: tracking", call(C_SuperTrack, "IsSuperTrackingUserWaypoint"),
+                "state", call(C_Navigation, "GetTargetState"), "distance", call(C_Navigation, "GetDistance"),
+                "screen", call(C_Navigation, "HasValidScreenPosition"))
+            Beacon.Refresh()
+        end)
+    end
+    local point = call(C_Map, "GetUserWaypoint")
+    if type(point) == "table" and point.position then
+        show("pin map", point.uiMapID, "x", point.position.x, "y", point.position.y)
+    end
+    local pointer = type(ZGV) == "table" and ZGV.Pointer
+    local waypoint = type(pointer) == "table" and type(pointer.ArrowFrame) == "table" and pointer.ArrowFrame.waypoint
+    show("zygor hooked", zygor.hooked, "step", waypoint and waypoint.title, "own pin", zygor.pin and table.concat(zygor.pin, "/"))
+    if type(waypoint) ~= "table" then return end
+    local map, x, y = tonumber(waypoint.m), tonumber(waypoint.x), tonumber(waypoint.y)
+    show("step map", waypoint.m, "x", waypoint.x, "y", waypoint.y,
+        "allowed", map and call(C_Map, "CanSetUserWaypointOnMap", map))
+    if not (map and x and y and UiMapPoint and C_Map and C_Map.SetUserWaypoint) then return end
+    local ok, result = pcall(UiMapPoint.CreateFromCoordinates, map, x, y)
+    if not ok then return show("CreateFromCoordinates error", result) end
+    local set, err = pcall(C_Map.SetUserWaypoint, result)
+    show("SetUserWaypoint", set and "ok" or err, "pin now", call(C_Map, "HasUserWaypoint"))
+    if set then
+        call(C_SuperTrack, "SetSuperTrackedUserWaypoint", true)
+        zygor.pin, zygor.key = {map, x, y}, map .. ":" .. x .. ":" .. y
+        Beacon.Refresh()
+    end
 end
 
 function Beacon.Command(input)
     settings()
     local command, value = (input or ""):lower():match("^%s*(%S*)%s*(.-)%s*$")
+    if command == "debug" then return debug() end
     if command == "on" or command == "off" then
         db.enabled = command == "on"
         if not db.enabled then Beacon.ZygorCleared() end

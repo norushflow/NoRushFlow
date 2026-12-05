@@ -55,9 +55,13 @@ local function run(client, withNavigation)
     assert(env.SlashCmdList.NRFBEACON == Beacon.Command)
 
     -- Defaults and themes.
-    assert(Beacon.ThemeName() == "aurora")
+    -- auto: Forever has its own look, Retail follows the menu variant.
+    local forever = client == "Forever"
+    assert(Beacon.ThemeName() == (forever and "forever" or "aurora"))
     project.auroraVariant = "gold"
-    assert(Beacon.ThemeName() == "gold")
+    assert(Beacon.ThemeName() == (forever and "forever" or "gold"))
+    Beacon.Command("theme forever")
+    assert(Beacon.ThemeName() == "forever")
     Beacon.Command("theme dark")
     assert(nrf.db.beacon.theme == "dark" and Beacon.ThemeName() == "dark")
     Beacon.Command("theme nonsense")
@@ -99,6 +103,22 @@ local function run(client, withNavigation)
     Beacon.Command("zygor off")
     pointer:ShowArrow({m = 2248, x = .70, y = .70})
     assert(calls.set == 2)
+
+    -- A new map pin becomes the target once; untracking it by hand sticks.
+    calls.track = 0
+    userPoint = {uiMapID = 2521, position = {x = .45, y = .43}}
+    local tracked = false
+    env.C_SuperTrack.IsSuperTrackingUserWaypoint = function() return tracked end
+    env.C_Map.HasUserWaypoint = function() return userPoint ~= nil end
+    env.C_SuperTrack.SetSuperTrackedUserWaypoint = function(value) calls.track = calls.track + 1 tracked = value end
+    Beacon.AdoptPin()
+    assert(calls.track == 1 and tracked)
+    tracked = false
+    Beacon.AdoptPin()
+    assert(calls.track == 1 and not tracked)
+    userPoint = {uiMapID = 2521, position = {x = .50, y = .50}}
+    Beacon.AdoptPin()
+    assert(calls.track == 2)
 
     Beacon.Command("off")
     assert(nrf.db.beacon.enabled == false)
