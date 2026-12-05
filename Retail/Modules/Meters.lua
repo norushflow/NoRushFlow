@@ -179,6 +179,10 @@ function M.PaintCombatButtons()
     for _,w in ipairs(M.windows) do
         if w.combat then
             w.combat:SetText(M.db.combatOnly and L["Nur Kampf"] or L["Immer"])
+            -- Widen the button to its label (the text must not run over the border).
+            local label=w.combat.GetFontString and w.combat:GetFontString()
+            local width=label and label:GetStringWidth()
+            if type(width)=="number" then w.combat:SetWidth(math.max(58,math.ceil(width)+18)) end
             Style.Select(w.combat,M.db.combatOnly)
         end
     end
