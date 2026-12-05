@@ -23,11 +23,11 @@ local function overview(p)
  Style.Inset(card)
  label(card,L["Omniumfoliant · Aktive Runen"],12,-9,420,"heading")
  O.icons={}
- for i=1,5 do
-  local b=Style.Icon(CreateFrame("Button",nil,card));b:SetSize(44,44);b:SetPoint("TOPLEFT",36+(i-1)*84,-33)
+ for i=1,#O.positions do
+  local b=Style.Icon(CreateFrame("Button",nil,card));b:SetSize(44,44);b:SetPoint("TOPLEFT",22+(i-1)*62,-33)
   b.icon=b:CreateTexture(nil,"ARTWORK");b.icon:SetPoint("TOPLEFT",2,-2);b.icon:SetPoint("BOTTOMRIGHT",-2,2)
   b.icon:SetTexCoord(.07,.93,.07,.93)
-  b.status=label(card,"",0,0,80,"small")
+  b.status=label(card,"",0,0,62,"small")
   b.status:ClearAllPoints()
   b.status:SetPoint("TOP",b,"BOTTOM",0,-3)
   b.status:SetJustifyH("CENTER")
@@ -41,6 +41,7 @@ local function overview(p)
     if ok and safeText(desc) then tip:AddLine(desc,Color.text[1],Color.text[2],Color.text[3],true) end
    end
    if row then
+    tip:AddLine(L["Reihe "]..O.positions[self.index],Color.muted[1],Color.muted[2],Color.muted[3])
     tip:AddLine(L["Empfehlung: "]..(O.labels[row.key] or row.key),Color.muted[1],Color.muted[2],Color.muted[3],true)
     tip:AddLine(row.status,unpack(Color.text,1,3))
    end
@@ -48,7 +49,7 @@ local function overview(p)
   end)
   b:SetScript("OnLeave",Style.HideTooltip)
   b:SetScript("OnHide",Style.HideTooltip)
-  O.icons[i]=b
+  b.index=i;O.icons[i]=b
  end
 end
 function O.Render()
@@ -77,8 +78,9 @@ function O.Render()
   if row then
    local name=row.name
    if issecretvalue and issecretvalue(name) then name=nil end
-   f:SetText(i..". "..(name or O.labels[row.key]).."\n"..MUTED..row.status.."|r")
-  else f:SetText("") end
+   f:SetText(O.positions[i]..". "..(name or O.labels[row.key]))
+   f.status:SetText(MUTED..row.status.."|r")
+  else f:SetText("");f.status:SetText("") end
  end
  O.note:SetText(s.error or O.status or L["Rolle wählen: verfügbare Runen werden übernommen. Gesperrte Runen bleiben offen."])
 
@@ -114,13 +116,16 @@ function O.Toggle()
   recommendations:SetPoint("TOPLEFT",20,-225);recommendations:SetSize(450,228)
   Style.Inset(recommendations)
   O.labelsUI={}
-  for i=1,5 do
-   O.labelsUI[i]=label(recommendations,"",12,-10-(i-1)*45,426)
+  -- Eine Zeile je Baumposition: Rune links, Status rechts.
+  for i=1,#O.positions do
+   local f=label(recommendations,"",12,-10-(i-1)*31,250);f:SetWordWrap(false)
+   f.status=label(recommendations,"",266,-10-(i-1)*31,172);f.status:SetWordWrap(false);f.status:SetJustifyH("RIGHT")
+   O.labelsUI[i]=f
   end
   button(p,L["Jetzt übernehmen"],20,-497,220,function() O.Apply(true) end)
   button(p,L["Neu einlesen"],250,-497,220,function() O.status=nil;O.Render() end)
   O.note=label(p,"",20,-538,450)
-  label(p,L["Method · Stand 06.11.2026 · fünf ursprüngliche Reihen\nDrei Rollenstandards, keine Ausrüstungssimulation."],20,-590,450,"small",Color.muted)
+  label(p,L["Method · Stand 30.11.2026 · Patch 12.1.7 · 6 Reihen + Zusatzknoten\nDrei Rollenstandards, Werte-Rune je Spezialisierung simulieren."],20,-590,450,"small",Color.muted)
   local close=Style.Close(CreateFrame("Button",nil,p,"UIPanelCloseButton"));close:SetPoint("TOPRIGHT",-3,-3)
   UISpecialFrames[#UISpecialFrames+1]="AzerothBuddyOmniumFrame"
  else O.panel:SetShown(not O.panel:IsShown()) end
