@@ -68,7 +68,7 @@ function O.Render()
   local row=s.rows and s.rows[i]
   local icon=O.icons[i]
   icon.row=row
-  icon.icon:SetTexture(row and row.activeIcon or "Interface\\Icons\\INV_Misc_QuestionMark")
+  icon.icon:SetTexture(row and (row.activeIcon or row.icon) or "Interface\\Icons\\INV_Misc_QuestionMark")
   icon.icon:SetDesaturated(not (row and row.activeIcon))
   local status,statusColor=L["Offen"],Color.muted
   if row and row.match then status,statusColor=L["Passt"],Color.success

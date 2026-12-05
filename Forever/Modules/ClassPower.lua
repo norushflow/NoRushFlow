@@ -79,8 +79,12 @@ function UI.CreateClassPower()
             kind, count, mode = Enum.PowerType.Chi, 5, "points"
         elseif class == "MONK" and spec == 1 then
             mode = "stagger"
-        elseif class == "MAGE" and spec == 1 then
-            kind, count, mode = Enum.PowerType.ArcaneCharges, 4, "points"
+        elseif class == "MAGE" and spec == 1 and Enum.PowerType.ArcaneCharges then
+            -- Forever has no Arcane Charges yet. Show the points only once the client reports a maximum.
+            local maximum = UnitPowerMax("player", Enum.PowerType.ArcaneCharges)
+            if UI.Public(maximum) and type(maximum) == "number" and maximum > 0 then
+                kind, count, mode = Enum.PowerType.ArcaneCharges, 4, "points"
+            end
         elseif class == "EVOKER" then
             kind, count, mode = Enum.PowerType.Essence, 5, "points"
         end

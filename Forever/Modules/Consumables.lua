@@ -2,7 +2,8 @@ local _, Project = ...
 Project.Register("Forever", "NRF", function(...)
 local _, NRF = ...
 local L = NRF.L
-local SIZE, STEP, INSET, COLUMNS = 30, 34, 6, 7
+-- One row of at most eight items per bar; the best item stands on the left.
+local SIZE, STEP, INSET, COLUMNS = 30, 34, 6, 8
 local HEADER = 24
 local arrows = {LEFT = {-1, 0}, RIGHT = {1, 0}, UP = {0, 1}, DOWN = {0, -1}}
 
@@ -206,17 +207,15 @@ function NRF.LoadConsumables()
                         if class == 0 and (name or spellID) then
                             item = {id = id, group = subclass == 5 and 1 or 2,
                                 icon = info.iconFileID or icon, link = info.hyperlink, count = 0}
-                            if item.group == 1 then
-                                local link = item.link or ("item:" .. id)
-                                local level, required
-                                if getFullInfo then level, required = select(4, getFullInfo(link)) end
-                                item.level = level or 0
-                                item.required = required or 0
-                                item.recovery = foodRecovery(link)
-                                if requestInfo and isCached and not isCached(id) and not pending[id] then
-                                    pending[id] = true
-                                    requestInfo(id)
-                                end
+                            local link = item.link or ("item:" .. id)
+                            local level, required
+                            if getFullInfo then level, required = select(4, getFullInfo(link)) end
+                            item.level = level or 0
+                            item.required = required or 0
+                            item.recovery = item.group == 1 and foodRecovery(link) or 0
+                            if requestInfo and isCached and not isCached(id) and not pending[id] then
+                                pending[id] = true
+                                requestInfo(id)
                             end
                             items[id] = item
                         else
@@ -259,26 +258,24 @@ function NRF.LoadConsumables()
             local group = groups[item.group]
             group[#group + 1] = id
         end
+        local playerLevel = UnitLevel and UnitLevel("player")
+        if issecretvalue and issecretvalue(playerLevel) then playerLevel = nil end
         for group, bar in ipairs(bars) do
             local ids = groups[group]
-            if group == 1 then
-                local playerLevel = UnitLevel and UnitLevel("player")
-                if issecretvalue and issecretvalue(playerLevel) then playerLevel = nil end
-                table.sort(ids, function(a, b)
-                    local first, second = stock[a], stock[b]
-                    if playerLevel then
-                        local firstUsable = first.required <= playerLevel
-                        local secondUsable = second.required <= playerLevel
-                        if firstUsable ~= secondUsable then return firstUsable end
-                    end
-                    if first.recovery ~= second.recovery then return first.recovery > second.recovery end
-                    if first.required ~= second.required then return first.required > second.required end
-                    if first.level ~= second.level then return first.level > second.level end
-                    return a < b
-                end)
-            else
-                table.sort(ids)
-            end
+            -- Usable first, then the strongest: recovery (food), required level, item level.
+            table.sort(ids, function(a, b)
+                local first, second = stock[a], stock[b]
+                if playerLevel then
+                    local firstUsable = first.required <= playerLevel
+                    local secondUsable = second.required <= playerLevel
+                    if firstUsable ~= secondUsable then return firstUsable end
+                end
+                if first.recovery ~= second.recovery then return first.recovery > second.recovery end
+                if first.required ~= second.required then return first.required > second.required end
+                if first.level ~= second.level then return first.level > second.level end
+                return a < b
+            end)
+            for index = #ids, COLUMNS + 1, -1 do ids[index] = nil end
             local header = editing and HEADER or 0
             local width = 2 * INSET + math.min(#ids, COLUMNS) * STEP - (STEP - SIZE)
             local rows = math.ceil(#ids / COLUMNS)

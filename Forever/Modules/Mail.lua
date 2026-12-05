@@ -21,18 +21,44 @@ function M.Matches(group, itemID)
     -- Each profession is one bit. The remainder isolates that bit and the lower bits.
     return mask ~= nil and (profession == 0 or mask % (profession * 2) >= profession)
 end
+-- Recipients per faction in NRF.db.mail. The character overview writes them too.
+function M.List(faction)
+    if faction ~= "Alliance" and faction ~= "Horde" then return nil end
+    local db = NRF.db.mail
+    db.recipientsByFaction = type(db.recipientsByFaction)=="table" and db.recipientsByFaction or {}
+    db.recipientsByFaction[faction] = db.recipientsByFaction[faction] or {}
+    return db.recipientsByFaction[faction]
+end
+-- The German client calls it "Alchimie"; older labels said "Alchemie".
+local aliases = {Alchemie = "alchemy", Alchimie = "alchemy"}
+function M.GroupFor(professionName)
+    local key = aliases[professionName]
+    for _, group in ipairs(M.groups) do
+        if group[2] == professionName or group[1] == key then return group end
+    end
+end
+local function trim(text) return type(text)=="string" and text:match("^%s*(.-)%s*$") or "" end
+function M.IsRecipient(faction, key, name)
+    local list = M.List(faction)
+    return list ~= nil and name ~= "" and trim(list[key]):lower() == name:lower()
+end
+-- Sets the name, or clears it if it is already set. Returns true when the name is now set.
+function M.ToggleRecipient(faction, key, name)
+    local list = M.List(faction)
+    if not list then return end
+    local set = not M.IsRecipient(faction, key, name)
+    list[key] = set and name or ""
+    if M.edits and M.edits[key] and M.editsFaction == faction then M.edits[key]:SetText(list[key]) end
+    return set
+end
 function NRF.LoadMail()
     -- Blizzard look like the other Forever windows (Aurora is Retail only).
     local style = Project.NativeMenu(NRF.Style)
-    local db = NRF.db.mail
     -- Legacy recipients have no faction information: retain them for reference,
     -- but never silently assign them to either faction.
-    db.recipientsByFaction = type(db.recipientsByFaction)=="table" and db.recipientsByFaction or {}
     local function recipients()
         local faction = UnitFactionGroup("player")
-        if faction ~= "Alliance" and faction ~= "Horde" then return nil end
-        db.recipientsByFaction[faction] = db.recipientsByFaction[faction] or {}
-        return db.recipientsByFaction[faction], faction
+        return M.List(faction), faction
     end
     local C = C_Container
     local events = CreateFrame("Frame")
@@ -163,6 +189,7 @@ function NRF.LoadMail()
             hint:SetPoint("TOPLEFT",18,-49); hint:SetWidth(464); hint:SetJustifyH("LEFT")
             hint:SetText(L["Vorname Nachname · Empfänger gelten nur für diese Fraktion."])
             local close=style.Close(CreateFrame("Button",nil,p,"UIPanelCloseButton")); close:SetPoint("TOPRIGHT",-3,-3)
+            M.edits, M.editsFaction = {}, faction
             for index,group in ipairs(M.groups) do
                 local g=group
                 local y=-80-(index-1)*32
@@ -174,6 +201,7 @@ function NRF.LoadMail()
                 edit:SetScript("OnTextChanged",function(self) list[g[1]]=self:GetText() end)
                 edit:SetScript("OnEnterPressed",function(self) self:ClearFocus() end)
                 edit:SetScript("OnEscapePressed",function(self) self:ClearFocus() end)
+                M.edits[g[1]]=edit
                 local send=style.Button(CreateFrame("Button",nil,p,"UIPanelButtonTemplate"))
                 send:SetSize(85,26); send:SetPoint("TOPLEFT",395,y); send:SetText(L["Senden"])
                 send:SetScript("OnClick",function() edit:ClearFocus(); M.Start(g) end)
@@ -184,6 +212,10 @@ function NRF.LoadMail()
             UISpecialFrames[#UISpecialFrames+1]="ForeverbuddyMailPanel"
         end
         local p=M.panel
+        -- Choices from the character overview show up the next time the window opens.
+        for key,edit in pairs(M.edits) do
+            if not edit:HasFocus() and edit:GetText()~=(list[key] or "") then edit:SetText(list[key] or "") end
+        end
         p:StopMovingOrSizing()
         p:ClearAllPoints()
         if opened and MailFrame then

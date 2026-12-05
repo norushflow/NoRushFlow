@@ -4,7 +4,7 @@ local _, NRF = ...
 
 -- Leveling defaults: a short cycle plus an optional opener or cooldown steps.
 -- Each press advances through the cycle. Repeating a core spell gives it more attempts.
--- Entries are spell IDs (Forever: first rank), or ordered alternatives with optional x repeats.
+-- Entries are spell IDs (Forever: first rank, or the first trainer rank of talent spells), or ordered alternatives with optional x repeats.
 -- Only learned spells get compiled. Each class has a starter cycle before specializing.
 local Presets = {
 Retail = {
@@ -141,7 +141,7 @@ Forever = {
         heal = 1,
         start = {once = {589}, cycle = {585, 8092, 14914}},
         {once = {589}, cycle = {1240720, 585, 8092, 14914}, heal = {cd = {10060}, cycle = {17, {2061, 2052}, 139}}},
-        {cycle = {14914, 585, 8092}, heal = {cd = {401859}, cycle = {139, {2060, 2054, 2052}, 2061}}},
+        {cycle = {14914, 585, 8092}, heal = {cd = {401859}, cycle = {139, 1240826, {2060, 2054, 2052}, 2061}}},
         {once = {589, 2944}, cycle = {8092, {15407, 17311, 585}}},
     },
     SHAMAN = {
@@ -149,7 +149,7 @@ Forever = {
         start = {once = {8050}, cycle = {403, 8042}},
         {cd = {16166}, once = {8050}, cycle = {1238299, 421, 403, 8042}},
         {once = {8050}, cycle = {17364, 8042, 403}},
-        {once = {8050}, cycle = {403, 8042}, heal = {cd = {16188}, cycle = {{8004, 331}, 1064}}},
+        {once = {8050}, cycle = {403, 8042}, heal = {cd = {16188}, cycle = {1239242, {8004, 331}, 1064}}},
     },
     MAGE = {
         start = {cycle = {133, 2136}},

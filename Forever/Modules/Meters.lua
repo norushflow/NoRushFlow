@@ -106,6 +106,17 @@ function M.Create()
         w.title=Style.Text(w,"hud",Color.gold);w.title:SetPoint("TOPLEFT",10,-5);w.title:SetText(title)
         local switch=Style.Button(CreateFrame("Button",nil,w,"UIPanelButtonTemplate"))
         switch:SetSize(78,16);switch:SetPoint("TOPRIGHT",-6,-4);w.segment=switch
+        local combat=Style.Button(CreateFrame("Button",nil,w,"UIPanelButtonTemplate"))
+        combat:SetSize(58,16);combat:SetPoint("RIGHT",switch,"LEFT",-4,0);w.combat=combat
+        combat:SetScript("OnClick",function() M.SetCombatOnly(not M.db.combatOnly) end)
+        combat:SetScript("OnEnter",function(self)
+            GameTooltip:SetOwner(self,"ANCHOR_TOP")
+            GameTooltip:SetText(L["Nur im Kampf"])
+            GameTooltip:AddLine(L["Fenster nur im Kampf und kurz danach zeigen."],1,1,1,true)
+            GameTooltip:AddLine(L["Klicken: umschalten (auch /nrf meter kampf)."],.7,.7,.7,true)
+            GameTooltip:Show()
+        end)
+        combat:SetScript("OnLeave",function() GameTooltip:Hide() end)
         switch:SetScript("OnClick",function()
             M.db.overall=not M.db.overall
             for _,other in ipairs(M.windows) do other.offset=0 end
@@ -141,10 +152,16 @@ function M.SyncVisibility(silent)
     -- Keine CVar-Schreibzugriffe bei Login, Ereignissen oder gespeicherter Aktivierung.
     local active, native = M.db.active, nativeEnabled()
     local enable=active and native==false and available()
-    if enable then
+    -- Nur im Kampf: außerhalb nur kurz nach dem Kampf oder nach dem Umschalten zeigen.
+    local wanted=not M.db.combatOnly or M.fighting or M.peek
+    if enable and not wanted then
+        M.generation=M.generation+1;M.queued=nil
+        for _,w in ipairs(M.windows) do w:Hide() end
+    elseif enable then
         M.Create()
         M.windows[1].kind=Enum.DamageMeterType.DamageDone
         M.windows[2].kind=Enum.DamageMeterType.HealingDone
+        M.PaintCombatButtons()
         for _,w in ipairs(M.windows) do w:Show() end
         M.Schedule()
     else
@@ -158,7 +175,33 @@ function M.SyncVisibility(silent)
         end
     end
 end
-function M.Toggle()
+-- The label names the current mode, so one click visibly changes it.
+function M.PaintCombatButtons()
+    for _,w in ipairs(M.windows) do
+        if w.combat then
+            w.combat:SetText(M.db.combatOnly and L["Nur Kampf"] or L["Immer"])
+            Style.Select(w.combat,M.db.combatOnly)
+        end
+    end
+end
+function M.Peek()
+    local token={}
+    M.peek=token
+    C_Timer.After(8,function()
+        if M.peek~=token then return end
+        M.peek=nil;M.SyncVisibility(true)
+    end)
+    M.SyncVisibility(true)
+end
+function M.SetCombatOnly(value)
+    M.db.combatOnly=value and true or false
+    report(M.db.combatOnly and L["Schaden und Heilung: nur im Kampf."] or L["Schaden und Heilung: immer sichtbar."])
+    M.PaintCombatButtons()
+    M.Peek()
+end
+function M.Toggle(args)
+    local option=type(args)=="string" and args:lower():match("^%s*(%S+)") or nil
+    if option=="kampf" or option=="combat" then M.SetCombatOnly(not M.db.combatOnly);return end
     if InCombatLockdown() then report(L["Bitte zum Umschalten das Kampfende abwarten."]);return end
     if not available() then report(L["Blizzards Schadensdaten-API ist nicht verfügbar."]);return end
     if not C_CVar or type(C_CVar.SetCVar)~="function" or nativeEnabled()==nil then
@@ -171,6 +214,7 @@ function M.Toggle()
     if not ok or nativeEnabled()~=false then report(L["Blizzard hat die Änderung nicht übernommen."]);return end
     M.db.active=target
     M.SyncVisibility()
+    if target and M.db.combatOnly then M.Peek() end
     report(target and L["Schaden und Heilung eingeschaltet: unten rechts. Mausrad: weitere Spieler."]
         or L["Schaden und Heilung ausgeschaltet."])
 end
@@ -190,11 +234,19 @@ function NRF.LoadMeters()
     M.db=NRF.db.meters;M.db.arrange=nil
     M.db.active=M.db.active==true
     M.db.overall=M.db.overall==true
+    M.db.combatOnly=M.db.combatOnly==true
+    M.fighting=UnitAffectingCombat and UnitAffectingCombat("player") and true or false
     local e=CreateFrame("Frame");M.events=e
     for _,event in ipairs({"PLAYER_ENTERING_WORLD","DAMAGE_METER_COMBAT_SESSION_UPDATED",
-        "DAMAGE_METER_CURRENT_SESSION_UPDATED","DAMAGE_METER_RESET","PLAYER_REGEN_ENABLED","CVAR_UPDATE"}) do e:RegisterEvent(event) end
+        "DAMAGE_METER_CURRENT_SESSION_UPDATED","DAMAGE_METER_RESET","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","CVAR_UPDATE"}) do e:RegisterEvent(event) end
     e:SetScript("OnEvent",function(_,event,name)
         if event=="PLAYER_ENTERING_WORLD" then M.SyncVisibility(true)
+        elseif event=="PLAYER_REGEN_DISABLED" then
+            M.fighting=true;M.peek=nil
+            if M.db.combatOnly then M.SyncVisibility(true) end
+        elseif event=="PLAYER_REGEN_ENABLED" then
+            M.fighting=false
+            if M.db.combatOnly and M.db.active then M.Peek() else M.Schedule() end
         elseif event=="CVAR_UPDATE" then
             if public(name) and name=="damageMeterEnabled" then M.SyncVisibility() end
         else

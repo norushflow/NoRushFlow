@@ -69,6 +69,7 @@ Shared\Modules\Equipment.lua
 Shared\Modules\GroupDebuffs.lua
 Shared\Modules\Alerts.lua
 Shared\Modules\Beacon.lua
+Forever\Modules\Campfire.lua
 Retail\Modules\UnitFrames\Units.lua
 Retail\Modules\NameplateQuestProgress.lua
 Retail\Modules\QuestSpace.lua
@@ -86,6 +87,7 @@ Forever\Modules\QuestSpace.lua
 Forever\Modules\Progress.lua
 Forever\Modules\Castbars.lua
 Forever\Modules\SwingTimers.lua
+Forever\Modules\XPBar.lua
 Forever\Modules\ClassPower.lua
 Forever\Modules\HUD\Layout.lua
 Forever\Modules\UnitFrames\RaidTest.lua

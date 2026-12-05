@@ -102,6 +102,9 @@ function O.Read()
          local active=public(n.activeEntry) and n.activeEntry
          local activeID=type(active)=="table" and number(active.entryID) and active.entryID or nil
          row.rank=number(n.activeRank) and n.activeRank or 0
+         -- Icon der vorgesehenen Rune, solange sie noch nicht aktiv ist.
+         local target=number(d.spellID) and call(C_Spell,"GetSpellInfo",d.spellID)
+         row.icon=number(d.overrideIcon) and d.overrideIcon>0 and d.overrideIcon or (type(target)=="table" and number(target.iconID) and target.iconID) or nil
          if activeID and row.rank>0 then
           local ad=d
           if activeID~=entryID then

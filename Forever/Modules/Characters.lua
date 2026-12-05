@@ -322,6 +322,21 @@ end
 return true
 end
 
+-- ---------------- Berufspost ----------------
+-- A click on a profession makes the character the mail recipient for it, a click on the
+-- name makes it the bank character. The mail window still lets the player change both.
+local MAIL_ICON = " |TInterface\\Icons\\INV_Letter_15:14:14|t"
+local BANK_ICON = " |TInterface\\Icons\\INV_Misc_Bag_10_Blue:14:14|t"
+local function MailGroup(column, row)
+local Mail = NRF.Mail
+if not Mail or not Mail.GroupFor or not row.char then return end
+if column == "name" then return Mail.GroupFor(L["Bankcharakter"]) end
+return Mail.GroupFor(row.profNames and row.profNames[column])
+end
+local function IsMailTarget(c, group)
+return group and NRF.Mail.IsRecipient(c.faction, group[1], FullName(c))
+end
+
 -- ---------------- UI ----------------
 local ui
 
@@ -643,6 +658,40 @@ row.cells[c] = fsCell
 cx = cx + col.w + 8
 end
 
+-- Click areas over the name and both profession cells.
+row.mailButtons = {}
+cx = 0
+for c = 1, #COLS do
+local col = COLS[c]
+if col.key == "name" or col.key == "prof1" or col.key == "prof2" then
+local hit = CreateFrame("Button", nil, row)
+hit:SetPoint("TOPLEFT", row, "TOPLEFT", cx, 0)
+hit:SetSize(col.w, ROW_H)
+hit:SetScript("OnClick", function()
+local group = MailGroup(col.key, row)
+if not group then return end
+local c = row.char
+local set = NRF.Mail.ToggleRecipient(c.faction, group[1], FullName(c))
+if set == nil then return end
+NRF.Message((set and L["Berufspost: %s ist jetzt Empfänger für %s."] or L["Berufspost: %s ist nicht mehr Empfänger für %s."])
+:format(FullName(c), group[2]))
+if ui.Render then ui.Render() end
+end)
+hit:SetScript("OnEnter", function(self)
+local group = MailGroup(col.key, row)
+if not group or not row.char then return end
+GameTooltip:SetOwner(self, "ANCHOR_TOP")
+GameTooltip:SetText(L["Berufspost"] .. " · " .. group[2])
+GameTooltip:AddLine(IsMailTarget(row.char, group) and L["Klicken: Zuordnung entfernen."]
+or L["Klicken: als Empfänger übernehmen. Im Postfenster weiter änderbar."], 1, 1, 1, true)
+GameTooltip:Show()
+end)
+hit:SetScript("OnLeave", function() GameTooltip:Hide() end)
+row.mailButtons[col.key] = hit
+end
+cx = cx + col.w + 8
+end
+
 ui.rows[i] = row
 end
 
@@ -775,6 +824,8 @@ local p2_name, p2_lvl = c.prof2_name, c.prof2_lvl
 if flt.prof and p2_name == flt.prof and p1_name ~= flt.prof then
 p1_name, p1_lvl, p2_name, p2_lvl = p2_name, p2_lvl, p1_name, p1_lvl
 end
+row.char = c
+row.profNames = {prof1 = p1_name, prof2 = p2_name}
 
 for colIdx, col in ipairs(COLS) do
 local cell = row.cells[colIdx]
@@ -801,7 +852,11 @@ v = c[key]
 if key == "class" then v = (LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[c.class]) or v end
 end
 
-cell:SetText(SafeStr(v))
+v = SafeStr(v)
+if (key == "name" or key == "prof1" or key == "prof2") and IsMailTarget(c, MailGroup(key, row)) then
+v = v .. (key == "name" and BANK_ICON or MAIL_ICON)
+end
+cell:SetText(v)
 if key == "class" or key == "name" then
 local r,g,b = GetClassColorRGB(c.class)
 cell:SetTextColor(r,g,b)

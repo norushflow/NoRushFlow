@@ -52,9 +52,9 @@ local legacy = {
             chars = "FOREVERBUDDYCHARS", bars = "FOREVERBUDDYBARS", meter = "FOREVERBUDDYMETERS",
             transmog = "FOREVERBUDDYTRANSMOG", mail = "FOREVERBUDDYMAIL",
             consumables = "FOREVERBUDDYCONSUMABLES", rotation = "NRFROTATION", rota = "NRFROTATION", ring = "NRFRING", rings = "NRFRING",
-            beacon = "NRFBEACON",
+            beacon = "NRFBEACON", lagerfeuer = "NRFCAMPFIRE", campfire = "NRFCAMPFIRE",
         },
-        help = "setup · ui · chars · bars · meter · transmog · mail · consumables · rotation · ring · beacon",
+        help = "setup · ui · chars · bars · meter · transmog · mail · consumables · rotation · ring · beacon · lagerfeuer",
     },
 }
 

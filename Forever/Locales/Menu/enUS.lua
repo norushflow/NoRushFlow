@@ -87,6 +87,13 @@ addon.L = {
     ["Gegenstand "] = "Item ",
     ["Gegenstandsdaten sind in diesem Client nicht verfügbar."] = "Item data is unavailable in this client.",
     ["Gesamt"] = "Total",
+    ["Nur Kampf"] = "Combat",
+    ["Immer"] = "Always",
+    ["Klicken: umschalten (auch /nrf meter kampf)."] = "Click: switch (also /nrf meter kampf).",
+    ["Nur im Kampf"] = "Combat only",
+    ["Fenster nur im Kampf und kurz danach zeigen."] = "Show the windows only in combat and briefly afterwards.",
+    ["Schaden und Heilung: nur im Kampf."] = "Damage and healing: combat only.",
+    ["Schaden und Heilung: immer sichtbar."] = "Damage and healing: always visible.",
     ["Gesendet mit NoRushFlow"] = "Sent with NoRushFlow",
     ["Heilung"] = "Healing",
     ["Häkchen: Modul beim Start laden. Änderungen mit /reload anwenden. Aktionsleisten-Vorlagen gelten je Klasse und Rolle."] = "Checkbox: load module at startup. Apply changes with /reload. Action bar templates are stored per class and role.",
@@ -199,6 +206,11 @@ addon.L["Einige Hervorhebungsoptionen konnten nicht zurückgesetzt werden."] = "
 addon.L["Der Client unterstützt nur einen Teil der Hervorhebungsoptionen."] = "The client supports only some highlighting settings."
 
 addon.L["Bankcharakter"] = "Bank character"
+addon.L["Berufspost"] = "Profession mail"
+addon.L["Berufspost: %s ist jetzt Empfänger für %s."] = "Profession mail: %s now receives %s."
+addon.L["Berufspost: %s ist nicht mehr Empfänger für %s."] = "Profession mail: %s no longer receives %s."
+addon.L["Klicken: Zuordnung entfernen."] = "Click: remove this assignment."
+addon.L["Klicken: als Empfänger übernehmen. Im Postfenster weiter änderbar."] = "Click: use as recipient. You can still change it in the mail window."
 
 addon.L["Verbrauchsgüter · Bearbeitungsmodus"] = "Consumables · Edit mode"
 addon.L["Essen und Trinken"] = "Food and drink"
