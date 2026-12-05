@@ -282,6 +282,16 @@ for _, gradientMode in ipairs({ "mixin", "alpha", "none" }) do
         style.Close(closeButton)
         assert(#closeButton.regions == closeRegions and #closeButton.hooks.OnEnter == 1, label .. ": Close() is idempotent")
 
+        for _, kind in ipairs({"up", "down", "remove"}) do
+            local glyph = env.CreateFrame("Button", nil, window)
+            assert(style.Glyph(glyph, kind) == glyph, label .. ": glyph " .. kind)
+            assert(#glyph.auroraGlyph == 2 and glyph.auroraRim, label .. ": glyph draws two lines on the icon plate")
+            local regions = #glyph.regions
+            style.Glyph(glyph, kind)
+            assert(#glyph.regions == regions, label .. ": Glyph() is idempotent")
+        end
+        assert(style.Glyph(env.CreateFrame("Button", nil, window), "nonsense") == nil, label .. ": unknown glyph")
+
         local icon = env.CreateFrame("Button", nil, window)
         style.Icon(icon); style.Icon(icon)
         assert(#icon.regions == 5 and #icon.hooks.OnEnter == 1, label .. ": Icon() is idempotent")
