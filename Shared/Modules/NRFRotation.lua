@@ -260,8 +260,11 @@ NRF.UpcomingRotationSpells = upcomingSpells
 
 -- Learned spells that deserve an own key next to the sequence, in the order of
 -- NRF.RotationExtras. Rows can be dragged onto the action bars; nothing is placed automatically.
+-- Spells a later level brings follow greyed out with that level, like the preview of the steps.
 local function extraSpells(learned)
-    local list = {}
+    local list, later = {}, {}
+    local level = UnitLevel and Bars.Call(UnitLevel, "player")
+    local levelOf = (C_Spell and C_Spell.GetSpellLevelLearned) or GetSpellLevelLearned
     local classes = NRF.RotationExtras and NRF.RotationExtras[Project.client]
     local data = classes and classes[currentClass() or ""]
     if not data then return list end
@@ -269,21 +272,32 @@ local function extraSpells(learned)
     for _, spell in ipairs(learned) do byName[spell.name] = spell end
     local seen = {}
     for _, entry in ipairs(data) do
-        local id, name = entry[1], nil
+        local id, name, icon = entry[1], nil, nil
         if C_Spell and C_Spell.GetSpellInfo then
             local ok, info = pcall(C_Spell.GetSpellInfo, id)
-            if ok and type(info) == "table" then name = info.name end
+            if ok and type(info) == "table" then name, icon = info.name, info.iconID end
         end
         if not name and GetSpellInfo then
-            local ok, result = pcall(GetSpellInfo, id)
-            if ok then name = result end
+            local ok, result, _, texture = pcall(GetSpellInfo, id)
+            if ok then name, icon = result, texture end
         end
         local spell = Bars.Text(name) and byName[name]
         if spell and not seen[name] then
             seen[name] = true
             list[#list + 1] = {id = id, name = name, icon = spell.icon, group = entry[2]}
+        elseif Bars.Text(name) and not seen[name] and levelOf and Bars.Number(level) then
+            local ok, required = pcall(levelOf, id)
+            if ok and Bars.Number(required) and required > level then
+                seen[name] = true
+                later[#later + 1] = {id = id, name = name, icon = icon, group = entry[2], level = required, locked = true}
+            end
         end
     end
+    table.sort(later, function(a, b)
+        if a.level ~= b.level then return a.level < b.level end
+        return a.name < b.name
+    end)
+    for _, spell in ipairs(later) do list[#list + 1] = spell end
     return list
 end
 NRF.ExtraRotationSpells = extraSpells
@@ -1178,9 +1192,13 @@ local function drawExtras()
         row:SetHeight(EXTRA_ROW - 2)
         row.icon:SetSize(20, 20)
         row.icon:SetTexture(spell.icon or questionIcon)
+        row.icon:SetDesaturated(spell.locked == true)
+        row.icon:SetAlpha(spell.locked and .6 or 1)
         row.label:SetText(spell.name)
+        row.label:SetTextColor(unpack(spell.locked and C.disabled or C.text))
         row.label:SetPoint("RIGHT", row.detail, "LEFT", -6, 0)
-        row.detail:SetText(extraLabels[spell.group] or "")
+        row.detail:SetText(spell.locked and (tr("ab Stufe ", "level ") .. spell.level) or extraLabels[spell.group] or "")
+        row.detail:SetTextColor(unpack(spell.locked and C.disabled or C.muted))
         row:SetScript("OnEnter", function(self)
             if not (GameTooltip and GameTooltip.SetSpellByID) then return end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -1190,7 +1208,7 @@ local function drawExtras()
         -- Drag the spell onto an action bar slot like from the spellbook.
         row:RegisterForDrag("LeftButton")
         row:SetScript("OnDragStart", function()
-            if InCombatLockdown and InCombatLockdown() then return end
+            if spell.locked or (InCombatLockdown and InCombatLockdown()) then return end
             local pickup = C_Spell and C_Spell.PickupSpell or PickupSpell
             if pickup and pcall(pickup, spell.id) then dragStart() end
         end)
@@ -1582,16 +1600,32 @@ end
 -- Dock beside the book when there is room (minimised book). If the wide two-page book would push the
 -- window off screen, lay it over the right-hand page instead, below the book's title bar, so both fit.
 -- The book itself is never resized: changing Blizzard's spellbook from addon code would taint it.
+-- The book handed in can be the content frame inside Blizzard's window (PlayerSpellsFrame.SpellBookFrame
+-- in Retail and Forever), which starts below the title bar. The docked window matches the whole
+-- window instead. Returns how far the window reaches above and below the book, in the book's units.
+local function windowReach(book)
+    local window = PlayerSpellsFrame and book == PlayerSpellsFrame.SpellBookFrame and PlayerSpellsFrame
+    if not window then return 0, 0 end
+    local top, bottom = measure(book, "GetTop"), measure(book, "GetBottom")
+    local wTop, wBottom = measure(window, "GetTop"), measure(window, "GetBottom")
+    if not (top and bottom and wTop and wBottom) then return 0, 0 end
+    return math.max(0, math.floor(wTop - top + .5)), math.max(0, math.floor(bottom - wBottom + .5))
+end
+
 local function place(book)
     local bookHeight, right = measure(book, "GetHeight"), measure(book, "GetRight")
+    local above, below = windowReach(book)
     local screen = measure(UIParent, "GetRight")
     local bookScale, uiScale = measure(book, "GetEffectiveScale") or 1, measure(UIParent, "GetEffectiveScale") or 1
     local fits = right and screen and (right + 6 + WIDTH) * bookScale <= screen * uiScale
     panel:ClearAllPoints()
     if fits or not right or not bookHeight or bookHeight - OVERLAY_TOP - 8 < 420 then
-        height = bookHeight and bookHeight > MIN_HEIGHT and math.floor(bookHeight) or MIN_HEIGHT
+        local full = bookHeight and bookHeight + above + below
+        height = full and full > MIN_HEIGHT and math.floor(full) or MIN_HEIGHT
         panel:SetHeight(height)
-        panel:SetPoint("TOPLEFT", book, "TOPRIGHT", 6, 0)
+        -- Beside the whole window (its right edge may lie outside the content frame), top to top.
+        local window = (above > 0 or below > 0) and PlayerSpellsFrame or book
+        panel:SetPoint("TOPLEFT", window, "TOPRIGHT", 6, 0)
     else
         height = math.floor(bookHeight - OVERLAY_TOP - 8)
         panel:SetHeight(height)
