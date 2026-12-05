@@ -36,6 +36,34 @@ local function place(frame, point, relative, relativePoint, x, y)
     frame:SetPoint(point, relative, relativePoint, x, y)
     if type(frame.ClearFrameSnap) == "function" then frame:ClearFrameSnap() end
 end
+-- The running-search eye (QueueStatusButton) sits right of the FPS text instead of behind the portrait.
+-- Blizzard re-anchors it whenever the micro menu updates, so it is put back after each of those.
+local queueBusy
+function UI.PlaceQueueEye()
+    local button = _G.QueueStatusButton
+    if not button or queueBusy or InCombatLockdown() then return end
+    queueBusy = true
+    UI.Foreign(button, function(eye)
+        local fps = _G.FramerateFrame
+        local anchor = fps and (fps.FramerateText or fps) or nil
+        local menu = _G.MicroMenuContainer
+        eye:SetFrameStrata("HIGH")
+        if anchor and fps:IsShown() then
+            place(eye, "LEFT", anchor, "RIGHT", 10, 0)
+        elseif menu then
+            place(eye, "LEFT", menu, "RIGHT", 8, 0)
+        end
+        if not UI.queueEyeHooked then
+            UI.queueEyeHooked = true
+            for _, method in ipairs({"UpdatePosition", "SetPoint"}) do
+                if type(eye[method]) == "function" then
+                    hooksecurefunc(eye, method, function() if UI.started then UI.PlaceQueueEye() end end)
+                end
+            end
+        end
+    end)
+    queueBusy = nil
+end
 local function hideNative(frame, vehicle, raid)
     if InCombatLockdown() then return end
     UI.Foreign(frame, function(native)
@@ -137,6 +165,7 @@ function UI.ApplyLayout()
         end)
         if not placed then place(frame, "TOPLEFT", UIParent, "TOPLEFT", 12, -12) end
     end)
+    UI.PlaceQueueEye()
     place(UI.playerCastAnchor, "TOP", UI.combatAnchor, "BOTTOM", 0, -10)
     place(UI.targetCast, "BOTTOM", UI.target, "TOP", 0, 5)
     place(UI.focusCast, "TOP", UI.focus, "BOTTOM", 0, -24)

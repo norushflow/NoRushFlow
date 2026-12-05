@@ -62,6 +62,36 @@ local function place(frame, point, relative, relativePoint, x, y)
     frame:SetPoint(point, relative, relativePoint, x, y)
     if type(frame.ClearFrameSnap) == "function" then frame:ClearFrameSnap() end
 end
+-- The running-search eye (QueueStatusButton) sits right of the micro menu, the FPS text right of the eye (or of
+-- the menu while no search runs). Blizzard re-anchors both, so they are put back after each of those.
+local queueBusy
+function UI.PlaceQueueEye()
+    local button = _G.QueueStatusButton
+    if not button or queueBusy or InCombatLockdown() then return end
+    queueBusy = true
+    UI.Foreign(button, function(eye)
+        local fps = _G.FramerateFrame
+        local menu = _G.MicroMenuContainer
+        if not menu then return end
+        eye:SetFrameStrata("HIGH")
+        place(eye, "LEFT", menu, "RIGHT", 8, 0)
+        local eyeShown = eye:IsShown()
+        if fps then
+            UI.Foreign(fps, function(text)
+                if eyeShown then place(text, "LEFT", eye, "RIGHT", 6, 0) else place(text, "LEFT", menu, "RIGHT", 8, 0) end
+            end)
+        end
+        if not UI.queueEyeHooked then
+            UI.queueEyeHooked = true
+            local function again() if UI.started then UI.PlaceQueueEye() end end
+            for _, method in ipairs({"UpdatePosition", "SetPoint", "Show", "Hide"}) do
+                if type(eye[method]) == "function" then hooksecurefunc(eye, method, again) end
+            end
+            if fps and type(fps.SetPoint) == "function" then hooksecurefunc(fps, "SetPoint", again) end
+        end
+    end)
+    queueBusy = nil
+end
 local function darkenActionArt(texture)
     UI.Foreign(texture, function(region)
         if region.SetVertexColor then region:SetVertexColor(.16, .16, .16) end
@@ -305,6 +335,7 @@ function UI.ApplyLayout()
     end)
     layoutClockAndCalendar()
     UI.PositionProgress()
+    UI.PlaceQueueEye()
     positionPlayerCast()
     UI.PositionSkyriding()
     place(UI.targetCast, "BOTTOM", UI.target, "TOP", 0, 5)
