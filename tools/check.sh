@@ -21,4 +21,6 @@ lua_bin=${WOW_LUA:-$(command -v luajit || command -v lua5.1 || command -v lua)}
 "$lua_bin" tests/test_characters_model.lua
 "$lua_bin" tests/test_display.lua
 "$lua_bin" tests/test_bagbar.lua
+# GitHub's LuaJIT has no Lua 5.2 compatibility: no table.unpack without a fallback.
+for test in tests/test_*.lua; do "$lua_bin" -e "table.unpack=nil" "$test" >/dev/null; done
 python3 tools/package.py --check
