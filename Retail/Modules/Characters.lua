@@ -740,9 +740,7 @@ if ui.Render then ui.Render() end
 end
 end
 
-SLASH_ALTM1 = "/alto"
-SLASH_ALTM2 = "/altmini"
-SlashCmdList["ALTM"] = ToggleUI
+SlashCmdList["NRFCHARS"] = ToggleUI
 
 -- ---------------- Events ----------------
 local ev = CreateFrame("Frame")

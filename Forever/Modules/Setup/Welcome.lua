@@ -591,7 +591,7 @@ local function confirmPreset()
         UI.Message(L["Bitte nach dem Kampf erneut versuchen."])
         return
     end
-    StaticPopupDialogs["FOREVERBUDDYUI_NORUSHFLOW_PRESET"] = {
+    StaticPopupDialogs["NRF_NORUSHFLOW_PRESET"] = {
         text = L["Dieses Setup aktiviert die zusätzlichen Aktionsleisten, ersetzt das Layout NoRushFlow und übernimmt das Norushflow-Preset. Dabei werden ausgewählte WoW-Optionen überschrieben. Manche Änderungen können auch andere Charaktere betreffen. Möchtest du fortfahren?"],
         button1 = L["Übernehmen"],
         button2 = L["Abbrechen"],
@@ -604,7 +604,7 @@ local function confirmPreset()
         whileDead = true,
         hideOnEscape = true,
     }
-    StaticPopup_Show("FOREVERBUDDYUI_NORUSHFLOW_PRESET")
+    StaticPopup_Show("NRF_NORUSHFLOW_PRESET")
 end
 
 -- Long translations must not run past the window edge: buttons grow with their text up to a limit,

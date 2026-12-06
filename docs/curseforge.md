@@ -57,7 +57,6 @@ Each client keeps its own look: Retail gets the clean **Aurora** design, Forever
 ## Good to know
 
 - **Your HUD, your choice:** turn the client HUD off with `/nrf ui off`. The other tools stay active.
-- **Moving from the Buddy addons:** AzerothBuddy, AzerothBuddyUI, ForeverBuddy and ForeverBuddyUI settings are imported while those addons are still enabled. The old slash commands keep working as aliases.
 - **BuddyRotation:** if the standalone BuddyRotation is loaded too, NoRushFlow stays the main addon and BuddyRotation stays dormant. Your sequences are copied once.
 - **Fonts:** ships Barlow Semi Condensed SemiBold (SIL Open Font License).
 

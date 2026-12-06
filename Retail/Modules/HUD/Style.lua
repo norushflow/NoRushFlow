@@ -2,7 +2,7 @@ local _, NRF = ...
 NRF.Register("Retail", "UI", function(...)
 local addonName, ns = ...
 
--- Central styling for AzerothBuddyUI; never change shared Blizzard font objects.
+-- Central styling for the NoRushFlow HUD; never change shared Blizzard font objects.
 local Style = {}
 ns.Style = Style
 

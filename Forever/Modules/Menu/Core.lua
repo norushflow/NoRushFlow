@@ -3,13 +3,13 @@ Project.Register("Forever", "NRF", function(...)
 local addonName, NRF = ...
 local L = NRF.L
 NRF.modules = {
-    {key="characters", name=L["Charaktere"], loader="LoadCharacters", command="FOREVERBUDDYCHARS"},
-    {key="transmog", name=L["Dungeon-Transmog"], loader="LoadTransmog", command="FOREVERBUDDYTRANSMOG"},
-    {key="meters", name=L["Schaden und Heilung"], loader="LoadMeters", command="FOREVERBUDDYMETERS"},
-    {key="bars", name=L["Aktionsleisten"], loader="LoadBars", command="FOREVERBUDDYBARS", argument="status"},
-    {key="mail", name=L["Berufspost"], loader="LoadMail", command="FOREVERBUDDYMAIL"},
+    {key="characters", name=L["Charaktere"], loader="LoadCharacters", command="NRFCHARS"},
+    {key="transmog", name=L["Dungeon-Transmog"], loader="LoadTransmog", command="NRFTRANSMOG"},
+    {key="meters", name=L["Schaden und Heilung"], loader="LoadMeters", command="NRFMETERS"},
+    {key="bars", name=L["Aktionsleisten"], loader="LoadBars", command="NRFBARS", argument="status"},
+    {key="mail", name=L["Berufspost"], loader="LoadMail", command="NRFMAIL"},
     {key="consumables", name=L["Verbrauchsgüter"], loader="LoadConsumables",
-        command="FOREVERBUDDYCONSUMABLES", defaultEnabled=false},
+        command="NRFCONSUMABLES", defaultEnabled=false},
     {key="rings", name=L["Ringmenü"], loader="LoadRings", command="NRFRING"},
 }
 function NRF.Foreign(frame, action)
@@ -112,7 +112,7 @@ function NRF.Toggle()
                 button:SetText(entry.name)
                 local lock = NRF.CreateConsumablesLock(panel, NRF.consumablesEditing,
                     function()
-                        if NRF.loaded.consumables then SlashCmdList.FOREVERBUDDYCONSUMABLES()
+                        if NRF.loaded.consumables then SlashCmdList.NRFCONSUMABLES()
                         else NRF.OpenModule(entry) end
                     end)
                 lock:SetSize(30, 30)

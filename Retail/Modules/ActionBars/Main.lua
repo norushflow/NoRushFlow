@@ -282,7 +282,7 @@ function NRF.LoadBars()
         return state,label or L["Keine Spezialisierung erkannt"],suffix,B.Table(profile) and profile or nil
     end
 
-    -- Kompakte Bedienung im bestehenden Buddy-Menü; kein eigenes Fenster.
+    -- Kompakte Bedienung im NoRushFlow-Menü; kein eigenes Fenster.
     B.MENU_HEIGHT=96
     function B.BuildMenu(parent,top,fitFooter)
         local style=Project.AuroraMenu(NRF.Style)
@@ -340,8 +340,7 @@ function NRF.LoadBars()
             NRF.Message(state.." · "..label.." · "..suffix)
         else NRF.Toggle() end
     end
-    SlashCmdList.AZEROTHBUDDYBARS=B.Command
-    SLASH_AZEROTHBUDDYBARS1="/abbars"
+    SlashCmdList.NRFBARS=B.Command
 
     B.events=CreateFrame("Frame")
     B.events:SetScript("OnEvent",function(_,event,arg)

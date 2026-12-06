@@ -18,8 +18,7 @@ function NRF.Initialize()
             NRF.loaded[module.key] = true
         end
     end
-    SLASH_FOREVERBUDDY1="/fb"; SLASH_FOREVERBUDDY2="/foreverbuddy"
-    SlashCmdList.FOREVERBUDDY=function(input)
+    SlashCmdList.NRFMENU=function(input)
         local command=(input or ""):match("^%s*(.-)%s*$"):lower()
         local aliases={mail=5,post=5,chars=1,charaktere=1,transmog=2,meter=3,schadensmeter=3,bars=4,leisten=4,aktionsleisten=4,consumables=6,verbrauchsgueter=6,["verbrauchsgüter"]=6,ring=7,ringe=7}
         if aliases[command] then

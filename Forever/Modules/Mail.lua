@@ -244,7 +244,6 @@ function NRF.LoadMail()
             elseif event=="MAIL_FAILED" then stop(L["Versand fehlgeschlagen. Bitte Empfänger und Brief prüfen."]) end
         end
     end)
-    SLASH_FOREVERBUDDYMAIL1="/fbmail"
-    SlashCmdList.FOREVERBUDDYMAIL=M.Open
+    SlashCmdList.NRFMAIL=M.Open
 end
 end)

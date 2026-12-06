@@ -256,8 +256,7 @@ function UI.RunSetup(onComplete)
     end)
 end
 
-SLASH_FOREVERBUDDYUI1 = "/fbui"
-SlashCmdList.FOREVERBUDDYUI = function(message)
+SlashCmdList.NRFUI = function(message)
     local command = (message or ""):lower():match("^%s*(.-)%s*$")
     if InCombatLockdown() then UI.Message(L["Bitte nach dem Kampf erneut versuchen."]); return end
     if command == "restore" then

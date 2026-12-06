@@ -168,10 +168,10 @@ function M.SyncVisibility(silent)
         M.generation=M.generation+1;M.queued=nil
         for _,w in ipairs(M.windows) do w:Hide() end
         -- Hat der Benutzer Blizzards Anzeige wieder eingeschaltet, gilt das eigene
-        -- Modul als aus. Sonst würde der nächste /fb meter ausschalten statt einschalten.
+        -- Modul als aus. Sonst würde der nächste /nrf meter ausschalten statt einschalten.
         if active and native==true then
             M.db.active=false
-            if not silent then report(L["Blizzards Anzeige ist wieder aktiv; /fb meter schaltet sie erneut aus."]) end
+            if not silent then report(L["Blizzards Anzeige ist wieder aktiv; /nrf meter schaltet sie erneut aus."]) end
         end
     end
 end
@@ -260,7 +260,6 @@ function NRF.LoadMeters()
             M.Schedule()
         end
     end)
-    SLASH_FOREVERBUDDYMETERS1="/fbmeter"
-    SlashCmdList.FOREVERBUDDYMETERS=M.Toggle
+    SlashCmdList.NRFMETERS=M.Toggle
 end
 end)

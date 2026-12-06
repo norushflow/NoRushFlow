@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/logo.png" alt="NoRushFlow logo" width="420"></p>
 
-One addon for **World of Warcraft Retail and Forever**. NoRushFlow combines the four Buddy addons and detects your client at startup. Menus use the Aurora design. Each client keeps its own HUD, unit frames, party and raid frames and Edit Mode layouts.
+One addon for **World of Warcraft Retail and Forever**. NoRushFlow detects your client at startup. Menus use the Aurora design. Each client keeps its own HUD, unit frames, party and raid frames and Edit Mode layouts.
 
 ## Features
 
@@ -65,15 +65,6 @@ Download the ZIP from [Releases](https://github.com/norushflow/NoRushFlow/releas
 - Both clients: `/nrf setup`, `/nrf ui`, `/nrf chars`, `/nrf bars`, `/nrf meter`, `/nrf transmog`, `/nrf rotation`
 - Retail: `/nrf delves`, `/nrf omnium`
 - Forever: `/nrf mail`, `/nrf consumables`
-
-The previous Buddy slash commands still work as aliases.
-
-## Moving from the Buddy addons
-
-1. Keep AzerothBuddy and AzerothBuddyUI (Retail) or ForeverBuddy and ForeverBuddyUI (Forever) enabled. Enable NoRushFlow and log in with each character whose settings you want to move.
-2. Log out or `/reload` once to save the imported settings. Then disable the old pair and `/reload` again. An old addon keeps control of its features while it is loaded.
-
-WoW only exposes saved settings of loaded addons. For a character whose old addon is already disabled, enable it again for the first login. Existing NoRushFlow settings take priority. The Edit Mode layout is called `NoRushFlow`. Layouts still named `AzerothBuddyUI` or `ForeverBuddyUI` keep working and are renamed the next time you run `/nrf setup`.
 
 ## Fonts
 
