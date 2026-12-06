@@ -238,6 +238,15 @@ do
         assert(calls[4] == ui .. ":on")
     end
     verify(run(120105), "NRFMENU", "NRFUI", "TIEFENBEGLEITER", "delves", "scale 1.1")
+    -- /nrf taint switches Blizzard's taint log (level 2) on and off without touching other commands.
+    do
+        local env = run(120105)
+        local cvars = {}
+        env.SetCVar = function(name, value) cvars[#cvars + 1] = name .. "=" .. value end
+        env.SlashCmdList.NORUSHFLOW("taint")
+        env.SlashCmdList.NORUSHFLOW("taint off")
+        assert(cvars[1] == "taintLog=2" and cvars[2] == "taintLog=0", table.concat(cvars, ","))
+    end
     local env, foreverSpaces = run(16001)
     verify(env, "NRFMENU", "NRFUI", "NRFBARS", "bars", "save")
     foreverSpaces.NRF.InitializeRotation = nil

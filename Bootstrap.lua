@@ -42,11 +42,29 @@ end
 
 local previous = NRF.Legacy.Names[flavor]
 
+-- /nrf taint [on|off]: switches Blizzard's taint log. With it on, Logs/taint.log names the add-on
+-- and the call that blocked a protected action (ADDON_ACTION_BLOCKED), which the error report cannot.
+function NRF.TaintLog(args)
+    local de = GetLocale() == "deDE"
+    local set = C_CVar and C_CVar.SetCVar or SetCVar
+    local off = (args or ""):lower():match("^%s*off%s*$") ~= nil
+    local ok = type(set) == "function" and pcall(set, "taintLog", off and "0" or "2")
+    if not ok then
+        print(de and "NoRushFlow: taintLog konnte nicht gesetzt werden." or "NoRushFlow: Could not set taintLog.")
+    elseif off then
+        print(de and "NoRushFlow: Taint-Protokoll aus." or "NoRushFlow: Taint log off.")
+    else
+        print(de and "NoRushFlow: Taint-Protokoll an. Mit /reload aktivieren, den Fehler auslösen, danach liegt Logs/taint.log im WoW-Ordner. Mit /nrf taint off wieder ausschalten."
+            or "NoRushFlow: Taint log on. Activate it with /reload, trigger the problem, then Logs/taint.log in the WoW folder holds the details. Turn it off with /nrf taint off.")
+    end
+end
+
 SLASH_NORUSHFLOW1 = "/nrf"
 SlashCmdList.NORUSHFLOW = function(input)
     local command, args = (input or ""):match("^%s*(%S*)%s*(.-)%s*$")
     command = command:lower()
     if command == "setup" then command, args = "ui", "on" end
+    if command == "taint" then return NRF.TaintLog(args) end
     local id = previous.commands[command]
     if command == "" then id = previous.menuSlash end
     if command == "ui" then id = previous.uiSlash end

@@ -18,7 +18,7 @@ Legacy.Names = {
             rotation = "NRFROTATION", rota = "NRFROTATION", ring = "NRFRING", rings = "NRFRING",
             beacon = "NRFBEACON",
         },
-        help = "setup · ui · chars · bars · meter · transmog · delves · omnium · rotation · ring · beacon",
+        help = "setup · ui · chars · bars · meter · transmog · delves · omnium · rotation · ring · beacon · taint",
     },
     Forever = {
         NRF = { "Foreverbuddy", "ForeverbuddyDB", "ForeverbuddyCharDB" },
@@ -31,7 +31,7 @@ Legacy.Names = {
             consumables = "NRFCONSUMABLES", rotation = "NRFROTATION", rota = "NRFROTATION", ring = "NRFRING", rings = "NRFRING",
             beacon = "NRFBEACON", lagerfeuer = "NRFCAMPFIRE", campfire = "NRFCAMPFIRE",
         },
-        help = "setup · ui · chars · bars · meter · transmog · mail · consumables · rotation · ring · beacon · lagerfeuer",
+        help = "setup · ui · chars · bars · meter · transmog · mail · consumables · rotation · ring · beacon · lagerfeuer · taint",
     },
 }
 
