@@ -10,7 +10,7 @@ local skinOn = not (uiDB and uiDB.blizzardSkin == false)
 local Color = skinOn and NRF.AuroraMenu(Style).Color or Style.Color
 local WIDTH, PAD = 560, 12
 
-local line, installed, display
+local line, installed, display, arm
 
 local function create()
     if line then return line end
@@ -54,6 +54,7 @@ function display(_, message)
     line.text:SetText(message)
     line:SetHeight(PAD * 2 - 4 + line.text:GetStringHeight())
     line:Show()
+    arm()
 end
 
 local function deaden(frame)
@@ -82,8 +83,7 @@ local function install()
     end)
 end
 
--- /nrfkopf debug lists every visible model frame (the 3D portrait) with its name path, now and one second
--- later, to find which frame draws a portrait that is not Blizzard's talking head.
+-- /nrfkopf debug toggles a scan of portrait-like frames at the lower left (now and after each spoken line), to find which frame draws a portrait that is not Blizzard's talking head.
 local function path(frame)
     local parts, current = {}, frame
     for _ = 1, 8 do
@@ -103,41 +103,58 @@ local function path(frame)
     return table.concat(parts, "/")
 end
 
-local function scan()
+local patterns = {"ortrait", "ead", "alking", "peaker", "inematic", "ialog", "cene", "ubtitle", "Model"}
+local function interesting(frame, kind, name)
+    if kind:find("Model", 1, true) then return true end
+    if type(name) ~= "string" then return false end
+    for _, pattern in ipairs(patterns) do if name:find(pattern, 1, true) then return true end end
+    return false
+end
+
+local function scan(label)
     local found = 0
-    local function walk(frame, depth)
-        if depth > 7 or found >= 15 then return end
+    local function out(text) print("|cffd4af37NRF Kopf|r " .. text) end
+    local frame = EnumerateFrames()
+    while frame do
         local ok, forbidden = pcall(frame.IsForbidden, frame)
-        if not ok or forbidden then return end
-        local okType, kind = pcall(frame.GetObjectType, frame)
-        if okType and type(kind) == "string" and kind:find("Model", 1, true) and frame:IsVisible() then
-            found = found + 1
-            print("|cffd4af37NRF Kopf|r " .. kind .. " " .. path(frame) .. " alpha " .. string.format("%.2f", frame:GetEffectiveAlpha()))
-        end
-        for _, child in ipairs({frame:GetChildren()}) do walk(child, depth + 1) end
-    end
-    print("|cffd4af37NRF Kopf|r Suche läuft (" .. tostring(select(4, GetBuildInfo())) .. ")")
-    local listed = 0
-    for _, child in ipairs({UIParent:GetChildren()}) do
-        local ok, forbidden = pcall(child.IsForbidden, child)
-        if ok and not forbidden and child:IsVisible() and child:GetEffectiveAlpha() > 0.05 and listed < 40 then
-            local w, h = child:GetSize()
-            if w and h and w >= 120 and h >= 80 then
-                listed = listed + 1
-                print(string.format("|cffd4af37NRF Kopf|r Frame %s %s %dx%d alpha %.2f", path(child), child:GetFrameStrata(), w, h, child:GetEffectiveAlpha()))
+        if ok and not forbidden and found < 25 then
+            local okType, kind = pcall(frame.GetObjectType, frame)
+            local name = frame.GetName and frame:GetName()
+            if okType and type(kind) == "string" and frame:IsVisible() and interesting(frame, kind, name) then
+                local left, bottom, w, h = frame:GetRect()
+                if left and left < 400 and bottom < 400 then
+                    found = found + 1
+                    out(string.format("%s %s %s alpha %.2f %dx%d @%d,%d", label, kind, path(frame),
+                        frame:GetEffectiveAlpha(), w, h, left, bottom))
+                end
             end
         end
+        frame = EnumerateFrames(frame)
     end
-    walk(UIParent, 0)
-    if found == 0 then print("|cffd4af37NRF Kopf|r kein sichtbares Modell gefunden") end
+    if found == 0 then out(label .. " keine Treffer") end
 end
+
+local debugOn
+function arm()
+    if not debugOn then return end
+    C_Timer.After(0.2, function() scan("0,2 s") end)
+    C_Timer.After(1, function() scan("1 s") end)
+end
+
+local debugEvents = CreateFrame("Frame")
+for _, event in ipairs({"TALKINGHEAD_REQUESTED", "CHAT_MSG_MONSTER_SAY", "CHAT_MSG_MONSTER_YELL",
+    "CHAT_MSG_MONSTER_PARTY", "CHAT_MSG_RAID_BOSS_EMOTE"}) do
+    pcall(debugEvents.RegisterEvent, debugEvents, event)
+end
+debugEvents:SetScript("OnEvent", arm)
 
 -- /nrfkopf shows a sample line for a few seconds, to check the look without a quest.
 SLASH_NRFKOPF1 = "/nrfkopf"
 SlashCmdList.NRFKOPF = function(input)
     if type(input) == "string" and input:lower():find("debug", 1, true) then
-        scan()
-        C_Timer.After(1, scan)
+        debugOn = not debugOn
+        print("|cffd4af37NRF Kopf|r Debug " .. (debugOn and "an: scannt beim nächsten Sprechtext" or "aus"))
+        if debugOn then scan("jetzt") end
         return
     end
     display("Testsprecher", "So sieht eine Ansage aus.")
