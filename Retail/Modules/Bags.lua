@@ -231,6 +231,7 @@ local bagFrames, buttons, headers = {}, {}, {}
 local query, lastSignature, dirty, refreshQueued, laidOut = "", nil, false, false, false
 local lastToggle, closingBlizzard, settlePending, holdFrames = 0, false, false, false
 local interactionAt = 0
+local pendingClose = false
 local VIEW_NAMES = {guild = de and "Gildenbank" or "Guild Bank", chars = de and "Charaktere" or "Characters", bags = de and "Taschen" or "Bags", bank = "Bank", warband = de and "Kriegsmeute" or "Warband"}
 local setView
 
@@ -261,6 +262,7 @@ local function button(bag, slot)
         b = CreateFrame("ItemButton", nil, bagFrame(bag), "ContainerFrameItemButtonTemplate")
         b:SetID(slot)
         b:SetSize(TILE, TILE)
+        b.nrfBag = true
         b:HookScript("OnShow", function(self) calm(self) end)
         buttons[key] = b
     end
@@ -349,6 +351,7 @@ local function offlineButton(i)
     if not b then
         b = CreateFrame("Button", nil, content)
         b:SetSize(TILE, TILE)
+        b.nrfBag = true
         b.icon = b:CreateTexture(nil, "ARTWORK")
         b.icon:SetAllPoints(b)
         b.count = b:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
@@ -590,6 +593,56 @@ local function silenceAll()
     end
 end
 
+-- Item tooltips of this window sit above the window instead of beside the item.
+local function placeTooltip(tooltip)
+    if not (win and win:IsShown()) then return end
+    local ok, owner = pcall(tooltip.GetOwner, tooltip)
+    if not ok or not owner or not plain(owner) or not owner.nrfBag then return end
+    tooltip:ClearAllPoints()
+    tooltip:SetPoint("BOTTOMRIGHT", win, "TOPRIGHT", 0, 6)
+end
+for _, method in ipairs({"SetBagItem", "SetItemByGUID", "SetHyperlink", "SetItemByID", "SetGuildBankItem",
+    "SetInventoryItem"}) do
+    if GameTooltip and GameTooltip[method] then
+        hooksecurefunc(GameTooltip, method, function(tooltip) pcall(placeTooltip, tooltip) end)
+    end
+end
+
+-- Tooltips that use Blizzard's default place (bottom right) go above the bag window while it is open,
+-- or above the damage meter while that is showing; with neither up, they stay where Blizzard puts them.
+if hooksecurefunc and _G.GameTooltip_SetDefaultAnchor then
+    hooksecurefunc("GameTooltip_SetDefaultAnchor", function(tooltip)
+        pcall(function()
+            if tooltip ~= GameTooltip then return end
+            local target
+            if win and win:IsShown() then
+                target = win
+            else
+                local meter = _G.AzerothBuddyMeter2 or _G.AzerothBuddyMeter1
+                if meter and meter:IsShown() then target = meter end
+            end
+            if not target then return end
+            tooltip:ClearAllPoints()
+            tooltip:SetPoint("BOTTOMRIGHT", target, "TOPRIGHT", 0, 6)
+        end)
+    end)
+end
+
+-- While the NoRushFlow damage meter is showing (in combat), the window sits above it so the two never
+-- cover each other. Otherwise it stays on its normal place: the one the player chose, or bottom right.
+local function anchorWindow()
+    if not win then return end
+    local meter = _G.AzerothBuddyMeter2 or _G.AzerothBuddyMeter1
+    win:ClearAllPoints()
+    if meter and meter:IsShown() then
+        win:SetPoint("BOTTOMRIGHT", meter, "TOPRIGHT", 0, 8)
+    elseif db.rx and db.ry then
+        win:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", db.rx, db.ry)
+    else
+        win:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -60, 110)
+    end
+end
+
 local function create()
     if win then return win end
     win = CreateFrame("Frame", "NRFBagWindow", UIParent)
@@ -666,6 +719,7 @@ local function create()
     freeText = UI.Text(win, "small", "BOTTOMLEFT", win, PAD, 8, Style.Color.muted)
 
     win:SetScript("OnShow", function()
+        anchorWindow()
         quiet = true
         silenceAll()
         requestRefresh()
@@ -675,17 +729,20 @@ local function create()
         -- Closing the window ends the banker conversation, otherwise Blizzard's bank frame (kept
         -- invisible while this window was up) would show up underneath.
         if bankOpen then
-            if _G.CloseBankFrame then pcall(_G.CloseBankFrame)
+            if InCombatLockdown() then pendingClose = true
+            elseif _G.CloseBankFrame then pcall(_G.CloseBankFrame)
             elseif C_PlayerInteractionManager and Enum and Enum.PlayerInteractionType then
                 pcall(C_PlayerInteractionManager.ClearInteraction, Enum.PlayerInteractionType.Banker)
             end
         end
-        if guildOpen and _G.CloseGuildBankFrame then pcall(_G.CloseGuildBankFrame) end
-        if not holdFrames then silenceAll() end
+        if guildOpen and _G.CloseGuildBankFrame and not InCombatLockdown() then pcall(_G.CloseGuildBankFrame) end
+        if not holdFrames and not pendingClose then silenceAll() end
         if C_NewItems and C_NewItems.ClearAll then C_NewItems.ClearAll() end
         -- Blizzard's bags were "opened" together with this window: close them too, so the next B
         -- press opens instead of closing.
-        if not closingBlizzard and _G.CloseAllBags and _G.IsAnyBagOpen and _G.IsAnyBagOpen() then
+        if InCombatLockdown() then
+            pendingClose = true
+        elseif not closingBlizzard and _G.CloseAllBags and _G.IsAnyBagOpen and _G.IsAnyBagOpen() then
             closingBlizzard = true
             pcall(_G.CloseAllBags)
             closingBlizzard = false
@@ -729,7 +786,11 @@ local function settleBlizzard(force)
     C_Timer.After(0, function()
         settlePending, holdFrames = false, false
         if closingBlizzard then return end
-        if (force or (win and win:IsShown())) and _G.CloseAllBags and _G.IsAnyBagOpen and _G.IsAnyBagOpen() then
+        if InCombatLockdown() then
+            -- Closing Blizzard's protected bag frames in combat would be blocked; they stay invisible
+            -- and are closed when the fight ends.
+            pendingClose = true
+        elseif (force or (win and win:IsShown())) and _G.CloseAllBags and _G.IsAnyBagOpen and _G.IsAnyBagOpen() then
             closingBlizzard = true
             pcall(_G.CloseAllBags)
             closingBlizzard = false
@@ -811,7 +872,7 @@ local events = CreateFrame("Frame")
 for _, event in ipairs({"PLAYER_LOGIN", "BAG_UPDATE_DELAYED", "BAG_NEW_ITEMS_UPDATED", "ITEM_LOCK_CHANGED",
     "PLAYER_MONEY", "PLAYER_REGEN_ENABLED", "GET_ITEM_INFO_RECEIVED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
     "PLAYER_INTERACTION_MANAGER_FRAME_SHOW", "PLAYER_INTERACTION_MANAGER_FRAME_HIDE",
-    "GUILDBANKBAGSLOTS_CHANGED", "GUILDBANK_UPDATE_MONEY"}) do
+    "GUILDBANKBAGSLOTS_CHANGED", "GUILDBANK_UPDATE_MONEY", "PLAYER_REGEN_DISABLED"}) do
     events:RegisterEvent(event)
 end
 events:SetScript("OnEvent", guard(function(_, event, arg1)
@@ -852,7 +913,18 @@ events:SetScript("OnEvent", guard(function(_, event, arg1)
         if view == "guild" then requestRefresh() end
         return
     end
+    if event == "PLAYER_REGEN_DISABLED" then
+        -- The meter appears with the first hit of the fight; look again shortly after.
+        C_Timer.After(0.5, anchorWindow)
+        return
+    end
     if event == "PLAYER_REGEN_ENABLED" then
+        if pendingClose then
+            pendingClose = false
+            C_Timer.After(0.2, function() settleBlizzard(true) end)
+        end
+        C_Timer.After(0.5, anchorWindow)
+        C_Timer.After(4, anchorWindow)
         if dirty then requestRefresh() end
         return
     end
