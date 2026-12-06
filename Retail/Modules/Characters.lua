@@ -6,6 +6,9 @@ function NRF.LoadCharacters()
 local AltMiniDB = NRF.db.characters
 local Style = Project.AuroraMenu(NRF.Style)
 local Color = Style.Color
+local Model = Project.CharactersModel
+local SafeStr, SafeNum, Round1, SecToDH, SecToDHM = Model.SafeStr, Model.SafeNum, Model.Round1, Model.SecToDH, Model.SecToDHM
+local MatchesFilters = Model.MatchesFilters
 -- Account character snapshots and overview.
 
 AltMiniDB = AltMiniDB or {}
@@ -32,10 +35,6 @@ local CLASS_LABEL_X   = 24
 local CLASS_ICONS_X   = 106
 
 -- ---------------- Utils ----------------
-local function SafeStr(x) if issecretvalue and issecretvalue(x) then return "—" end;return (x and x ~= "" and x) or "—" end
-local function SafeNum(x) if issecretvalue and issecretvalue(x) then return 0 end;x = tonumber(x);return x or 0 end
-local function Round1(x) return math.floor((x * 10) + 0.5) / 10 end
-
 local function MakeFS(parent, role, color)
 local fs = Style.Text(parent, role, color)
 fs:SetJustifyH("LEFT")
@@ -65,24 +64,6 @@ local cc = C_ClassColor.GetClassColor(classTag)
 if cc then return cc.r, cc.g, cc.b end
 end
 return 1, 1, 1
-end
-
-local function SecToDH(sec)
-sec = SafeNum(sec)
-if sec <= 0 then return "—" end
-local d = math.floor(sec / 86400)
-local h = math.floor((sec % 86400) / 3600)
-return string.format("%dd %dh", d, h)
-end
-
-local function SecToDHM(sec)
-sec = SafeNum(sec)
-local d = math.floor(sec / 86400)
-local rem = sec % 86400
-local h = math.floor(rem / 3600)
-rem = rem % 3600
-local m = math.floor(rem / 60)
-return string.format("%dd %dh %dm", d, h, m)
 end
 
 -- ---------------- Stable character key ----------------
@@ -147,9 +128,20 @@ return string.format("%s %d", name, lvl)
 end
 
 -- ---------------- Rest% / iLvl ----------------
+local ITEM_SLOTS = {1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17}
 local function GetItemLevel()
-local _, equipped = GetAverageItemLevel()
-return math.floor(SafeNum(equipped) + 0.5)
+    return Model.ItemLevel({
+        average = function() local _, equipped = GetAverageItemLevel() return equipped end,
+        paperdoll = function() return C_PaperDollInfo and C_PaperDollInfo.GetInspectItemLevel("player") end,
+        slots = function()
+            local levels = {}
+            for _, slot in ipairs(ITEM_SLOTS) do
+                local link = GetInventoryItemLink("player", slot)
+                if type(link) == "string" and Public(link) then levels[#levels + 1] = C_Item.GetDetailedItemLevelInfo(link) end
+            end
+            return levels
+        end,
+    })
 end
 
 local function GetRestXPPercent(maxXP, rested)
@@ -193,7 +185,9 @@ c.faction = UnitFactionGroup("player") or "?"
 if not loggingOut then UpdateProfessions(c, skillChanged) end
 
 c.level   = SafeNum(UnitLevel("player"))
-c.ilvl    = SafeNum(GetItemLevel())
+-- The client reports 0 right after login and while logging out: keep the last known item level.
+local ilvl = GetItemLevel()
+if ilvl then c.ilvl = ilvl elseif not c.ilvl then c.ilvl = 0 end
 
 c.xpmax = SafeNum(UnitXPMax("player"))
 c.rested_xp = GetXPExhaustion and SafeNum(GetXPExhaustion()) or 0
@@ -223,21 +217,6 @@ return total
 end
 
 -- ---------------- Statistics ----------------
-local function GetClassStats()
-local stats = {}
-for _, c in pairs(AltMiniDB.chars) do
-if c.class and c.playtime_sec then
-stats[c.class] = (stats[c.class] or 0) + SafeNum(c.playtime_sec)
-end
-end
-local sortedStats = {}
-for classTag, seconds in pairs(stats) do
-table.insert(sortedStats, { class = classTag, time = seconds })
-end
-table.sort(sortedStats, function(a, b) return a.time > b.time end)
-return sortedStats
-end
-
 -- ---------------- Sort / Filter ----------------
 local function EnsureFilters()
 AltMiniDB.filters = AltMiniDB.filters or { class = nil, prof = nil }
@@ -247,27 +226,6 @@ end
 local function GetSortState()
 AltMiniDB.sort = AltMiniDB.sort or { key = "level", asc = false }
 return AltMiniDB.sort
-end
-
-local function ToggleSort(key)
-local s = GetSortState()
-if s.key == key then
-s.asc = not s.asc
-else
-s.key = key
-s.asc = false
-end
-end
-
-local function MatchesFilters(c)
-local flt = EnsureFilters()
-if flt.class and c.class ~= flt.class then return false end
-if flt.prof then
-local p1 = c.prof1_name
-local p2 = c.prof2_name
-if p1 ~= flt.prof and p2 ~= flt.prof then return false end
-end
-return true
 end
 
 -- ---------------- UI ----------------
@@ -293,36 +251,7 @@ return c[key]
 end
 
 local function BuildSortedList()
-local t = {}
-for _, c in pairs(AltMiniDB.chars) do
-if c and c.name and c.realm and MatchesFilters(c) then
-table.insert(t, c)
-end
-end
-
-local s = GetSortState()
-local sortKey = s.key
-local asc = s.asc
-local isNum = (sortKey == "level" or sortKey == "ilvl" or sortKey == "restxp_pct" or sortKey == "playtime_sec")
--- Fresh keys for this sort only: profession formatting and secret-value guards
--- run once per character, without retaining snapshots across UI updates.
-local values = {}
-for _, c in ipairs(t) do
-local value = GetCellValueForSort(c, sortKey)
-values[c] = isNum and SafeNum(value) or tostring(SafeStr(value))
-end
-
-table.sort(t, function(a, b)
-local av, bv = values[a], values[b]
-if av == bv then
-local ar, br = a.realm or "", b.realm or ""
-if ar == br then return (a.name or "") < (b.name or "") end
-return ar < br
-end
-if asc then return av < bv else return av > bv end
-end)
-
-return t
+    return (Model.BuildSortedList(AltMiniDB.chars, EnsureFilters(), GetSortState(), {value = GetCellValueForSort}))
 end
 
 local CLASS_TEX = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES"
@@ -524,7 +453,7 @@ highlight:SetColorTexture(unpack(Color.highlight))
 
 btn:SetScript("OnClick", function()
 if CURRENT_TAB ~= 1 then return end
-ToggleSort(btn.colKey)
+Model.ToggleSort(GetSortState(), btn.colKey)
 if ui and ui.Render then ui.Render() end
 end)
 
@@ -746,7 +675,7 @@ for i, b in ipairs(ui.headers) do
  b.text:SetTextColor(unpack(Color.text))
 end
 
-local stats = GetClassStats()
+local stats = Model.ClassStats(AltMiniDB.chars)
 local total = #stats
 local rowsVisible = math.max(5, math.min(STATS_ROWS, total))
 ui:SetHeight(LIST_TOP + rowsVisible * ROW_H + FOOTER_H)
@@ -820,6 +749,8 @@ local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
 ev:RegisterEvent("PLAYER_LEVEL_UP")
 ev:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+ev:RegisterEvent("PLAYER_AVG_ITEM_LEVEL_UPDATE")
+ev:RegisterEvent("PLAYER_ENTERING_WORLD")
 ev:RegisterEvent("SKILL_LINES_CHANGED")
 ev:RegisterEvent("TIME_PLAYED_MSG")
 ev:RegisterEvent("UPDATE_EXHAUSTION")

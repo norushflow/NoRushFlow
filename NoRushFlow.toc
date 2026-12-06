@@ -46,6 +46,7 @@ Retail\Locales\Menu\frFR.lua
 Retail\Modules\Menu\Core.lua
 Retail\Modules\Menu\Style.lua
 Retail\Modules\Menu\Layout.lua
+Shared\Modules\CharactersModel.lua
 Retail\Modules\Characters.lua
 Retail\Modules\Tiefen\Rules.lua
 Retail\Modules\Tiefen\Game.lua
