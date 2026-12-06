@@ -95,6 +95,33 @@ local function install()
         native:HookScript("OnShow", function() deaden(native); show() end)
         native:HookScript("OnHide", function() if line then line:Hide() end end)
         if native:IsShown() then show() end
+        -- Blizzard's frame never opens (no portrait, no model): we take the line event ourselves, play the
+        -- voice-over and show the text. Without the event Blizzard's frame has nothing to display.
+        if native.UnregisterEvent then
+            local ok = pcall(native.UnregisterEvent, native, "TALKINGHEAD_REQUESTED")
+            if ok then
+                local own = CreateFrame("Frame")
+                local token = 0
+                own:RegisterEvent("TALKINGHEAD_REQUESTED")
+                own:RegisterEvent("TALKINGHEAD_CLOSE")
+                own:RegisterEvent("LOADING_SCREEN_ENABLED")
+                own:SetScript("OnEvent", function(_, event)
+                    token = token + 1
+                    if event ~= "TALKINGHEAD_REQUESTED" then
+                        if line then line:Hide() end
+                        return
+                    end
+                    local good, _, _, vo, duration, _, _, speaker, message = pcall(C_TalkingHead.GetCurrentLineInfo)
+                    if not good then return end
+                    if type(vo) == "number" and vo > 0 then pcall(PlaySound, vo, "Talking Head", true, true) end
+                    display(speaker, message)
+                    local mine = token
+                    C_Timer.After((type(duration) == "number" and duration or 6) + 1, function()
+                        if mine == token and line then line:Hide() end
+                    end)
+                end)
+            end
+        end
     end)
 end
 
