@@ -122,7 +122,7 @@ local function scan(label)
             local name = frame.GetName and frame:GetName()
             if okType and type(kind) == "string" and frame:IsVisible() and interesting(frame, kind, name) then
                 local left, bottom, w, h = frame:GetRect()
-                if left and left < 400 and bottom < 400 then
+                if left and w < 1500 and not (name or ""):find("UIWidget", 1, true) and not path(frame):find("UIWidgetTopCenter", 1, true) then
                     found = found + 1
                     out(string.format("%s %s %s alpha %.2f %dx%d @%d,%d", label, kind, path(frame),
                         frame:GetEffectiveAlpha(), w, h, left, bottom))
