@@ -70,6 +70,15 @@ local SYSTEM = {
         icon = "Interface\\Icons\\INV_Misc_PocketWatch_01"},
     {id = "shop", name = tr("Shop", "Shop"), button = "StoreMicroButton", needs = {"ToggleStoreUI"}, forever = true,
         icon = "Interface\\Icons\\INV_Misc_Coin_02"},
+    -- Retail only: Blizzard's secure "teleporthome" action (the same one the housing dashboard uses),
+    -- fed with the player's own plot from PLAYER_HOUSE_LIST_UPDATED. Offered once the house is known.
+    -- Blizzard_MacroUI loads on demand; opening is skipped in combat (the window is not needed there).
+    {id = "macros", name = tr("Makros", "Macros"), label = "MACROS", forever = true,
+        text = '/run if InCombatLockdown() then return end C_AddOns.LoadAddOn("Blizzard_MacroUI") '
+            .. 'if MacroFrame:IsShown() then HideUIPanel(MacroFrame) else ShowUIPanel(MacroFrame) end',
+        icon = "Interface\\Icons\\INV_Misc_Note_01"},
+    {id = "housetele", name = tr("Zum Haus teleportieren", "Teleport home"), label = "HOUSING_DASHBOARD_TELEPORT_TO_PLOT",
+        house = true, icon = 7252953},
     -- The game menu button only reacts while the mouse is over it, so /click does nothing.
     {id = "menu", name = tr("Spielmenü", "Game menu"), func = "ToggleGameMenu", forever = true,
         icon = "Interface\\Icons\\INV_Misc_Gear_01"},
@@ -87,9 +96,25 @@ local Game = NRF.RingGame or {}
 NRF.RingGame = Game
 local function resolve(path) return Game.resolve(path) end
 
+-- The player's house for the teleport entry, set by the PLAYER_HOUSE_LIST_UPDATED handler below.
+local house
+-- Housing neighborhood maps (Horde and Alliance), as Zygor's LibRover uses them to tell when the
+-- player is in the housing zone; inside a house or plot C_Housing answers directly.
+local HOUSING_MAPS = {[2351] = true, [2352] = true}
+local function inHousing()
+    if type(C_Housing) == "table" and type(C_Housing.IsInsideHouseOrPlot) == "function" then
+        local ok, inside = pcall(C_Housing.IsInsideHouseOrPlot)
+        if ok and inside == true then return true end
+    end
+    local map = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    return type(map) == "number" and HOUSING_MAPS[map] == true
+end
+
 -- Only windows this client actually has.
 local function systemAvailable(info)
     if not info then return false end
+    if info.house then return RETAIL and house ~= nil end
+    if info.text then return type(resolve("C_AddOns.LoadAddOn")) == "function" end
     if RETAIL and info.retail == false or not RETAIL and not info.forever then return false end
     if info.button then
         if resolve(info.button) == nil then return false end
@@ -102,6 +127,7 @@ local function systemAvailable(info)
 end
 
 local function systemMacro(info)
+    if info.text then return info.text end
     if info.button then return "/click " .. info.button end
     return "/run " .. info.func .. "()"
 end
@@ -189,6 +215,10 @@ local function describe(entry)
     elseif entry.kind == "system" then
         local info = SYSTEM_BY_ID[entry.id]
         if info then name, icon = info.name, info.icon end
+        -- Inside the housing zone the entry brings the player back.
+        if info and info.house and RETAIL and house and inHousing() then
+            name = _G.HOUSING_DASHBOARD_RETURN or tr("Zurückkehren", "Return")
+        end
     end
     return name or entry.name or tostring(entry.id or "?"), icon or QUESTION
 end
@@ -223,7 +253,18 @@ local function action(entry)
         return "macro", "macro", entry.id
     elseif entry.kind == "system" then
         local info = SYSTEM_BY_ID[entry.id]
-        if systemAvailable(info) then return "macro", "macrotext", systemMacro(info) end
+        if info and info.house then
+            -- The secure type needs three attributes; the snippet copies the other two by slice.
+            if systemAvailable(info) and inHousing() then
+                -- Both addons that use it press a secure "returnhome" button without attributes.
+                return "returnhome", "nrf-return", true
+            elseif systemAvailable(info) then
+                return "teleporthome", "house-guid", house.houseGUID,
+                    {["nrf-hn"] = house.neighborhoodGUID, ["nrf-hp"] = house.plotID}
+            end
+        elseif systemAvailable(info) then
+            return "macro", "macrotext", systemMacro(info)
+        end
     end
 end
 
@@ -292,6 +333,10 @@ local PRE_CLICK = [[
     self:SetAttribute("macrotext", nil)
     self:SetAttribute("type", kind)
     self:SetAttribute(self:GetAttribute("nrf-k" .. index), self:GetAttribute("nrf-v" .. index))
+    if kind == "teleporthome" then
+        self:SetAttribute("house-neighborhood-guid", self:GetAttribute("nrf-hn" .. index))
+        self:SetAttribute("house-plot-id", self:GetAttribute("nrf-hp" .. index))
+    end
 ]]
 
 local display, showRing, hideRing
@@ -303,12 +348,14 @@ local function apply(slot)
     local count = 0
     for _, entry in ipairs(data.entries) do
         if count >= MAX_ENTRIES then break end
-        local kind, key, value = action(entry)
+        local kind, key, value, extra = action(entry)
         if kind and value ~= nil then
             count = count + 1
             button:SetAttribute("nrf-t" .. count, kind)
             button:SetAttribute("nrf-k" .. count, key)
             button:SetAttribute("nrf-v" .. count, value)
+            button:SetAttribute("nrf-hn" .. count, extra and extra["nrf-hn"])
+            button:SetAttribute("nrf-hp" .. count, extra and extra["nrf-hp"])
             entry.slice = count
         else
             entry.slice = nil
@@ -318,6 +365,8 @@ local function apply(slot)
         button:SetAttribute("nrf-t" .. index, nil)
         button:SetAttribute("nrf-k" .. index, nil)
         button:SetAttribute("nrf-v" .. index, nil)
+        button:SetAttribute("nrf-hn" .. index, nil)
+        button:SetAttribute("nrf-hp" .. index, nil)
     end
     button:SetAttribute("type", nil)
     button:SetAttribute("nrf-n", count)
@@ -370,6 +419,58 @@ local function cursor()
     return x / scale, y / scale
 end
 
+-- Cooldowns ---------------------------------------------------------------------------------------
+-- Shown on the ring icons while the ring is open. Spells use Blizzard's duration object (safe for
+-- secret cooldowns in combat); items, toys and the housing teleport give plain numbers, which are
+-- only used when they are not secret.
+
+local function plain(value) return type(value) == "number" and not (issecretvalue and issecretvalue(value)) end
+
+local function applyCooldown(icon, entry)
+    local cooldown = icon.cooldown
+    if not cooldown then return end
+    local start, duration
+    local kind = entry and entry.kind
+    if kind == "spell" then
+        local id = spellInfo(entry.id)
+        if id and C_Spell and C_Spell.GetSpellCooldownDuration and cooldown.SetCooldownFromDurationObject then
+            local object = call(C_Spell.GetSpellCooldownDuration, id, true)
+            if object then
+                cooldown:SetCooldownFromDurationObject(object)
+                return
+            end
+        end
+        local info = id and C_Spell and C_Spell.GetSpellCooldown and call(C_Spell.GetSpellCooldown, id)
+        if type(info) == "table" then
+            if info.isOnGCD ~= true then start, duration = info.startTime, info.duration end
+        elseif id and GetSpellCooldown then
+            -- Older clients: plain start and duration.
+            start, duration = call(GetSpellCooldown, id)
+        end
+    elseif kind == "item" or kind == "toy" then
+        local read = (C_Item and C_Item.GetItemCooldown) or (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
+        start, duration = call(read, tonumber(entry.id))
+    elseif kind == "system" and entry.id == "housetele" and RETAIL and not inHousing()
+        and C_Housing and C_Housing.GetVisitCooldownInfo then
+        local info = call(C_Housing.GetVisitCooldownInfo)
+        if type(info) == "table" then start, duration = info.startTime, info.duration end
+    end
+    -- The global cooldown (up to 1.5 s) is not worth showing.
+    if plain(start) and plain(duration) and start > 0 and duration > 1.5 then
+        cooldown:SetCooldown(start, duration)
+    else
+        cooldown:Clear()
+    end
+end
+
+local function refreshCooldowns()
+    if not display or not display:IsShown() then return end
+    for index = 1, display.count do
+        local icon = display.icons[index]
+        if icon then applyCooldown(icon, icon.entry) end
+    end
+end
+
 local function buildDisplay()
     display = CreateFrame("Frame", nil, UIParent)
     display:SetSize(1, 1)
@@ -405,8 +506,26 @@ local function buildDisplay()
         icon.border = round("BORDER", 2, 0, 0, 0, .9)
         icon.texture = round("ARTWORK", 0)
         icon.texture:SetTexCoord(.07, .93, .07, .93)
+        local cooldown = CreateFrame("Cooldown", nil, icon, "CooldownFrameTemplate")
+        cooldown:SetAllPoints(icon)
+        cooldown:SetSwipeTexture(CIRCLE)
+        cooldown:SetDrawEdge(false)
+        cooldown:SetDrawBling(false)
+        cooldown:SetHideCountdownNumbers(false)
+        icon.cooldown = cooldown
         display.icons[index] = icon
     end
+    -- Cooldown changes only matter while the ring is on screen.
+    local watcher = CreateFrame("Frame")
+    local last = 0
+    watcher:SetScript("OnEvent", function()
+        local now = GetTime()
+        if now - last < .1 then return end
+        last = now
+        refreshCooldowns()
+    end)
+    display.watcher = watcher
+    display:SetScript("OnHide", function() watcher:UnregisterAllEvents() end)
     display:SetScript("OnUpdate", function(self, elapsed)
         local now = GetTime()
         -- Closing: the ring fades out, the chosen entry grows a little more.
@@ -469,6 +588,7 @@ function showRing(slot)
             local name, texture = describe(entry or {})
             display.names[index] = name
             icon.texture:SetTexture(texture)
+            icon.entry = entry
             icon.angle = math.rad((index - 1) * 360 / count)
             icon.zoom = 1
             icon:ClearAllPoints()
@@ -486,6 +606,9 @@ function showRing(slot)
     display:ClearAllPoints()
     display:SetPoint("CENTER", UIParent, "BOTTOMLEFT", display.x, display.y)
     display:Show()
+    refreshCooldowns()
+    display.watcher:RegisterEvent("SPELL_UPDATE_COOLDOWN")
+    display.watcher:RegisterEvent("BAG_UPDATE_COOLDOWN")
 end
 
 function hideRing()
@@ -971,6 +1094,27 @@ end
 
 -- Start -----------------------------------------------------------------------------------------
 
+-- Takes the list from PLAYER_HOUSE_LIST_UPDATED and keeps the plot that matches the player's
+-- faction (a neighborhood belongs to one faction). Returns true if the known house changed.
+function NRF.RingHouse(list)
+    local found
+    if type(list) == "table" then
+        local entries = list.houseGUID and {list} or list
+        for _, entry in ipairs(entries) do
+            if type(entry) == "table" and entry.houseGUID and entry.neighborhoodGUID and entry.plotID then
+                local match = true
+                if C_Housing and C_Housing.DoesFactionMatchNeighborhood then
+                    match = call(C_Housing.DoesFactionMatchNeighborhood, entry.neighborhoodGUID) ~= false
+                end
+                if match then found = entry break end
+            end
+        end
+    end
+    local changed = (found and found.houseGUID) ~= (house and house.houseGUID)
+    house = found and {houseGUID = found.houseGUID, neighborhoodGUID = found.neighborhoodGUID, plotID = found.plotID}
+    return changed
+end
+
 function NRF.LoadRings()
     NRF.db.rings = type(NRF.db.rings) == "table" and NRF.db.rings or {}
     db = NRF.db.rings
@@ -981,11 +1125,26 @@ function NRF.LoadRings()
     events:RegisterEvent("PLAYER_LOGIN")
     events:RegisterEvent("PLAYER_REGEN_ENABLED")
     events:RegisterEvent("SPELLS_CHANGED")
-    events:SetScript("OnEvent", function(_, event)
-        if event == "PLAYER_REGEN_ENABLED" and not pending then return end
+    if RETAIL then
+        -- Teleport or return depends on where the player is.
+        events:RegisterEvent("PLAYER_ENTERING_WORLD")
+        events:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+        -- Housing exists only on Retail; the event is registered only if this client knows it.
+        local valid = not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid("PLAYER_HOUSE_LIST_UPDATED")
+        if valid and C_Housing and C_Housing.GetPlayerOwnedHouses then
+            events:RegisterEvent("PLAYER_HOUSE_LIST_UPDATED")
+        end
+    end
+    events:SetScript("OnEvent", function(_, event, houses)
+        if event == "PLAYER_HOUSE_LIST_UPDATED" then
+            if not NRF.RingHouse(houses) then return end
+        elseif event == "PLAYER_REGEN_ENABLED" and not pending then
+            return
+        end
         applyAll()
     end)
     applyAll()
+    if RETAIL and C_Housing and C_Housing.GetPlayerOwnedHouses then call(C_Housing.GetPlayerOwnedHouses) end
     SLASH_NRFRING1 = "/nrfring"
     SlashCmdList.NRFRING = function()
         if InCombatLockdown() then

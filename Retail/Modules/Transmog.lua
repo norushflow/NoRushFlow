@@ -60,6 +60,6 @@ Project.CreateTransmog(NRF, {
     styleBadge = footerBadge,
     badgeName = "AzerothBuddyTransmogBadge",
     frameName = "AzerothBuddyTransmogFrame",
-    slashKey = "AZEROTHBUDDYTRANSMOG",
+    slashKey = "NRFTRANSMOG",
 })
 end)

@@ -11,6 +11,6 @@ Project.CreateTransmog(NRF, {
     styleBadge = Style.Button,
     badgeName = "ForeverbuddyTransmogBadge",
     frameName = "ForeverbuddyTransmogFrame",
-    slashKey = "FOREVERBUDDYTRANSMOG",
+    slashKey = "NRFTRANSMOG",
 })
 end)
