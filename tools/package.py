@@ -33,7 +33,10 @@ def manifest():
             or len(set(interfaces)) != len(interfaces)):
         raise ValueError("At least one Retail and exactly one Forever interface (last) are required")
     paths = set(files)
-    if len(paths) != len(files) or not files or files[0] != Path("Bootstrap.lua"):
+    # The pure boot modules load first; Bootstrap.lua follows right after them.
+    boot = [path for path in files if path.parts[:2] == ("Shared", "Boot")]
+    if (len(paths) != len(files) or not files or files[:len(boot)] != boot
+            or files[len(boot)] != Path("Bootstrap.lua")):
         raise ValueError("Invalid TOC order or duplicate sources")
     for directory in ("Retail", "Forever", "Shared"):
         expected = {path.relative_to(ROOT) for path in (ROOT / directory).rglob("*.lua")}
