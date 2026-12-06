@@ -656,8 +656,8 @@ if hooksecurefunc and _G.GameTooltip_SetDefaultAnchor and not skip.tooltip then
     end)
 end
 
--- Where the NoRushFlow damage meter exists, the window sits above it so the two never cover each other
--- (the meter frame keeps its place while hidden). Otherwise it stays on the place the player chose, or
+-- Where the NoRushFlow damage meter exists, the window always sits above its place (shown or not), so the
+-- two never cover each other and the window does not jump when combat starts. Otherwise it stays on the place the player chose, or
 -- bottom right. Never in combat: the item buttons hang below the window, and moving a frame that
 -- carries them would be blocked.
 local function anchorWindow()
