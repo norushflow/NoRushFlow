@@ -12,6 +12,12 @@ local WIDTH, PAD = 560, 12
 
 local line, installed, display, arm
 
+-- Values from Blizzard APIs can be secret in 12.x: never compare or test them directly.
+local function plain(value)
+    if issecretvalue and issecretvalue(value) then return nil end
+    return value
+end
+
 -- Blizzard draws the speaker's 3D portrait in the top-centre widget container's model scenes. While a line
 -- shows they stay at alpha 0, so only the text remains; the other widgets (bars, texts) are untouched.
 local function portrait(alpha)
@@ -113,6 +119,7 @@ local function install()
                     end
                     local good, _, _, vo, duration, _, _, speaker, message = pcall(C_TalkingHead.GetCurrentLineInfo)
                     if not good then return end
+                    vo, duration = plain(vo), plain(duration)
                     if type(vo) == "number" and vo > 0 then pcall(PlaySound, vo, "Talking Head", true, true) end
                     display(speaker, message)
                     local mine = token
@@ -189,40 +196,42 @@ local function scan(label)
     local count = 0
     local frame = EnumerateFrames()
     while frame do
-        local ok, forbidden = pcall(frame.IsForbidden, frame)
-        if ok and not forbidden and count < 80 then
-            local okType, kind = pcall(frame.GetObjectType, frame)
-            if okType and type(kind) == "string" and frame:IsVisible() and frame:GetEffectiveAlpha() > 0 then
-                local name = frame.GetName and frame:GetName()
-                local framePath = path(frame)
-                if (kind:find("Model", 1, true) or matches(framePath)) and not framePath:find("NRF", 1, true) then
-                    count = count + 1
-                    local _, _, w, h = frame:GetRect()
-                    out(string.format("FRAME %s %s a=%.2f %sx%s", kind, framePath, frame:GetEffectiveAlpha(), tostring(w and math.floor(w)), tostring(h and math.floor(h))))
-                end
-                for _, region in ipairs({frame:GetRegions()}) do
-                    if region:IsVisible() and count < 80 then
-                        local regionType = region:GetObjectType()
-                        if regionType == "Texture" then
-                            local atlas = region.GetAtlas and region:GetAtlas()
-                            local texture = region.GetTexture and region:GetTexture()
-                            local id = type(atlas) == "string" and atlas or (type(texture) == "string" and texture) or nil
-                            if id and (id:lower():find("portrait", 1, true) or id:lower():find("head", 1, true)) then
-                                count = count + 1
-                                out("TEXTURE " .. id .. " in " .. framePath)
-                            end
-                        elseif regionType == "FontString" then
-                            local text = region:GetText()
-                            if UI.Public(text) and type(text) == "string" and text ~= "" and (text:find("bereits", 1, true)
-                                or text:find("Fangzahn", 1, true)) then
-                                count = count + 1
-                                out("TEXT '" .. text:sub(1, 60) .. "' in " .. framePath .. " strata " .. frame:GetFrameStrata())
+        pcall(function()
+            local ok, forbidden = pcall(frame.IsForbidden, frame)
+            if ok and not forbidden and count < 80 then
+                local okType, kind = pcall(frame.GetObjectType, frame)
+                if okType and type(kind) == "string" and frame:IsVisible() and frame:GetEffectiveAlpha() > 0 then
+                    local name = frame.GetName and frame:GetName()
+                    local framePath = path(frame)
+                    if (kind:find("Model", 1, true) or matches(framePath)) and not framePath:find("NRF", 1, true) then
+                        count = count + 1
+                        local _, _, w, h = frame:GetRect()
+                        out(string.format("FRAME %s %s a=%.2f %sx%s", kind, framePath, frame:GetEffectiveAlpha(), tostring(w and math.floor(w)), tostring(h and math.floor(h))))
+                    end
+                    for _, region in ipairs({frame:GetRegions()}) do
+                        if region:IsVisible() and count < 80 then
+                            local regionType = region:GetObjectType()
+                            if regionType == "Texture" then
+                                local atlas = region.GetAtlas and region:GetAtlas()
+                                local texture = region.GetTexture and region:GetTexture()
+                                local id = type(atlas) == "string" and atlas or (type(texture) == "string" and texture) or nil
+                                if id and (id:lower():find("portrait", 1, true) or id:lower():find("head", 1, true)) then
+                                    count = count + 1
+                                    out("TEXTURE " .. id .. " in " .. framePath)
+                                end
+                            elseif regionType == "FontString" then
+                                local text = region:GetText()
+                                if UI.Public(text) and type(text) == "string" and text ~= "" and (text:find("bereits", 1, true)
+                                    or text:find("Fangzahn", 1, true)) then
+                                    count = count + 1
+                                    out("TEXT '" .. text:sub(1, 60) .. "' in " .. framePath .. " strata " .. frame:GetFrameStrata())
+                                end
                             end
                         end
                     end
                 end
             end
-        end
+        end)
         frame = EnumerateFrames(frame)
     end
     if count == 0 then out("keine Treffer") end
