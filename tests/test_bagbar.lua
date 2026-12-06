@@ -7,7 +7,7 @@ local function frame(children)
     function f:EnableMouse(v) self.mouse = v end
     function f:IsForbidden() return false end
     function f:Hide() error("must not call Hide on Blizzard's bar") end
-    function f:GetChildren() return table.unpack(children or {}) end
+    function f:GetChildren() return (table.unpack or unpack)(children or {}) end
     return f
 end
 local child = frame()
