@@ -2,8 +2,8 @@ local _, NRF = ...
 NRF.Register("Retail", "UI", function(...)
 local _, UI, config = ...
 local Style = UI.Style
--- The talking head (Blizzard_TalkingHeadUI) becomes a quiet text line at the top centre: speaker and text, no
--- portrait. Blizzard's frame keeps running (voice, timing, closing) but stays invisible and clickless.
+-- The talking head (Blizzard_TalkingHeadUI) becomes a quiet text line at the top centre: the text only, no
+-- portrait or speaker name. Blizzard's frame keeps running (voice, timing, closing) but stays invisible and clickless.
 -- Switch off with config.account.ui.talkingHead = false.
 local uiDB = config and config.account and config.account.ui
 local skinOn = not (uiDB and uiDB.blizzardSkin == false)
@@ -21,19 +21,13 @@ local function create()
     -- Text only: neither a box nor a border, a shadow keeps it readable.
     line:SetBackdropColor(0, 0, 0, 0)
     line:SetBackdropBorderColor(0, 0, 0, 0)
-    line.name = Style.Text(line, "heading", Color.gold)
-    line.name:SetPoint("TOP", line, "TOP", 0, -PAD + 2)
-    line.name:SetWidth(WIDTH - 2 * PAD)
-    line.name:SetJustifyH("CENTER")
     line.text = Style.Text(line, "body", Color.text)
-    line.text:SetPoint("TOP", line.name, "BOTTOM", 0, -4)
+    line.text:SetPoint("TOP", line, "TOP", 0, -PAD + 2)
     line.text:SetWidth(WIDTH - 2 * PAD)
     line.text:SetJustifyH("CENTER")
     line.text:SetWordWrap(true)
-    for _, text in ipairs({line.name, line.text}) do
-        text:SetShadowOffset(1, -1)
-        text:SetShadowColor(0, 0, 0, 1)
-    end
+    line.text:SetShadowOffset(1, -1)
+    line.text:SetShadowColor(0, 0, 0, 1)
     line.fade = line:CreateAnimationGroup()
     local fade = line.fade:CreateAnimation("Alpha")
     fade:SetFromAlpha(0)
@@ -54,16 +48,11 @@ local function show()
     display(speaker, message)
 end
 
-function display(speaker, message)
+function display(_, message)
     if not readable(message) then return end
     create()
-    line.name:SetText(readable(speaker) and speaker or "")
     line.text:SetText(message)
-    local nameHeight = readable(speaker) and (line.name:GetStringHeight() + 4) or 0
-    line.name:SetShown(readable(speaker))
-    line.text:ClearAllPoints()
-    line.text:SetPoint("TOP", line, "TOP", 0, -PAD + 2 - nameHeight)
-    line:SetHeight(PAD * 2 - 4 + nameHeight + line.text:GetStringHeight())
+    line:SetHeight(PAD * 2 - 4 + line.text:GetStringHeight())
     line:Show()
 end
 

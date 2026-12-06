@@ -5,7 +5,7 @@ Retail:
 - Default rotations are rebuilt for all 40 specs as macro blocks (damage, tank, healing). One key press on the action bar slot that holds the rotation macro casts the next block; the key binding is set up automatically.
 - Spec-specific presets use the one-button assistant where it is stronger (for example Shadow, Fire, Demonology).
 - The rotation editor shows every spell of each block and keeps your own sequences when you switch presets.
-- The talking head is now only a line of text with a shadow, without box or frame. `/nrfkopf` shows a test line.
+- The talking head is now only the spoken text with a shadow, without box, frame or speaker name. `/nrfkopf` shows a test line.
 
 Forever: unchanged.
 
