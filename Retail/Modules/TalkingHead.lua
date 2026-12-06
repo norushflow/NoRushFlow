@@ -135,9 +135,11 @@ local function scan(label)
         if ok and not forbidden and found < 25 then
             local okType, kind = pcall(frame.GetObjectType, frame)
             local name = frame.GetName and frame:GetName()
-            if okType and type(kind) == "string" and frame:IsVisible() and interesting(frame, kind, name) then
+            if okType and type(kind) == "string" and frame:IsVisible() then
                 local left, bottom, w, h = frame:GetRect()
-                if left and w < 1500 and not (name or ""):find("UIWidget", 1, true) and not path(frame):find("UIWidgetTopCenter", 1, true) then
+                local near = left and left < 500 and bottom < 350 and w >= 60 and w <= 700 and h >= 60 and h <= 700
+                if not (near or interesting(frame, kind, name)) then left = nil end
+                if left and w < 1500 and not (name or ""):find("NRF", 1, true) and not (name or ""):find("UIWidget", 1, true) and not path(frame):find("UIWidgetTopCenter", 1, true) then
                     found = found + 1
                     out(string.format("%s %s %s alpha %.2f %dx%d @%d,%d", label, kind, path(frame),
                         frame:GetEffectiveAlpha(), w, h, left, bottom))
