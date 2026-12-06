@@ -5,7 +5,7 @@ local uiDB = config.account.ui
 local _, UI = ...
 local L = UI.L
 local B = UI.ActionStorage
--- Optional coordination with ForeverBuddy; neither addon requires the other.
+-- Global name kept: other add-ons and saved layouts look the action storage up under it.
 ForeverBuddyUIActionStorage = B
 function B.OwnsAutomaticStorage()
     return not uiDB or uiDB.enabled ~= false

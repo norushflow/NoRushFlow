@@ -163,7 +163,7 @@ function UI.PositionSkyriding()
     UI.Anchor(UI.skyriding, "skyriding", "BOTTOM", 0, 56, UI.combatAnchor, "TOP")
 end
 
--- /abui skyriding: Vorschau ohne Himmelsreit-Reittier ein- und ausschalten.
+-- /nrf ui skyriding: Vorschau ohne Himmelsreit-Reittier ein- und ausschalten.
 function UI.ToggleSkyridingPreview()
     local bar = UI.CreateSkyriding()
     bar.preview = not bar.preview

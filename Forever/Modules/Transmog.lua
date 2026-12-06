@@ -348,7 +348,6 @@ function NRF.LoadTransmog()
         schedule()
     end)
     hookJournal()
-    SLASH_FOREVERBUDDYTRANSMOG1="/fbtransmog"
-    SlashCmdList.FOREVERBUDDYTRANSMOG=T.Toggle
+    SlashCmdList.NRFTRANSMOG=T.Toggle
 end
 end)

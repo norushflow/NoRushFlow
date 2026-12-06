@@ -344,7 +344,7 @@ function NRF.LoadConsumables()
 
     local supported = containers and containers.GetContainerNumSlots and containers.GetContainerItemInfo
         and getInfo and getSpell and getCooldown
-    SlashCmdList.FOREVERBUDDYCONSUMABLES = function()
+    SlashCmdList.NRFCONSUMABLES = function()
         if not supported then
             NRF.Message(L["Verbrauchsgüterleisten sind in diesem Client nicht verfügbar."])
             return

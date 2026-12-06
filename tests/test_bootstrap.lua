@@ -121,7 +121,7 @@ end
 local retail, retailNS, _, _, project = run(120105)
 assert(retailNS.NRF.LoadDelves and retailNS.NRF.LoadOmnium)
 assert(retailNS.NRF.InitializeRotation)
-assert(retail.SLASH_AZEROTHBUDDY1 == "/ab" and not retail.SLASH_FOREVERBUDDY1)
+assert(retail.SLASH_NORUSHFLOW1 == "/nrf" and retail.SLASH_AZEROTHBUDDY1 == nil)
 assert(retailNS.UI.InstallEquipment and retailNS.UI.Style.Color.gold[2] == .94)
 local menu = project.AuroraMenu(retailNS.UI.Style)
 assert(menu.Color.gold[2] == 217/255 and retailNS.UI.Style.Color.gold[2] == .94)
@@ -219,7 +219,7 @@ end
 
 local forever, foreverNS, _, _, foreverProject = run(16001, { project = 18 })
 assert(foreverNS.NRF.LoadConsumables and foreverNS.NRF.InitializeRotation)
-assert(forever.SLASH_FOREVERBUDDY1 == "/fb" and not forever.SLASH_AZEROTHBUDDY1)
+assert(forever.SLASH_NORUSHFLOW1 == "/nrf" and forever.SLASH_FOREVERBUDDY1 == nil)
 assert(foreverNS.UI.ActionStorage and foreverNS.UI.InstallEquipment)
 assert(retailNS.UI.Style.Color.gold[2] ~= foreverNS.UI.Style.Color.gold[2])
 
@@ -237,9 +237,9 @@ do
         assert(calls[1] == menu .. ":" and calls[2] == ui .. ":on" and calls[3] == module .. ":" .. args)
         assert(calls[4] == ui .. ":on")
     end
-    verify(run(120105), "AZEROTHBUDDY", "AZEROTHBUDDYUI", "TIEFENBEGLEITER", "delves", "scale 1.1")
+    verify(run(120105), "NRFMENU", "NRFUI", "TIEFENBEGLEITER", "delves", "scale 1.1")
     local env, foreverSpaces = run(16001)
-    verify(env, "FOREVERBUDDY", "FOREVERBUDDYUI", "FOREVERBUDDYBARS", "bars", "save")
+    verify(env, "NRFMENU", "NRFUI", "NRFBARS", "bars", "save")
     foreverSpaces.NRF.InitializeRotation = nil
     local opened = false
     env.SlashCmdList.BUDDYROTATION = function() opened = true end
@@ -652,7 +652,7 @@ local rotated = run(16001, {
 })
 assert(#char.Forever.buddy.rotations == 2 and char.Forever.buddy.rotations[2].key == "BuddyRot5")
 assert(rotated.NoRushFlowDB.Forever.ui.enabled == false)
-rotated.SlashCmdList.FOREVERBUDDYUI("off")
+rotated.SlashCmdList.NRFUI("off")
 
 -- Open the whole /nrf menu through the real TOC load order. Locales load after
 -- the shared files, so anything captured at load time would still be missing.

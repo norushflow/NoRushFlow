@@ -461,7 +461,7 @@ local function confirmPreset()
         UI.Message(L["Bitte nach dem Kampf erneut versuchen."])
         return
     end
-    StaticPopupDialogs["AZEROTHBUDDYUI_NORUSHFLOW_PRESET"] = {
+    StaticPopupDialogs["NRF_NORUSHFLOW_PRESET"] = {
         text = L["Die persönlichen NoRushFlow-Spielsettings überschreiben WoW-Optionen für Gameplay, Grafik, Audio und Netzwerk. Manche Änderungen können auch andere Charaktere betreffen. Außerdem wird das Layout NoRushFlow ersetzt, eigene Änderungen daran gehen verloren. Danach die UI neu laden. Möchtest du sie übernehmen?"],
         button1 = L["Übernehmen"],
         button2 = L["Ohne Preset"],
@@ -474,7 +474,7 @@ local function confirmPreset()
         whileDead = true,
         hideOnEscape = true,
     }
-    StaticPopup_Show("AZEROTHBUDDYUI_NORUSHFLOW_PRESET")
+    StaticPopup_Show("NRF_NORUSHFLOW_PRESET")
 end
 
 -- Long translations must not run past the window edge: buttons grow with their text up to a limit,

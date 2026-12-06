@@ -309,7 +309,7 @@ function NRF.LoadBars()
         return false
     end
 
-    local popupKey="FOREVERBUDDY_CONFIRM_BAR_TEMPLATE"
+    local popupKey="NRF_CONFIRM_BAR_TEMPLATE"
 
     local function requestTemplate(save,legacy)
         local role
@@ -346,7 +346,7 @@ function NRF.LoadBars()
         return state,label or L["Keine Klasse erkannt"],suffix,B.Table(profile) and profile or nil
     end
 
-    -- Kompakte Bedienung im bestehenden Buddy-Menü; kein eigenes Fenster.
+    -- Kompakte Bedienung im NoRushFlow-Menü; kein eigenes Fenster.
     B.MENU_HEIGHT=122
     function B.BuildMenu(parent,top,fitFooter)
         local style=Project.NativeMenu(NRF.Style)
@@ -414,8 +414,7 @@ function NRF.LoadBars()
             NRF.Message(state.." · "..label.." · "..suffix)
         else NRF.Toggle() end
     end
-    SlashCmdList.FOREVERBUDDYBARS=B.Command
-    SLASH_FOREVERBUDDYBARS1="/fbbars"
+    SlashCmdList.NRFBARS=B.Command
 
     if C_ClickBindings and type(hooksecurefunc)=="function" then
         local function clicksChanged()

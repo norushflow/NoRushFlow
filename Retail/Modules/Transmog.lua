@@ -400,7 +400,6 @@ function NRF.LoadTransmog()
         schedule()
     end)
     hookJournal()
-    SLASH_AZEROTHBUDDYTRANSMOG1="/abtransmog"
-    SlashCmdList.AZEROTHBUDDYTRANSMOG=T.Toggle
+    SlashCmdList.NRFTRANSMOG=T.Toggle
 end
 end)

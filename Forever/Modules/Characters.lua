@@ -970,9 +970,7 @@ if ui.Render then ui.Render() end
 end
 end
 
-SLASH_FOREVERBUDDYCHARS1 = "/fbchars"
-SLASH_FOREVERBUDDYCHARS2 = "/foreverbuddychars"
-SlashCmdList["FOREVERBUDDYCHARS"] = ToggleUI
+SlashCmdList["NRFCHARS"] = ToggleUI
 
 -- ---------------- Events ----------------
 local ev = CreateFrame("Frame")

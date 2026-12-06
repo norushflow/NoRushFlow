@@ -33,11 +33,11 @@ local legacy = {
     Retail = {
         NRF = { "AzerothBuddy", "AzerothBuddyDB", "AzerothBuddyCharDB" },
         UI = { "AzerothBuddyUI", "AzerothBuddyUI", "AzerothBuddyUICharDB", "ScreenshotUIDB" },
-        uiSlash = { "AZEROTHBUDDYUI", "/abui" },
-        menuSlash = "AZEROTHBUDDY",
+        uiSlash = "NRFUI",
+        menuSlash = "NRFMENU",
         commands = {
-            chars = "ALTM", bars = "AZEROTHBUDDYBARS", meter = "AZEROTHBUDDYMETERS",
-            transmog = "AZEROTHBUDDYTRANSMOG", delves = "TIEFENBEGLEITER", omnium = "AZEROTHBUDDYOMNIUM",
+            chars = "NRFCHARS", bars = "NRFBARS", meter = "NRFMETERS",
+            transmog = "NRFTRANSMOG", delves = "TIEFENBEGLEITER", omnium = "NRFOMNIUM",
             rotation = "NRFROTATION", rota = "NRFROTATION", ring = "NRFRING", rings = "NRFRING",
             beacon = "NRFBEACON",
         },
@@ -46,12 +46,12 @@ local legacy = {
     Forever = {
         NRF = { "Foreverbuddy", "ForeverbuddyDB", "ForeverbuddyCharDB" },
         UI = { "Foreverbuddyui", "ForeverbuddyuiDB", "ForeverbuddyuiCharDB" },
-        uiSlash = { "FOREVERBUDDYUI", "/fbui" },
-        menuSlash = "FOREVERBUDDY",
+        uiSlash = "NRFUI",
+        menuSlash = "NRFMENU",
         commands = {
-            chars = "FOREVERBUDDYCHARS", bars = "FOREVERBUDDYBARS", meter = "FOREVERBUDDYMETERS",
-            transmog = "FOREVERBUDDYTRANSMOG", mail = "FOREVERBUDDYMAIL",
-            consumables = "FOREVERBUDDYCONSUMABLES", rotation = "NRFROTATION", rota = "NRFROTATION", ring = "NRFRING", rings = "NRFRING",
+            chars = "NRFCHARS", bars = "NRFBARS", meter = "NRFMETERS",
+            transmog = "NRFTRANSMOG", mail = "NRFMAIL",
+            consumables = "NRFCONSUMABLES", rotation = "NRFROTATION", rota = "NRFROTATION", ring = "NRFRING", rings = "NRFRING",
             beacon = "NRFBEACON", lagerfeuer = "NRFCAMPFIRE", campfire = "NRFCAMPFIRE",
         },
         help = "setup · ui · chars · bars · meter · transmog · mail · consumables · rotation · ring · beacon · lagerfeuer",
@@ -87,7 +87,7 @@ SlashCmdList.NORUSHFLOW = function(input)
     if command == "setup" then command, args = "ui", "on" end
     local id = previous.commands[command]
     if command == "" then id = previous.menuSlash end
-    if command == "ui" then id = previous.uiSlash[1] end
+    if command == "ui" then id = previous.uiSlash end
 
     local handler = id and SlashCmdList[id]
     if id == "NRFROTATION" and not handler then handler = SlashCmdList.BUDDYROTATION end
@@ -196,9 +196,7 @@ local function startUI()
     end
 
     -- Leave all UI code dormant. The original setup opens only if explicitly requested.
-    local command, alias = unpack(previous.uiSlash)
-    _G["SLASH_" .. command .. "1"] = alias
-    SlashCmdList[command] = function(message)
+    SlashCmdList[previous.uiSlash] = function(message)
         if InCombatLockdown() then return end
         if (message or ""):lower():match("^%s*on%s*$") then
             local ui = {}

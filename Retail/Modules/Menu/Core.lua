@@ -4,12 +4,12 @@ local addonName, NRF = ...
 local L = NRF.L
 NRF.Tiefen = {}
 NRF.modules = {
-    {key="characters", name=L["Charaktere"], loader="LoadCharacters", command="ALTM"},
+    {key="characters", name=L["Charaktere"], loader="LoadCharacters", command="NRFCHARS"},
     {key="delves", name=L["Valeera (Tiefenbegleiter)"], loader="LoadDelves", command="TIEFENBEGLEITER"},
-    {key="omnium", name=L["Omniumfoliant"], loader="LoadOmnium", command="AZEROTHBUDDYOMNIUM"},
-    {key="transmog", name=L["Dungeon-Transmog"], loader="LoadTransmog", command="AZEROTHBUDDYTRANSMOG"},
-    {key="meters", name=L["Schaden und Heilung"], loader="LoadMeters", command="AZEROTHBUDDYMETERS"},
-    {key="bars", name=L["Aktionsleisten"], loader="LoadBars", command="AZEROTHBUDDYBARS", argument="status"},
+    {key="omnium", name=L["Omniumfoliant"], loader="LoadOmnium", command="NRFOMNIUM"},
+    {key="transmog", name=L["Dungeon-Transmog"], loader="LoadTransmog", command="NRFTRANSMOG"},
+    {key="meters", name=L["Schaden und Heilung"], loader="LoadMeters", command="NRFMETERS"},
+    {key="bars", name=L["Aktionsleisten"], loader="LoadBars", command="NRFBARS", argument="status"},
     {key="rings", name=L["Ringmenü"], loader="LoadRings", command="NRFRING"},
 }
 function NRF.Foreign(frame, action)

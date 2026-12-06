@@ -227,8 +227,7 @@ function B.LoadOmnium()
    if O.panel and O.panel:IsShown() then O.Render() end
   else O.Schedule() end
  end)
- SLASH_AZEROTHBUDDYOMNIUM1="/abo"
- SlashCmdList.AZEROTHBUDDYOMNIUM=function(input)
+ SlashCmdList.NRFOMNIUM=function(input)
   local cmd=(input or ""):lower()
   if cmd=="debug" then
    local state=O.Read()
