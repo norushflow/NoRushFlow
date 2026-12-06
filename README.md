@@ -22,6 +22,8 @@ One addon for **World of Warcraft Retail and Forever**. NoRushFlow combines the 
 
 Open your spellbook and click **Rotation**, or type `/nrf rotation` outside combat. Drag the character macro onto your action bar. Each press advances the sequence. Default sequences are starting points, not verified optimal priorities.
 
+On Retail the default sequences are macro blocks and are cast with the keyboard key of the action bar slot that holds the macro. Clicking the macro with the mouse casts nothing. Blizzard's action bars are supported; Bartender4, Dominos and ElvUI are untested and other bar add-ons are not supported: use them at your own risk.
+
 ![Sequence list](docs/rotation-list.jpg)
 
 The editor is also available as the standalone addon [BuddyRotation](https://github.com/norushflow/BuddyRotation) ([CurseForge](https://www.curseforge.com/wow/addons/buddyrotation) · [Wago](https://addons.wago.io/addons/buddyrotation)).

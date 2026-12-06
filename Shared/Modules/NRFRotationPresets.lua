@@ -49,13 +49,43 @@ Retail = {
         [256] = {cd = {10060}, cycle = {47540, {450405, 585}}, heal = {cd = {10060}, cycle = {17, 47540, 2061}}},
         [257] = {cd = {88625}, mouseover = true, cycle = {14914, {585, x = 2}},
             heal = {cd = {64843}, cycle = {2050, 33076, 2061}}},
-        [258] = {cd = {228260, 263165}, once = {34914, 589}, cycle = {8092, 335467, {15407, 585}}},
+        -- Shadow: a macro sees no procs or debuffs, so the assistant is the main path and also the fallback
+        -- of every block. Fixed blocks only pull the cooldowns and spenders forward (method.gg 12.1.7).
+        [258] = {cd = {228260, 263165}, once = {34914, 589}, cycle = {335467, 8092, 1227280, {15407, 585}},
+            blocks = {channel = {15407, 263165}, assisted = true,
+                {{spell = 34914, once = true}, {spell = 589, once = true}, "assistant", 8092},
+                {"assistant", 8092, {15407, 585}},
+                {228260, 120644, "assistant", 8092},
+                {335467, "assistant", 8092},
+                {"assistant", 8092, {15407, 585}},
+                {1242173, 263165, "assistant", 1227280},
+                {"assistant", 8092, {15407, 585}},
+                {1227280, 8092, "assistant", {15407, 585}},
+            }},
     },
     DEATHKNIGHT = {
         start = {cycle = {316239, 49998, 47541}},
-        [250] = {cd = {49028}, cycle = {195182, 206930, 49998}},
+        -- Blood: Heart Strike is the main filler, Marrowrend keeps Bone Shield, Blood Boil adds area threat,
+        -- Death Strike only as the last line of a block. The assistant gets one block at the end.
+        [250] = {attack = "melee", cd = {49028}, cycle = {195182, 206930, 49998, 50842},
+            blocks = {
+                {206930, 195182},
+                {50842, 206930},
+                {195182, 206930},
+                {206930, 50842, 49998},
+            }},
         [251] = {cd = {51271, 279302}, cycle = {49020, 49143, 49184}},
-        [252] = {cd = {42650}, once = {77575}, cycle = {55090, 47541, 85948}},
+        -- Unholy: procs (Sudden Doom, Festering Wounds) are invisible to a macro, so the assistant leads most
+        -- blocks; the fixed lines keep Outbreak, the army and the wound builder coming.
+        [252] = {attack = "melee", cd = {42650}, once = {77575}, cycle = {55090, 47541, 85948},
+            blocks = {assisted = true,
+                {{spell = 77575, once = true}, "assistant", 85948},
+                {"assistant", 55090},
+                {42650, "assistant", 85948},
+                {"assistant", 47541, 55090},
+                {85948, 55090, 47541},
+                {"assistant", 55090},
+            }},
     },
     SHAMAN = {
         heal = 264,
@@ -68,15 +98,38 @@ Retail = {
     MAGE = {
         start = {cycle = {{116, 133, 30451}, 319836}},
         [62] = {cd = {365350, 321507}, cycle = {30451, 5143, 44425}},
-        [63] = {cd = {190319}, cycle = {{431044, 133}, 108853, 11366}},
-        -- Frost: a weighted filler only. Frostbolt (or Frostfire Bolt) builds Freezing and icicles, Flurry into
-        -- Ice Lances shatters. Priority lines and a native /castsequence did not work in the client test.
-        [64] = {cycle = {{431044, 116, x = 3}, 44614, {30455, x = 2}}},
+        -- Fire: Pyroblast depends on procs a macro cannot see (hard cast otherwise), so the assistant picks it.
+        [63] = {cd = {190319}, cycle = {{431044, 133}, 108853, 11366},
+            blocks = {assisted = true,
+                {"assistant", {431044, 133}},
+                {190319, "assistant", {431044, 133}},
+                {"assistant", {431044, 133}},
+                {108853, "assistant", {431044, 133}},
+            }},
+        -- Frost, built from macro blocks: every press runs one block and tries its lines top to bottom, so a
+        -- spell on cooldown falls through to the next line. x = weight (presses during a cast are lost). An
+        -- instant needs its own block, a cast-time line above it would always win. cycle only lists the spells.
+        -- Frostbolt comes first in the blocks: casting the base spell fires its replacement Frostfire Bolt.
+        [64] = {cycle = {{431044, 116}, 44614, 30455, 199786, 84714, 205021},
+            blocks = {channel = 205021,
+                {x = 3, 199786, {116, 431044}},
+                {44614, {116, 431044}},
+                {x = 2, 30455},
+                {x = 2, 205021, {116, 431044}},
+                {84714, {116, 431044}}}},
     },
     WARLOCK = {
         start = {cycle = {686, 172}},
         [265] = {cd = {205180}, once = {980, {445465, 172}}, cycle = {{1259790, 30108}, {198590, 686}, 48181}},
-        [266] = {cd = {265187}, cycle = {686, 105174, 264178}},
+        -- Demonology: Demonbolt is only worth it as a proc (instant), so no block casts it; the assistant does.
+        [266] = {cd = {265187}, cycle = {686, 105174, 264178},
+            blocks = {assisted = true,
+                {"assistant", 686},
+                {104316, "assistant", 686},
+                {"assistant", 686},
+                {105174, "assistant", 686},
+                {265187, "assistant", 686},
+            }},
         [267] = {cd = {1122}, once = {{445465, 348}}, cycle = {17962, 29722, 116858}},
     },
     MONK = {
@@ -99,8 +152,26 @@ Retail = {
     DEMONHUNTER = {
         start = {cycle = {162243, 162794}},
         [577] = {cd = {191427, 370965}, cycle = {188499, {232893, 162243}, {258860, bookOnly = true}, 162794}},
-        [581] = {cd = {212084}, cycle = {{263642, 203782}, 228477, 258920}},
-        [1480] = {cd = {471306}, cycle = {{473662, 1226019, 1226033}, 473728, 1221167}},
+        -- Vengeance: threat first in the opening block (aura, sigil at the feet, Spirit Bomb or Soul Cleave),
+        -- then blocks that lead with the builder, so Fracture comes up most. All instants except the
+        -- channel. Demon Spikes and Torment stay manual.
+        [581] = {attack = "melee", cd = {212084}, cycle = {{263642, 203782}, 228477, 258920, 204596},
+            blocks = {assisted = true, channel = 212084,
+                {258920, {spell = 204596, at = "player"}, {247454, 228477}, {263642, 203782}},
+                {{263642, 203782}, 228477},
+                {212084, {263642, 203782}},
+                {258920, {263642, 203782}, 232893},
+                {{263642, 203782}, 204157, 228477},
+            }},
+        [1480] = {cd = {471306}, cycle = {473662, 1226019, 473728, 1221167},
+            blocks = {assisted = true, channel = 473728,
+                {{471306, 1221167}, 473662},
+                {1226019, 473662},
+                {473728, 473662},
+                {1245412, 1241937, 473662},
+                {473728, 1226019, 473662},
+                {473662},
+            }},
     },
     EVOKER = {
         heal = 1468,
@@ -329,14 +400,114 @@ local function buildSteps(template, mouseover, attack)
     if #steps > 0 and (attack or not steps[#steps].oncePerTarget) then return steps end
 end
 
--- Spells that fire first on every press when ready: known active spells only.
-local function buildPriority(template)
-    local ids = {}
-    for _, entry in ipairs(template.priority or {}) do
-        local id = firstKnown(entry, true)
-        if id then ids[#ids + 1] = id end
+-- Derives blocks from a template without own blocks: every cycle spell gets a block that tries it first and
+-- falls through to the other cycle spells, so a press never idles. Openers run once per target, cooldowns
+-- get their own block.
+local function deriveBlocks(template)
+    local core, blocks = template.cycle, {}
+    local function with(lead, from)
+        local block = {}
+        for _, line in ipairs(lead) do block[#block + 1] = line end
+        for offset = 0, #core - 1 do
+            block[#block + 1] = {spell = core[(from - 1 + offset) % #core + 1]}
+        end
+        block.lead = #lead
+        return block
     end
-    return #ids > 0 and ids or nil
+    local openers, cooldowns = {}, {}
+    for _, entry in ipairs(template.once or {}) do openers[#openers + 1] = {spell = entry, once = true} end
+    for _, entry in ipairs(template.cd or {}) do cooldowns[#cooldowns + 1] = {spell = entry, activeOnly = true} end
+    if #openers > 0 then blocks[#blocks + 1] = with(openers, 1) end
+    for index, entry in ipairs(core) do
+        local block = with({}, index)
+        block.lead, block.x = 1, type(entry) == "table" and entry.x or nil
+        blocks[#blocks + 1] = block
+        if index == 1 and #cooldowns > 0 then blocks[#blocks + 1] = with(cooldowns, 1) end
+    end
+    return blocks
+end
+
+-- Turns blocks into one step per macro block. Unknown spells are left out; a block whose leading spells are
+-- all unknown is dropped. order = "priority" expands to 1, 1 2, 1 2 3 ... so earlier blocks come up more often.
+local function buildBlocks(blocks, assistant, options)
+    options = options or {}
+    local helpers = NRF.BlockHelpers or {}
+    local resolved, channels, seenChannel = {}, {}, {}
+    for _, block in ipairs(blocks) do
+        local lines, name, icon, seen, led = {}, nil, nil, {}, false
+        for position, item in ipairs(block) do
+            if item == "assistant" then
+                if assistant then
+                    led = led or position <= (block.lead or #block)
+                    name, icon = name or assistant.name, icon or assistant.icon
+                    lines[#lines + 1] = "/cast [harm] " .. assistant.name
+                end
+            else
+            local wrapped = type(item) == "table" and item.spell ~= nil
+            local _, found, foundIcon, castName = firstKnown(wrapped and item.spell or item,
+                wrapped and item.activeOnly or false)
+            local cast = castName or found
+            if found and not seen[cast] then
+                seen[cast] = true
+                led = led or position <= (block.lead or #block)
+                name, icon = name or found, icon or foundIcon
+                if helpers.channeled and helpers.channeled(cast) and not seenChannel[cast] then
+                    seenChannel[cast] = true
+                    channels[#channels + 1] = cast
+                end
+                local ground = helpers.ground and helpers.ground(cast)
+                if wrapped and item.once then
+                    lines[#lines + 1] = "/castsequence reset=target " .. cast .. ", null"
+                elseif wrapped and item.at then
+                    lines[#lines + 1] = "/cast [@" .. item.at .. "] " .. cast
+                elseif ground then
+                    lines[#lines + 1] = "/cast [@" .. ground .. "] " .. cast
+                else
+                    lines[#lines + 1] = "/cast " .. (options.condition or "") .. cast
+                end
+            end
+            end
+        end
+        if led and #lines > 0 then resolved[#resolved + 1] = {lines = lines, name = name, icon = icon, x = block.x or 1} end
+    end
+    -- Channels the blocks may not cast themselves (the assistant can): one id or a list of them.
+    local extra = blocks.channel
+    for _, id in ipairs(type(extra) == "table" and extra or {extra}) do
+        local _, name = firstKnown(id)
+        if name and not seenChannel[name] then
+            seenChannel[name] = true
+            channels[#channels + 1] = name
+        end
+    end
+    if #resolved == 0 then return end
+    local guard
+    if #channels > 0 then
+        local conditions = {}
+        for _, name in ipairs(channels) do conditions[#conditions + 1] = "[channeling:" .. name .. "]" end
+        guard = "/stopmacro " .. table.concat(conditions)
+    end
+    local built = {}
+    local function add(lines, name, icon, weight)
+        if options.attack == "melee" then table.insert(lines, 1, "/startattack [harm,nodead]") end
+        if guard then table.insert(lines, 1, guard) end
+        local text = table.concat(lines, "\n")
+        while #text > 255 and #lines > 1 do
+            table.remove(lines)
+            text = table.concat(lines, "\n")
+        end
+        built[#built + 1] = {name = name, icon = icon, macro = text, repeats = weight > 1 and weight or nil}
+    end
+    for _, block in ipairs(resolved) do add(block.lines, block.name, block.icon, block.x) end
+    if assistant and not blocks.assisted then add({"/cast [harm] " .. assistant.name}, assistant.name, assistant.icon, 1) end
+    if blocks.order ~= "priority" then return built end
+    local expanded = {}
+    for last = 1, #built do
+        for index = 1, last do
+            local step = built[index]
+            expanded[#expanded + 1] = {name = step.name, icon = step.icon, macro = step.macro}
+        end
+    end
+    return expanded
 end
 
 local function signature(want)
@@ -345,10 +516,9 @@ local function signature(want)
         parts[#parts + 1] = s.name .. ":" .. (s.repeats or 1) .. (s.oncePerTarget and "o" or "")
             .. (s.mouseover and "m" or "") .. (s.assistant and ":assistant:" .. s.assistant or "")
             .. (s.castName and ":cast:" .. s.castName or "")
+            .. (s.macro and ":block:" .. s.macro or "")
     end
     if want.attack then parts[#parts + 1] = want.attack end
-    if want.native then parts[#parts + 1] = "native" end
-    if want.priority then parts[#parts + 1] = "p:" .. table.concat(want.priority, ",") end
     return table.concat(parts, "|")
 end
 
@@ -374,20 +544,26 @@ local function wanted()
     if not template then return {} end
     local result = {}
     local attack = template.attack or data.attack
-    local steps = buildSteps(template, template.mouseover, attack)
+    -- Retail builds every sequence from macro blocks; Forever keeps single-spell steps for now.
+    local derive = Project.client == "Retail" and NRF.BlockHelpers ~= nil
+    local own = template.blocks or derive and deriveBlocks(template)
+    local blocks = own and buildBlocks(own, assistant, {attack = attack,
+        condition = template.mouseover and "[@mouseover,harm,nodead][] " or nil})
+    local steps = blocks or buildSteps(template, template.mouseover, attack)
     if not steps and template ~= data.start then
         steps = buildSteps(data.start, template.mouseover, attack)
     end
     if steps then
-        if assistant then
+        if assistant and not blocks then
             steps[#steps + 1] = {name = assistant.name, icon = assistant.icon, assistant = assistant.assistant,
                 mouseover = template.mouseover}
         end
-        result.damage = {label = label, steps = steps, resetMode = "combat", attack = attack,
-            priority = buildPriority(template), native = template.native}
+        result.damage = {label = label, steps = steps, resetMode = "combat", attack = attack}
     end
     if heal then
-        steps = buildSteps(heal, true)
+        -- Healing: friendly mouseover, then friendly target, then the player.
+        steps = derive and buildBlocks(deriveBlocks(heal), nil,
+            {condition = "[@mouseover,help,nodead][help,nodead][@player] "}) or buildSteps(heal, true)
         if steps then
             -- Move to the next heal on the next press even if the current one is on cooldown.
             result.heal = {label = label .. tr(" – Heilung", " – Healing"), steps = steps, resetMode = "combat"}
@@ -423,11 +599,11 @@ local function report()
     if template.heal then own[2] = heal end
     local missing, later, invalid, seen = {}, {}, {}, {}
     for _, t in ipairs(own) do
-        for _, group in ipairs({"once", "cycle", "cd", "priority"}) do
+        for _, group in ipairs({"once", "cycle", "cd"}) do
             for _, entry in ipairs(t[group] or {}) do
                 local ids = type(entry) == "table" and entry or {entry}
                 local key = table.concat(ids, "/")
-                if not seen[key] and not firstKnown(entry, group == "cd" or group == "priority") then
+                if not seen[key] and not firstKnown(entry, group == "cd") then
                     local name
                     for _, id in ipairs(ids) do name = name or spellName(id) end
                     local level = name and laterLevel(ids)
@@ -529,8 +705,8 @@ local function refresh()
             local sig = signature(want)
             if record and not record.presetCustom and (record.presetSig ~= sig or record.resetMode ~= want.resetMode) then
                 record.label, record.steps, record.resetMode = want.label, want.steps, want.resetMode
-                record.fallback, record.priority, record.combatPriority = nil, want.priority, nil
-                record.native = want.native
+                record.fallback, record.priority, record.combatPriority = nil, nil, nil
+                record.native = nil
                 record.attack = want.attack
                 record.presetSig = sig
                 local problem = api.sync(record)
@@ -540,8 +716,7 @@ local function refresh()
                 local key = slotKey(slot, records)
                 if key then
                     record = {label = want.label, steps = want.steps, key = key, resetMode = want.resetMode,
-                        preset = slot, presetSig = sig, attack = want.attack, priority = want.priority,
-                        native = want.native}
+                        preset = slot, presetSig = sig, attack = want.attack}
                     records[#records + 1] = record
                     local problem = api.sync(record)
                     if problem then

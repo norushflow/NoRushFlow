@@ -429,6 +429,8 @@ do
         { key = "NRFRot4", label = "Totem", resetMode = "none", combatPriority = true, priority = { totemID },
             steps = { {name = "Zorn"}, {name = totemName} } },
         { key = "NRFRot5", label = "Totem step", resetMode = "none", steps = { {name = totemName}, {name = "Zorn"} } },
+        { key = "NRFRot8", label = "Blocks", resetMode = "none",
+            steps = { {name = "A", macro = "/cast A\n/cast B", repeats = 2}, {name = "C", macro = "/cast C"} } },
         { key = "NRFRot6", label = "Channel", resetMode = "none", steps = { {name = "Zorn"}, {name = "Gedankenschinden"} } },
         { key = "NRFRot7", label = "Channel target reset", resetMode = "target", priority = { totemID },
             steps = { {name = "Zorn"}, {name = "Gedankenschinden", repeats = 2} } },
@@ -447,6 +449,51 @@ do
     assert(select(2, body:gsub(rainName, "")) == 1, "a spell both cooldown and step gets one line")
     assert(macros.NRFRot5.body:find("/castsequence [@player] reset=target/combat " .. rainName .. ", null", 1, true),
         "a ground step gets its own line")
+    -- Macro block steps: the button runs the block as macrotext and the visible macro only clicks it.
+    local blockRunner = secureButtons.NRFSequenceNRFRot8
+    assert(macros.NRFRot8.body == "/nq\n/click NRFSequenceNRFRot8", macros.NRFRot8.body)
+    assert(blockRunner.count == 3 and blockRunner.type == "macro" and blockRunner.macrotext == "/cast A\n/cast B")
+    assert(blockRunner.block2 == "/cast A\n/cast B" and blockRunner.block3 == "/cast C" and blockRunner.spell == nil)
+    -- The key of the slot holding a block macro is bound straight to the sequence button; others are not.
+    do
+        local bound, cleared = {}, 0
+        env.MultiBarBottomLeftButton1, env.MultiBarBottomLeftButton2 = {action = 61}, {action = 62}
+        env.GetActionText = function(slot) return slot == 61 and "NRFRot8" or "NRFRot5" end
+        env.GetBindingKey = function(command) if command:find("MULTIACTIONBAR1BUTTON", 1, true) then return command:sub(-1) == "1" and "F" or "G" end end
+        env.RegisterStateDriver = function() end
+        env.ClearOverrideBindings = function() cleared = cleared + 1; bound = {} end
+        env.SetOverrideBindingClick = function(_, _, key, button) bound[key] = button end
+        local previous = env.CreateFrame
+        env.CreateFrame = function(...)
+            local frame = previous(...)
+            frame.SetAttribute = function(self, key, value) rawset(self, key, value) end
+            return frame
+        end
+        addon.BindBlockKeys()
+        assert(bound.F == "NRFSequenceNRFRot8" and bound.G == nil, "block key")
+        addon.BindBlockKeys()
+        assert(cleared == 1, "unchanged bindings are left alone")
+        -- Bar add-ons name their own binding; a macro without any key is reported once.
+        env.MultiBarBottomLeftButton1, env.MultiBarBottomLeftButton2 = nil, nil
+        env.ElvUI_Bar2Button3 = {_state_action = 61, keyBoundTarget = "ELVUIBAR2BUTTON3"}
+        env.BT4Button5 = {action = 61}
+        env.GetBindingKey = function(command)
+            if command == "ELVUIBAR2BUTTON3" then return "SHIFT-F" end
+            if command == "CLICK BT4Button5:Keybind" then return "BUTTON4" end
+        end
+        addon.BindBlockKeys()
+        assert(bound["SHIFT-F"] == "NRFSequenceNRFRot8" and bound.BUTTON4 == "NRFSequenceNRFRot8", "bar add-on keys")
+        local notes, previousPrint = 0, env.print
+        env.print = function() notes = notes + 1 end
+        env.GetBindingKey = function() end
+        addon.BindBlockKeys()
+        addon.BindBlockKeys()
+        assert(notes == 1, "missing key reported once: " .. notes)
+        env.print = previousPrint
+        env.GetActionText = function() return nil end
+        addon.BindBlockKeys()
+        assert(bound.F == nil and bound["SHIFT-F"] == nil, "binding released")
+    end
     -- A channeled spell keeps its channel: every other line waits for it with [nochanneling].
     assert(macros.NRFRot6.body:find("/click [nochanneling] NRFSequenceNRFRot6", 1, true), macros.NRFRot6.body)
     assert(secureButtons.NRFSequenceNRFRot6.rotationBody == macros.NRFRot6.body)

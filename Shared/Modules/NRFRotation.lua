@@ -84,6 +84,7 @@ local function signatureOf(record)
     local parts = {record.label or ""}
     for _, step in ipairs(record.steps or {}) do
         parts[#parts + 1] = (step.name or "") .. ":" .. (step.repeats or 1) .. (step.oncePerTarget and "o" or "")
+            .. (step.macro or "")
     end
     return table.concat(parts, "|")
 end
@@ -485,20 +486,18 @@ local function guarded(condition)
     return (condition:gsub("%]", ",nochanneling]")) .. "[nochanneling]"
 end
 
--- native: the sequence runs as WoW's own /castsequence even without a shared target condition (its pointer
--- only moves on after the spell was cast, so cast-time spells are not skipped); the assistant step is left out.
-local function castSequence(steps, options, once, resetTarget, guard, native)
+-- The presets build macro blocks with these.
+NRF.BlockHelpers = {channeled = isChanneled}
+
+local function castSequence(steps, options, once, resetTarget, guard)
     local names, condition = {}
     for i, step in ipairs(steps) do
         if (not not step.oncePerTarget) == once then
-            if step.assistant and native then
-                -- not part of a native sequence
-            elseif step.assistant then
+            if step.assistant then
                 if not resetTarget then return end
                 return nil, tr("Einzeltasten-Assistent: Für gemischte Folgen Reset Aus oder Kampf wählen, ohne 1×/Ziel für den Assistenten.",
                     "Single-Button Assistant: For mixed sequences, choose Off or Combat and leave once-per-target off for the assistant.")
             end
-            if not (step.assistant and native) then
             local current = options[i] or ""
             if condition and condition ~= current then
                 if not resetTarget then return end
@@ -512,14 +511,13 @@ local function castSequence(steps, options, once, resetTarget, guard, native)
             for _ = 1, once and 1 or (step.repeats or 1) do
                 names[#names + 1] = step.castName or step.name
             end
-            end
         end
     end
-    if #names == 0 or (not resetTarget and condition == "" and not native) then return end
+    if #names == 0 or (not resetTarget and condition == "") then return end
     if once then names[#names + 1] = "null" end
     if guard then condition = guarded(condition) .. " "
     elseif condition ~= "" then condition = condition .. "[] " end
-    local reset = resetTarget and "reset=target " or native and "reset=combat " or ""
+    local reset = resetTarget and "reset=target " or ""
     return "/castsequence " .. condition .. reset .. table.concat(names, ", ")
 end
 
@@ -572,6 +570,7 @@ local function isGround(name)
     end
     return groundNames[name]
 end
+NRF.BlockHelpers.ground = isGround
 
 -- A replacement (Surging Totem for Healing Rain) ignores @player when cast by its own name and shows
 -- the placement cursor. The base spell's name keeps the target; WoW casts the replacement.
@@ -593,7 +592,7 @@ local function groundLine(name, condition, guard)
 end
 
 local function groundStep(step)
-    return not step.assistant and not step.oncePerTarget and isGround(step.castName or step.name)
+    return not step.macro and not step.assistant and not step.oncePerTarget and isGround(step.castName or step.name)
 end
 
 -- Spell names for priority lines (cooldowns) cast before the sequence step on every press.
@@ -605,14 +604,27 @@ local function priorityNames(spellIDs)
     return names
 end
 
+-- A step may be a whole macro block (several /cast lines, tried top to bottom on one press). Such a sequence
+-- consists of its button only: every condition lives inside the blocks.
+local function hasBlocks(steps)
+    for _, step in ipairs(steps) do if step.macro then return true end end
+    return false
+end
+
 local function launcher(record, options)
     local key, steps, mode = record.key, record.steps, record.resetMode
+    if hasBlocks(steps) then
+        local lines = {}
+        if record.attack == "melee" then lines[1] = "/startattack [harm,nodead]" end
+        lines[#lines + 1] = "/click " .. sequenceButtonName(key)
+        return "/nq\n" .. table.concat(lines, "\n")
+    end
     local fallback = macroSpellName(record.fallback)
     local priority = priorityNames(record.priority)
     -- A channeled spell anywhere in the sequence, its cooldowns or the fallback guards all lines.
     local guard = isChanneled(fallback)
     for _, name in ipairs(priority) do guard = guard or isChanneled(name) end
-    for _, step in ipairs(steps) do guard = guard or (not step.assistant and isChanneled(step.castName or step.name)) end
+    for _, step in ipairs(steps) do guard = guard or (not step.assistant and not step.macro and isChanneled(step.castName or step.name)) end
     local nc = guard and "nochanneling" or nil
     local opening, problem = castSequence(steps, options, true, true, guard)
     if problem then return nil, problem end
@@ -658,9 +670,9 @@ local function launcher(record, options)
     elseif mode == "target" then
         cycle, problem = castSequence(steps, options, false, true, guard)
         if problem then return nil, problem end
-    elseif mode == "none" or record.native then
+    elseif mode == "none" then
         -- A shared mouseover condition lets WoW advance only after each successful cast.
-        cycle = castSequence(steps, options, false, false, guard, record.native)
+        cycle = castSequence(steps, options, false, false, guard)
         if cycle and #cycle + (opening and #opening + 1 or 0) > 255 then cycle = nil end
     end
     if cycle then
@@ -697,6 +709,108 @@ local function launcher(record, options)
     return body
 end
 
+-- WoW does not run a button's macro block when another macro clicks it. For block sequences the keys of the
+-- action bar slots that hold the sequence's macro are therefore bound straight to its button; the macro stays
+-- on the bar. Mouse clicks on the bar still go through the macro and cast nothing.
+local barCommands = {ActionButton = "ACTIONBUTTON", MultiBarBottomLeftButton = "MULTIACTIONBAR1BUTTON",
+    MultiBarBottomRightButton = "MULTIACTIONBAR2BUTTON", MultiBarRightButton = "MULTIACTIONBAR3BUTTON",
+    MultiBarLeftButton = "MULTIACTIONBAR4BUTTON", MultiBar5Button = "MULTIACTIONBAR5BUTTON",
+    MultiBar6Button = "MULTIACTIONBAR6BUTTON", MultiBar7Button = "MULTIACTIONBAR7BUTTON"}
+local keyOwner, boundKeys, keyPending
+local warnedKeys = {}
+
+local function bindBlockKeys()
+    if InCombatLockdown() or not (SetOverrideBindingClick and GetBindingKey and RegisterStateDriver) then return end
+    local wanted, signature, seen, missing = {}, {}, {}, {}
+    local getText = C_ActionBar and C_ActionBar.GetActionText or GetActionText
+    -- Every action button holding a block macro, with the binding commands that press it.
+    local function visit(button, ...)
+        if type(button) ~= "table" then return end
+        local action = button._state_action or button.action
+        if not Bars.Number(action) and button.GetAttribute then action = button:GetAttribute("action") end
+        local name = Bars.Number(action) and Bars.Call(getText, action)
+        local runner = Bars.Text(name) and runners[name]
+        if not (runner and runner.usesBlocks) then return end
+        if missing[name] == nil then missing[name] = true end
+        for index = 1, select("#", ...) do
+            local command = select(index, ...)
+            for _, key in ipairs(command and {Bars.Call(GetBindingKey, command)} or {}) do
+                missing[name] = false
+                if not seen[key] then
+                    seen[key] = true
+                    wanted[#wanted + 1] = {key = key, button = sequenceButtonName(name)}
+                    signature[#signature + 1] = key .. "=" .. name
+                end
+            end
+        end
+    end
+    for prefix, command in pairs(barCommands) do
+        for slot = 1, 12 do visit(_G[prefix .. slot], command .. slot) end
+    end
+    -- Bar add-ons: Bartender4, Dominos and ElvUI (which names the binding of each button itself).
+    for index = 1, 180 do
+        visit(_G["BT4Button" .. index], "CLICK BT4Button" .. index .. ":Keybind",
+            "CLICK BT4Button" .. index .. ":LeftButton")
+        visit(_G["DominosActionButton" .. index], "CLICK DominosActionButton" .. index .. ":HOTKEY")
+    end
+    for bar = 1, 15 do
+        for slot = 1, 12 do
+            local button = _G["ElvUI_Bar" .. bar .. "Button" .. slot]
+            if button then visit(button, button.keyBoundTarget) end
+        end
+    end
+    -- Say once per sequence when its macro sits on a bar but no key could be found for it.
+    for name, without in pairs(missing) do
+        if without and not warnedKeys[name] then
+            warnedKeys[name] = true
+            print("NRFRotation: " .. tr("Keine Taste für " .. name .. " gefunden. Belege den Leistenplatz mit einer Taste; ein Mausklick auf das Makro zaubert nicht.",
+                "No key found for " .. name .. ". Bind a key to its action bar slot; clicking the macro with the mouse casts nothing."))
+        end
+    end
+    table.sort(signature)
+    signature = table.concat(signature, ";")
+    -- Setting a binding raises UPDATE_BINDINGS itself: act only on a change.
+    if signature == (boundKeys or "") then return end
+    boundKeys = signature
+    if not keyOwner then
+        keyOwner = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
+        -- Vehicles, possessed units and pet battles need the keys back, also during combat.
+        keyOwner:SetAttribute("_onstate-bars", [[
+            self:ClearBindings()
+            if newstate == "own" then
+                for i = 1, self:GetAttribute("keys") or 0 do
+                    self:SetBindingClick(true, self:GetAttribute("key" .. i), self:GetAttribute("button" .. i))
+                end
+            end
+        ]])
+        RegisterStateDriver(keyOwner, "bars", "[vehicleui][overridebar][possessbar][petbattle] other; own")
+    end
+    ClearOverrideBindings(keyOwner)
+    keyOwner:SetAttribute("keys", #wanted)
+    for index, entry in ipairs(wanted) do
+        keyOwner:SetAttribute("key" .. index, entry.key)
+        keyOwner:SetAttribute("button" .. index, entry.button)
+        SetOverrideBindingClick(keyOwner, true, entry.key, entry.button)
+    end
+end
+NRF.BindBlockKeys = bindBlockKeys
+
+local function queueKeyBinding()
+    if keyPending or not C_Timer then return end
+    keyPending = true
+    C_Timer.After(.2, function() keyPending = false; bindBlockKeys() end)
+end
+
+local function watchBlockKeys()
+    local events = CreateFrame("Frame")
+    for _, event in ipairs({"PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "UPDATE_BINDINGS",
+        "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED", "UPDATE_BONUS_ACTIONBAR", "UPDATE_SHAPESHIFT_FORM",
+        "PLAYER_SPECIALIZATION_CHANGED"}) do
+        pcall(events.RegisterEvent, events, event)
+    end
+    events:SetScript("OnEvent", queueKeyBinding)
+end
+
 local function configure(key, steps, mode, options, friendlyOnly)
     local runner = runners[key]
     if not runner then
@@ -708,7 +822,15 @@ local function configure(key, steps, mode, options, friendlyOnly)
             local count = self:GetAttribute("count")
             if not count or count == 0 then return end
             local step = self:GetAttribute("next") or 1
-            self:SetAttribute("spell",self:GetAttribute("step"..step))
+            local block = self:GetAttribute("block"..step)
+            if block then
+                self:SetAttribute("type","macro")
+                self:SetAttribute("macrotext",block)
+            else
+                self:SetAttribute("type","spell")
+                self:SetAttribute("macrotext",nil)
+                self:SetAttribute("spell",self:GetAttribute("step"..step))
+            end
             local condition = self:GetAttribute("mouseover"..step)
             local unit
             if condition then unit = SecureCmdOptionParse(condition .. " mouseover") end
@@ -742,15 +864,22 @@ local function configure(key, steps, mode, options, friendlyOnly)
                 count=count+1
                 runner:SetAttribute("step"..count,step.assistant or step.castName or step.name)
                 runner:SetAttribute("mouseover"..count,options[i])
+                runner:SetAttribute("block"..count,step.macro)
                 runner.rotationIcons[count] = step.icon or questionIcon
             end
         end
     end
     runner:SetAttribute("count",count)
-    runner:SetAttribute("spell",count>0 and runner:GetAttribute("step1") or nil)
+    -- Blocks of an earlier version of this sequence must not survive behind the new steps.
+    for index = count + 1, math.max(count, runner.blockSlots or 0) do runner:SetAttribute("block"..index, nil) end
+    runner.blockSlots = count
+    local block = runner:GetAttribute("block1")
+    runner.usesBlocks = block ~= nil
+    runner:SetAttribute("macrotext", block)
+    runner:SetAttribute("spell",count>0 and not block and runner:GetAttribute("step1") or nil)
     runner:SetAttribute("unit",nil)
     runner:SetAttribute("next",1)
-    runner:SetAttribute("type",count>0 and "spell" or nil)
+    runner:SetAttribute("type",count>0 and (block and "macro" or "spell") or nil)
 end
 
 local function macroBody(index)
@@ -789,6 +918,7 @@ local function applySequence(record, body, options)
     if runner then
         runner.rotationBody = body:find(sequenceButtonName(key), 1, true) and body or nil
         queueIconRefresh()
+        queueKeyBinding()
     end
     return body
 end
@@ -1084,6 +1214,21 @@ local function iconButton(parent, texture, tip, glyph)
     return b
 end
 
+-- The spells a macro-block step casts, in order, read back from its macro text.
+local function blockSpells(step)
+    local names = {}
+    for line in (step.macro or ""):gmatch("[^\n]+") do
+        local rest = line:match("^/cast%a*%s+(.*)$")
+        if rest then
+            rest = rest:gsub("^reset=%S+%s*", "")
+            while rest:match("^%b[]") do rest = rest:gsub("^%b[]%s*", "") end
+            rest = rest:gsub(",%s*null%s*$", "")
+            if rest ~= "" then names[#names + 1] = rest end
+        end
+    end
+    return names
+end
+
 local function stepRow(index)
     local row = pools.step[index]
     if row then return row end
@@ -1104,6 +1249,9 @@ local function stepRow(index)
     row.label = text(row, "body")
     row.label:SetPoint("LEFT", row.icon, "RIGHT", 6, 0)
     row.label:SetWidth(112)
+    row.label:SetWordWrap(true)
+    if row.label.SetMaxLines then row.label:SetMaxLines(2) end
+    row:EnableMouse(true)
     row.count = Menu.Button(CreateFrame("Button", nil, row, "UIPanelButtonTemplate"))
     row.count:SetSize(54, 24)
     row.count:SetPoint("LEFT", 172, 0)
@@ -1191,6 +1339,13 @@ local function drawList()
     emptyText:SetShown(#list == 0)
     hint:SetText(tr("Folge anklicken zum Bearbeiten, in die Aktionsleiste ziehen zum Benutzen.",
         "Click a sequence to edit it, drag it onto your action bar to use it."))
+    for _, runner in pairs(runners) do
+        if runner.usesBlocks then
+            hint:SetText(tr("Aufs Blizzard-Leistenfeld ziehen und per Taste zaubern, nicht per Maus. Andere Leisten-Add-ons: auf eigene Gefahr.",
+                "Drag onto a Blizzard action bar and cast by key, not mouse. Other bar add-ons: at your own risk."))
+            break
+        end
+    end
 end
 
 local function drawSpells()
@@ -1340,7 +1495,16 @@ local function drawSteps()
             row:SetPoint("TOPRIGHT", -4, -4 - (slot - 1) * STEP_H)
             row.number:SetText(i)
             row.icon:SetTexture(step.icon or questionIcon)
-            row.label:SetText(step.name)
+            local spells = step.macro and blockSpells(step) or {}
+            row.label:SetText(#spells > 1 and table.concat(spells, " › ") or step.name)
+            row:SetScript("OnEnter", function(self)
+                if #spells < 2 then return end
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetText(tr("Dieser Schritt probiert der Reihe nach:", "This step tries in order:"))
+                for position, name in ipairs(spells) do GameTooltip:AddLine(position .. ". " .. name, 1, 1, 1) end
+                GameTooltip:Show()
+            end)
+            row:SetScript("OnLeave", function() GameTooltip:Hide() end)
             row.count:SetText(stepLabel(step))
             row.count:SetScript("OnClick", function(_, mouse)
                 local current = step.oncePerTarget and 6 or (step.repeats or 1)
@@ -1792,6 +1956,7 @@ function NRF.InitializeRotation()
     if not pendingRestore then installRotationErrorFilter() end
     specKey=currentSpec()
     migrateLegacy(false)
+    watchBlockKeys()
     restoreSequences()
     -- Bundled defaults per class and spec (NRFRotationPresets.lua).
     if NRF.StartRotationPresets then

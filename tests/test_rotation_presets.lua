@@ -32,6 +32,7 @@ local function load(client, opts)
     chunk("NoRushFlow", project)
     opts.macros = opts.macros or {}
     local NRF = {
+        BlockHelpers = opts.helpers,
         char = {},
         Bars = { MacroLookup = function(key)
             local present = (opts.macros or {})[key]
@@ -68,7 +69,7 @@ do
     local function learn(template, names, known)
         assert(#template.cycle >= 1 and #template.cycle <= 9)
         assert(#(template.once or {}) <= 3 and #(template.cd or {}) <= 2)
-        for _, list in ipairs({template.cycle, template.once or {}, template.cd or {}, template.priority or {}}) do
+        for _, list in ipairs({template.cycle, template.once or {}, template.cd or {}}) do
             for _, entry in ipairs(list) do
                 for _, spell in ipairs(type(entry) == "table" and entry or {entry}) do
                     assert(type(spell) == "number" and spell > 0)
@@ -107,14 +108,21 @@ do
                     local cooldowns = template.cd or {}
                     local opener = #(template.once or {})
                     local assistantCount = client == "Retail" and 1 or 0
-                    -- Only templates with priority spells put them in front of the sequence.
-                    assert(not damage.fallback and (damage.priority and #damage.priority or 0) == #(template.priority or {}))
-                    assert(#damage.steps == #template.cycle + opener + #cooldowns + assistantCount)
-                    for i, cooldown in ipairs(cooldowns) do
+                    assert(not damage.fallback and not damage.priority)
+                    if template.blocks then
+                        -- One step per macro block, the assistant as the last block.
+                        assert(#damage.steps == #template.blocks + (template.blocks.assisted and 0 or assistantCount), "block steps")
+                        for _, step in ipairs(damage.steps) do
+                            assert(step.macro and #step.macro <= 255 and step.macro:find("/cast ", 1, true))
+                        end
+                    else
+                        assert(#damage.steps == #template.cycle + opener + #cooldowns + assistantCount)
+                    end
+                    for i, cooldown in ipairs(template.blocks and {} or cooldowns) do
                         local id = type(cooldown) == "table" and cooldown[1] or cooldown
                         assert(damage.steps[opener + 1 + i].name == names[id])
                     end
-                    assert(damage.steps[#damage.steps].assistant == (assistantCount == 1 and 1229376 or nil))
+                    assert(template.blocks or damage.steps[#damage.steps].assistant == (assistantCount == 1 and 1229376 or nil))
                     if template.heal then
                         local heal = stored[2]
                         assert(heal.preset == "heal" and not heal.priority)
@@ -396,4 +404,84 @@ text = check({class = "SHAMAN", className = "Schamane", spec = 262, specName = "
     names = {[188196] = "Blitzschlag"}, known = {"Blitzschlag"}, level = 1})
 assert(text:find("unbekannte Zauber-ID: ", 1, true) and text:find("?(188389)", 1, true), text)
 
+-- Frost blocks: channel guard first, unknown spells dropped, weights kept.
+do
+    local names = {[199786] = "Gletscherstachel", [431044] = "Frostfeuerblitz", [116] = "Frostblitz",
+        [44614] = "Flurry", [30455] = "Eislanze", [84714] = "Gefrorene Kugel", [205021] = "Froststrahl"}
+    local _, stored = load("Retail", {class = "MAGE", className = "Magier", spec = 64, specName = "Frost",
+        names = names, known = {"Frostfeuerblitz", "Flurry", "Eislanze", "Gefrorene Kugel", "Froststrahl"}})
+    local steps = stored[1].steps
+    assert(#steps == 5 and steps[1].repeats == 3 and steps[3].repeats == 2 and steps[4].repeats == 2)
+    assert(steps[1].macro == "/stopmacro [channeling:Froststrahl]\n/cast Frostfeuerblitz", steps[1].macro)
+    do
+        -- With the base spell known the blocks cast it by its base name.
+        local all = {[116] = "Frostblitz", [431044] = "Frostfeuerblitz"}
+        local _, base = load("Retail", {class = "MAGE", className = "Magier", spec = 64, specName = "Frost",
+            names = all, known = {"Frostblitz"}})
+        assert(base[1].steps[1].macro == "/cast Frostblitz", base[1].steps[1].macro)
+    end
+    assert(steps[4].macro == "/stopmacro [channeling:Froststrahl]\n/cast Froststrahl\n/cast Frostfeuerblitz")
+    assert(steps[5].macro == "/stopmacro [channeling:Froststrahl]\n/cast Gefrorene Kugel\n/cast Frostfeuerblitz")
+end
+-- With the rotation module present every Retail specialization is built from macro blocks.
+do
+    local function run(class, spec, names, known)
+        local NRF = load("Retail", {class = class, className = class, spec = spec, specName = "S", names = names, known = {}})
+        local opts = {class = class, className = class, spec = spec, specName = "S", names = names, known = known,
+            helpers = {channeled = function(name) return names.channel == name end, ground = function() end}}
+        local _, stored = load("Retail", opts)
+        return stored
+    end
+    local Retail = load("Retail", {names = {}, known = {}, class = "MAGE"}).RotationPresets.Retail
+    local total = 0
+    for class, data in pairs(Retail) do
+        for spec, template in pairs(data) do
+            if type(spec) == "number" then
+                local names, known = {}, {}
+                for _, part in ipairs({template, template.heal or {}}) do
+                    for _, list in ipairs({part.cycle or {}, part.once or {}, part.cd or {}}) do
+                        for _, entry in ipairs(list) do
+                            for _, id in ipairs(type(entry) == "table" and entry or {entry}) do
+                                if not names[id] then names[id] = "Spell " .. id; known[#known + 1] = names[id] end
+                            end
+                        end
+                    end
+                end
+                local stored = run(class, spec, names, known)
+                assert(#stored >= 1, class .. spec)
+                for _, record in ipairs(stored) do
+                    assert(#record.steps >= 1, class .. spec)
+                    for _, step in ipairs(record.steps) do
+                        assert(step.macro and #step.macro <= 255 and step.macro:find("/cast", 1, true), class .. spec)
+                        if record.preset == "heal" then
+                            assert(step.macro:find("[@mouseover,help,nodead][help,nodead][@player]", 1, true), class .. spec)
+                        end
+                    end
+                end
+                total = total + 1
+            end
+        end
+    end
+    assert(total == 40, total)
+end
+-- Shadow leans on the assistant: it has its own blocks and is the fallback of the others.
+do
+    local names = {[34914] = "Touch", [589] = "Pain", [8092] = "Blast", [15407] = "Flay", [335467] = "Madness",
+        [228260] = "Voidform", [263165] = "Torrent"}
+    local known = {}
+    for _, name in pairs(names) do known[#known + 1] = name end
+    local opts = {class = "PRIEST", className = "Priest", spec = 258, specName = "Shadow", names = names,
+        known = known, assistant = true, helpers = {channeled = function() return false end,
+        ground = function() end}}
+    local _, stored = load("Retail", opts)
+    local assisted, record = 0, stored[1]
+    for _, step in ipairs(record.steps) do
+        assert(step.macro:find("/cast [harm] Assistent", 1, true) and #step.macro <= 255)
+        assert(step.macro:find("/stopmacro [channeling:Flay][channeling:Torrent]", 1, true))
+        if step.macro:match("\n/cast %[harm%] Assistent") == "\n/cast [harm] Assistent" and step.name == "Assistent" then
+            assisted = assisted + 1
+        end
+    end
+    assert(#record.steps == 8 and assisted >= 3, #record.steps .. " " .. assisted)
+end
 print("rotation presets ok")
