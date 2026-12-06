@@ -19,13 +19,14 @@ end
 local GOLD, AMBER = pick("mint", {1, .82, .44}), pick("mint", {.93, .58, .34})
 local RESTED, QUESTS = pick("info", {.55, .80, .94}), pick("amber", {.51, .84, .44})
 local de = GetLocale() == "deDE"
-local function tr(german, english) return de and german or english end
+local COMMA = {deDE = true, frFR = true, esES = true, itIT = true, ptBR = true, ruRU = true}
+local function tr(german, english) return de and german or NRF.Inline(german, english) end
 
 local function number(value) return UI.Public(value) and type(value) == "number" and value or nil end
 local function percent(value, maximum) return maximum > 0 and value / maximum * 100 or 0 end
 local function format(value)
     local text = string.format("%.1f", value)
-    return de and text:gsub("%.", ",") or text
+    return COMMA[GetLocale()] and text:gsub("%.", ",") or text
 end
 local function hex(color) return string.format("%02x%02x%02x", math.floor(color[1] * 255 + .5), math.floor(color[2] * 255 + .5), math.floor(color[3] * 255 + .5)) end
 

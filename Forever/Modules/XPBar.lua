@@ -13,13 +13,14 @@ local SEGMENTS, LINE = 20, 6
 local GOLD, AMBER = {1, .82, .44}, {.93, .58, .34}
 local RESTED, QUESTS = {.55, .80, .94}, {.51, .84, .44}
 local de = GetLocale() == "deDE"
-local function tr(german, english) return de and german or english end
+local COMMA = {deDE = true, frFR = true, esES = true, itIT = true, ptBR = true, ruRU = true}
+local function tr(german, english) return de and german or NRF.Inline(german, english) end
 
 local function number(value) return UI.Public(value) and type(value) == "number" and value or nil end
 local function percent(value, maximum) return maximum > 0 and value / maximum * 100 or 0 end
 local function format(value)
     local text = string.format("%.1f", value)
-    return de and text:gsub("%.", ",") or text
+    return COMMA[GetLocale()] and text:gsub("%.", ",") or text
 end
 local function hex(color) return string.format("%02x%02x%02x", color[1] * 255, color[2] * 255, color[3] * 255) end
 

@@ -3,6 +3,15 @@
 ## IconTexture: Interface\AddOns\NoRushFlow\Shared\Media\NoRushFlow.tga
 ## Notes: Custom interface, gameplay tools, and a rotation editor for WoW Retail and Forever.
 ## Notes-deDE: Eigenes Interface, Spielhilfen und Rotationseditor für WoW Retail und Forever.
+## Notes-frFR: Interface personnalisée, outils de jeu et éditeur de rotations pour WoW Retail et Forever.
+## Notes-esES: Interfaz personalizada, herramientas de juego y editor de rotaciones para WoW Retail y Forever.
+## Notes-esMX: Interfaz personalizada, herramientas de juego y editor de rotaciones para WoW Retail y Forever.
+## Notes-itIT: Interfaccia personalizzata, strumenti di gioco ed editor di rotazioni per WoW Retail e Forever.
+## Notes-ptBR: Interface personalizada, ferramentas de jogo e editor de rotações para WoW Retail e Forever.
+## Notes-ruRU: Собственный интерфейс, игровые инструменты и редактор ротаций для WoW Retail и Forever.
+## Notes-koKR: WoW Retail 및 Forever용 맞춤 인터페이스, 게임 도구, 연계 편집기.
+## Notes-zhCN: 适用于魔兽世界 Retail 和 Forever 的自定义界面、游戏工具和输出循环编辑器。
+## Notes-zhTW: 適用於魔獸世界 Retail 和 Forever 的自訂介面、遊戲工具和輸出循環編輯器。
 ## Author: norushflow
 ## Version: 1.2.0-beta.1
 ## X-Curse-Project-ID: 1836977
@@ -12,10 +21,28 @@
 ## OptionalDeps: AzerothBuddy, AzerothBuddyUI, Foreverbuddy, Foreverbuddyui, BuddyRotation
 
 Bootstrap.lua
+Shared\Locales\Inline.lua
+Shared\Locales\Inline_enUS.lua
+Shared\Locales\Inline_zhTW.lua
+Shared\Locales\Inline_zhCN.lua
+Shared\Locales\Inline_koKR.lua
+Shared\Locales\Inline_ruRU.lua
+Shared\Locales\Inline_ptBR.lua
+Shared\Locales\Inline_itIT.lua
+Shared\Locales\Inline_esES.lua
+Shared\Locales\Inline_frFR.lua
 Shared\Aurora.lua
 Shared\Modules\MenuUIOptions.lua
 Retail\Locales\Menu\enUS.lua
 Retail\Locales\Menu\deDE.lua
+Retail\Locales\Menu\zhTW.lua
+Retail\Locales\Menu\zhCN.lua
+Retail\Locales\Menu\koKR.lua
+Retail\Locales\Menu\ruRU.lua
+Retail\Locales\Menu\ptBR.lua
+Retail\Locales\Menu\itIT.lua
+Retail\Locales\Menu\esES.lua
+Retail\Locales\Menu\frFR.lua
 Retail\Modules\Menu\Core.lua
 Retail\Modules\Menu\Style.lua
 Retail\Modules\Menu\Layout.lua
@@ -35,6 +62,14 @@ Retail\Modules\ActionBars\Main.lua
 Retail\Modules\Menu\Initialize.lua
 Retail\Locales\HUD\enUS.lua
 Retail\Locales\HUD\deDE.lua
+Retail\Locales\HUD\zhTW.lua
+Retail\Locales\HUD\zhCN.lua
+Retail\Locales\HUD\koKR.lua
+Retail\Locales\HUD\ruRU.lua
+Retail\Locales\HUD\ptBR.lua
+Retail\Locales\HUD\itIT.lua
+Retail\Locales\HUD\esES.lua
+Retail\Locales\HUD\frFR.lua
 Retail\Modules\HUD\Style.lua
 Retail\Modules\HUD\Core.lua
 Retail\Modules\Setup\EditLayout.lua
@@ -44,6 +79,14 @@ Shared\Modules\Fonts.lua
 Retail\Modules\Skin\Blizzard.lua
 Forever\Locales\Menu\enUS.lua
 Forever\Locales\Menu\deDE.lua
+Forever\Locales\Menu\zhTW.lua
+Forever\Locales\Menu\zhCN.lua
+Forever\Locales\Menu\koKR.lua
+Forever\Locales\Menu\ruRU.lua
+Forever\Locales\Menu\ptBR.lua
+Forever\Locales\Menu\itIT.lua
+Forever\Locales\Menu\esES.lua
+Forever\Locales\Menu\frFR.lua
 Forever\Modules\Menu\Core.lua
 Forever\Modules\Menu\Style.lua
 Forever\Modules\Characters.lua
@@ -61,6 +104,14 @@ Forever\Modules\Consumables.lua
 Forever\Modules\Menu\Initialize.lua
 Forever\Locales\HUD\enUS.lua
 Forever\Locales\HUD\deDE.lua
+Forever\Locales\HUD\zhTW.lua
+Forever\Locales\HUD\zhCN.lua
+Forever\Locales\HUD\koKR.lua
+Forever\Locales\HUD\ruRU.lua
+Forever\Locales\HUD\ptBR.lua
+Forever\Locales\HUD\itIT.lua
+Forever\Locales\HUD\esES.lua
+Forever\Locales\HUD\frFR.lua
 Forever\Modules\HUD\Style.lua
 Forever\Modules\HUD\Core.lua
 Forever\Modules\Setup\EditLayout.lua

@@ -5,7 +5,7 @@ local addonName, Project = ...
 -- Look "Nordlicht am Lagerfeuer": a mint aurora column above an amber campfire diamond, colours
 -- from the Aurora variants (aurora, dark, gold), so it matches the menus on Retail and Forever.
 local de = GetLocale() == "deDE"
-local function tr(german, english) return de and german or english end
+local function tr(german, english) return de and german or Project.Inline(german, english) end
 
 Project.Register("Both", "NRF", function(...)
 local _, NRF = ...

@@ -271,7 +271,7 @@ Forever = {
 }
 
 local de = GetLocale() == "deDE"
-local function tr(german, english) return de and german or english end
+local function tr(german, english) return de and german or Project.Inline(german, english) end
 local function call(fn, ...)
     if type(fn) ~= "function" then return end
     local ok, a, b, c, d, e, f, g, h = pcall(fn, ...)

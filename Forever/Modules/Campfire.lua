@@ -3,7 +3,7 @@ local addonName, Project = ...
 -- does not have "Lagervorteile" yet, a round campfire button glows at the top centre; a click sits down.
 -- Moving again brings the button back. Shift-drag moves it, /nrf lagerfeuer switches it.
 local de = GetLocale() == "deDE"
-local function tr(german, english) return de and german or english end
+local function tr(german, english) return de and german or Project.Inline(german, english) end
 
 Project.Register("Forever", "NRF", function(...)
 local _, NRF = ...

@@ -2,7 +2,7 @@
 local function load(client, opts)
     local names = opts.names
     local env = setmetatable({
-        GetLocale = function() return "deDE" end,
+        GetLocale = function() return opts.locale or "deDE" end,
         print = function(text) opts.printed = text end,
         InCombatLockdown = function() return opts.inCombat == true end,
         UnitClass = function() return opts.className, opts.class end,
@@ -26,7 +26,8 @@ local function load(client, opts)
         end,
     }, { __index = _G })
     local loader
-    local project = { client = client, Register = function(_, _, fn) loader = fn end }
+    local project = { client = client, Register = function(_, _, fn) loader = fn end,
+        Inline = function(_, english) return english end }
     local chunk = assert(loadfile("Shared/Modules/NRFRotationPresets.lua"))
     if setfenv then setfenv(chunk, env) end
     chunk("NoRushFlow", project)
@@ -134,6 +135,55 @@ do
         end
     end
     assert(counts.Retail == 40 and counts.Forever == 27)
+end
+
+-- Client languages: every macro line names its spells as the client reports them for the spell ID.
+-- Nothing in the templates carries a fixed German or English name, also with multi-byte letters.
+do
+    local prefixes = { esES = "Ráfaga de ejecución ñ", frFR = "Frappe détruisante é", ruRU = "Яростный удар ",
+        zhCN = "怒击斩杀", koKR = "분노의 일격", deDE = "Wütender Schlag ü" }
+    local NRF = load("Retail", { names = {}, known = {}, class = "MAGE" })
+    for locale, prefix in pairs(prefixes) do
+        for class, data in pairs(NRF.RotationPresets.Retail) do
+            for spec, template in pairs(data) do
+                if type(spec) == "number" then
+                    local names, known, allowed = {}, {}, { null = true }
+                    local function learn(list)
+                        for _, group in ipairs({list.cycle, list.once or {}, list.cd or {}}) do
+                            for _, entry in ipairs(group) do
+                                for _, id in ipairs(type(entry) == "table" and entry or {entry}) do
+                                    if not names[id] then
+                                        names[id] = prefix .. id
+                                        known[#known + 1] = names[id]
+                                        allowed[names[id]] = true
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    learn(template)
+                    if template.heal then learn(template.heal) end
+                    local _, stored = load("Retail", { class = class, className = class, names = names, known = known,
+                        assistant = true, spec = spec, specName = "Selected", helpers = {}, locale = locale })
+                    for _, record in ipairs(stored) do
+                        for _, step in ipairs(record.steps) do
+                            if step.macro then
+                                assert(#step.macro <= 255, locale .. " " .. class .. " " .. spec .. ": macro too long")
+                                for line in step.macro:gmatch("[^\n]+") do
+                                    local rest = line:gsub("^/%S+", ""):gsub("%b[]", ""):gsub("reset=%S+", "")
+                                    for entry in rest:gmatch("[^,]+") do
+                                        entry = entry:match("^%s*(.-)%s*$")
+                                        assert(entry == "" or allowed[entry] or entry == "Assistent",
+                                            locale .. " " .. class .. " " .. spec .. ": fixed name in macro line: " .. line)
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
 end
 
 -- Retail Holy Priest: damage and heal sequences, unknown spells skipped, ranks by name.

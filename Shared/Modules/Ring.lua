@@ -6,7 +6,7 @@ local _, Project = ...
 -- an ordinary frame that only follows the secure state.
 local SLOTS, MAX_ENTRIES = 8, 12
 local de = GetLocale() == "deDE"
-local function tr(german, english) return de and german or english end
+local function tr(german, english) return de and german or Project.Inline(german, english) end
 local function bindingCommand(slot) return "CLICK NoRushFlowRing" .. slot .. ":LeftButton" end
 -- Bindings.xml files the rings under their own "NoRushFlow" category instead of "AddOns".
 _G.BINDING_HEADER_NORUSHFLOWRING = tr("Ringmenü", "Ring menu")
