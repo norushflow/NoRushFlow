@@ -403,6 +403,58 @@ local function cursor()
     return x / scale, y / scale
 end
 
+-- Cooldowns ---------------------------------------------------------------------------------------
+-- Shown on the ring icons while the ring is open. Spells use Blizzard's duration object (safe for
+-- secret cooldowns in combat); items, toys and the housing teleport give plain numbers, which are
+-- only used when they are not secret.
+
+local function plain(value) return type(value) == "number" and not (issecretvalue and issecretvalue(value)) end
+
+local function applyCooldown(icon, entry)
+    local cooldown = icon.cooldown
+    if not cooldown then return end
+    local start, duration
+    local kind = entry and entry.kind
+    if kind == "spell" then
+        local id = spellInfo(entry.id)
+        if id and C_Spell and C_Spell.GetSpellCooldownDuration and cooldown.SetCooldownFromDurationObject then
+            local object = call(C_Spell.GetSpellCooldownDuration, id, true)
+            if object then
+                cooldown:SetCooldownFromDurationObject(object)
+                return
+            end
+        end
+        local info = id and C_Spell and C_Spell.GetSpellCooldown and call(C_Spell.GetSpellCooldown, id)
+        if type(info) == "table" then
+            if info.isOnGCD ~= true then start, duration = info.startTime, info.duration end
+        elseif id and GetSpellCooldown then
+            -- Older clients: plain start and duration.
+            start, duration = call(GetSpellCooldown, id)
+        end
+    elseif kind == "item" or kind == "toy" then
+        local read = (C_Item and C_Item.GetItemCooldown) or (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
+        start, duration = call(read, tonumber(entry.id))
+    elseif kind == "system" and entry.id == "housetele" and RETAIL and not inHousing()
+        and C_Housing and C_Housing.GetVisitCooldownInfo then
+        local info = call(C_Housing.GetVisitCooldownInfo)
+        if type(info) == "table" then start, duration = info.startTime, info.duration end
+    end
+    -- The global cooldown (up to 1.5 s) is not worth showing.
+    if plain(start) and plain(duration) and start > 0 and duration > 1.5 then
+        cooldown:SetCooldown(start, duration)
+    else
+        cooldown:Clear()
+    end
+end
+
+local function refreshCooldowns()
+    if not display or not display:IsShown() then return end
+    for index = 1, display.count do
+        local icon = display.icons[index]
+        if icon then applyCooldown(icon, icon.entry) end
+    end
+end
+
 local function buildDisplay()
     display = CreateFrame("Frame", nil, UIParent)
     display:SetSize(1, 1)
@@ -438,8 +490,26 @@ local function buildDisplay()
         icon.border = round("BORDER", 2, 0, 0, 0, .9)
         icon.texture = round("ARTWORK", 0)
         icon.texture:SetTexCoord(.07, .93, .07, .93)
+        local cooldown = CreateFrame("Cooldown", nil, icon, "CooldownFrameTemplate")
+        cooldown:SetAllPoints(icon)
+        cooldown:SetSwipeTexture(CIRCLE)
+        cooldown:SetDrawEdge(false)
+        cooldown:SetDrawBling(false)
+        cooldown:SetHideCountdownNumbers(false)
+        icon.cooldown = cooldown
         display.icons[index] = icon
     end
+    -- Cooldown changes only matter while the ring is on screen.
+    local watcher = CreateFrame("Frame")
+    local last = 0
+    watcher:SetScript("OnEvent", function()
+        local now = GetTime()
+        if now - last < .1 then return end
+        last = now
+        refreshCooldowns()
+    end)
+    display.watcher = watcher
+    display:SetScript("OnHide", function() watcher:UnregisterAllEvents() end)
     display:SetScript("OnUpdate", function(self, elapsed)
         local now = GetTime()
         -- Closing: the ring fades out, the chosen entry grows a little more.
@@ -502,6 +572,7 @@ function showRing(slot)
             local name, texture = describe(entry or {})
             display.names[index] = name
             icon.texture:SetTexture(texture)
+            icon.entry = entry
             icon.angle = math.rad((index - 1) * 360 / count)
             icon.zoom = 1
             icon:ClearAllPoints()
@@ -519,6 +590,9 @@ function showRing(slot)
     display:ClearAllPoints()
     display:SetPoint("CENTER", UIParent, "BOTTOMLEFT", display.x, display.y)
     display:Show()
+    refreshCooldowns()
+    display.watcher:RegisterEvent("SPELL_UPDATE_COOLDOWN")
+    display.watcher:RegisterEvent("BAG_UPDATE_COOLDOWN")
 end
 
 function hideRing()

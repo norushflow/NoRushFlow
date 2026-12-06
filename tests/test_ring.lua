@@ -10,6 +10,15 @@ local function run(client)
             if key == "RegisterEvent" then return function(_, e) self.events[e] = true end end
             if key == "SetScript" then return function(_, s, h) self[s] = h end end
             if key == "HookScript" then return function(_, s, h) hooks[#hooks + 1] = {self, s, h} end end
+            if key == "GetEffectiveScale" then return function() return 1 end end
+            if key == "IsShown" then return function() return self.shown == true end end
+            if key == "Show" then return function() self.shown = true end end
+            if key == "Hide" then return function() self.shown = false if self.OnHide then self.OnHide(self) end end end
+            if key == "SetCooldown" then return function(_, s, d) self.cd = {s, d} end end
+            if key == "SetCooldownFromDurationObject" then return function(_, o) self.cd = {object = o} end end
+            if key == "Clear" then return function() self.cd = nil end end
+            if key == "UnregisterAllEvents" then return function() self.events = {} end end
+            if type(key) == "string" and key:match("^Create") then return function() return frame("sub") end end
             if type(key) == "string" and key:match("^%u") then return function() end end
         end})
     end
@@ -18,6 +27,8 @@ local function run(client)
         GetLocale = function() return "deDE" end,
         UIParent = frame("UIParent"),
         InCombatLockdown = function() return false end,
+        GetTime = function() return 100 end,
+        GetCursorPosition = function() return 500, 400 end,
         CreateFrame = function(_, name)
             local f = frame(name)
             frames[#frames + 1] = f
@@ -129,6 +140,43 @@ local function run(client)
         assert(attrs["nrf-t" .. slice] == "teleporthome" and attrs["nrf-v" .. slice] == "h1")
     end
     assert(env["BINDING_NAME_CLICK NoRushFlowRing1:LeftButton"] == "Ring 1: Kampf")
+
+    -- Cooldowns on the open ring: duration object for spells, plain numbers for items and the teleport.
+    do
+        local hook
+        for _, h in ipairs(hooks) do if h[1] == button and h[2] == "OnAttributeChanged" then hook = h[3] end end
+        assert(hook)
+        env.C_Spell = {GetSpellCooldownDuration = function() return "duration-object" end}
+        env.C_Item = {GetItemCooldown = function(id) if id == 6948 then return 50, 30, true end return 0, 0, true end}
+        if client == "Retail" then env.C_Housing.GetVisitCooldownInfo = function() return {startTime = 60, duration = 900} end end
+        hook(button, "nrf-open", true)
+        local cooldowns = {}
+        for _, f in ipairs(frames) do if f.events.SPELL_UPDATE_COOLDOWN then cooldowns.watcher = f end end
+        assert(cooldowns.watcher and cooldowns.watcher.events.BAG_UPDATE_COOLDOWN, "events only while the ring is open")
+        local seen = {}
+        for _, f in ipairs(frames) do if f.cd then seen[#seen + 1] = f.cd end end
+        local spell, item, teleport
+        for _, c in ipairs(seen) do
+            if c.object == "duration-object" then spell = true end
+            if c[1] == 50 and c[2] == 30 then item = true end
+            if c[1] == 60 and c[2] == 900 then teleport = true end
+        end
+        assert(spell and item, "spell and item cooldowns shown")
+        -- Clients without the duration object or C_Spell cooldowns fall back to the plain functions.
+        env.C_Spell = {}
+        env.GetSpellCooldown = function() return 70, 20, 1 end
+        env.C_Item = nil
+        env.C_Container = {GetItemCooldown = function() return 80, 40, 1 end}
+        for _, f in ipairs(frames) do f.cd = nil end
+        hook(button, "nrf-open", true)
+        local legacySpell, legacyItem
+        for _, f in ipairs(frames) do
+            if f.cd and f.cd[1] == 70 and f.cd[2] == 20 then legacySpell = true end
+            if f.cd and f.cd[1] == 80 and f.cd[2] == 40 then legacyItem = true end
+        end
+        assert(legacySpell and legacyItem, "legacy cooldown functions")
+        assert((teleport == true) == (client == "Retail"), "housing teleport cooldown on Retail only")
+    end
 
     -- Restricted snippet on a handle that reads the cursor in normalised screen coordinates.
     local body = wraps[button][2]
