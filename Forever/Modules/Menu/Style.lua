@@ -216,6 +216,30 @@ function Style.Button(button)
     nameplateFill(button, button:GetNormalTexture(), unpack(Color.button, 1, 3))
     nameplateFill(button, button:GetPushedTexture(), .23, .17, .11)
     nameplateFill(button, button:GetDisabledTexture(), .19, .18, .17)
+    -- Longer translations: shrink the label until it fits inside the button instead of overflowing.
+    function button:NRFFitLabel()
+        local label = self.GetFontString and self:GetFontString()
+        local width = self.GetWidth and self:GetWidth() or 0
+        if not (label and label.GetFont and width > 40) then return end
+        local face, size, flags = label:GetFont()
+        if not face or not size then return end
+        self.nrfBaseSize = self.nrfBaseSize or size
+        local base = self.nrfBaseSize
+        if base ~= size then label:SetFont(face, base, flags) end
+        local textWidth = label:GetStringWidth() or 0
+        local room = width - 14
+        if textWidth > room and textWidth > 0 then
+            label:SetFont(face, math.max(9, math.floor(base * room / textWidth)), flags)
+        end
+    end
+    if button.SetText then
+        local setText = button.SetText
+        button.SetText = function(self, text)
+            setText(self, text)
+            self:NRFFitLabel()
+        end
+    end
+    button:NRFFitLabel()
     return button
 end
 

@@ -31,6 +31,10 @@ function NRF.BuildUIOptions(parent)
     local label = style.Text(section, "body")
     label:SetPoint("LEFT", check, "RIGHT", 6, 0)
     label:SetText(L["Eigene Gruppen- und Raidfenster"])
+    if label.SetWidth then
+        label:SetWidth(346 - 40)
+        label:SetJustifyH("LEFT")
+    end
 
     local raidLabel = style.Text(section, "small", style.Color.muted)
     raidLabel:SetPoint("LEFT", section, "TOPLEFT", 0, -65)
@@ -51,12 +55,42 @@ function NRF.BuildUIOptions(parent)
         {"+", function() return math.min(40, (count or 0) + 5) end},
         {L["Aus"], function() return nil end},
     }
-    for index, entry in ipairs(buttons) do
+    -- The buttons start behind the label (also with the count shown) and shrink to fit the section.
+    local labelWidth = 0
+    if raidLabel.GetStringWidth then
+        for _, sample in ipairs({L["Raidtest"], L["Raidtest"] .. ": 40"}) do
+            raidLabel:SetText(sample)
+            labelWidth = math.max(labelWidth, raidLabel:GetStringWidth() or 0)
+        end
+        raidLabel:SetText(L["Raidtest"])
+    end
+    local startX = math.max(86, math.ceil(labelWidth) + 10)
+    -- The last button ("Off") takes the room its text needs; the number buttons share the rest.
+    local lastWidth = 40
+    local function build(index, entry, width, x)
         local button = style.Button(CreateFrame("Button", nil, section, "UIPanelButtonTemplate"))
-        button:SetSize(40, 24)
-        button:SetPoint("TOPLEFT", 86 + (index - 1) * 44, -53)
+        button:SetSize(width, 24)
+        button:SetPoint("TOPLEFT", x, -53)
         button:SetText(entry[1])
         button:SetScript("OnClick", function() raidTest(entry[2]()) end)
+        return button
+    end
+    do
+        local probe = CreateFrame("Button", nil, section, "UIPanelButtonTemplate")
+        probe:SetSize(120, 24)
+        probe:SetText(buttons[#buttons][1])
+        local label = probe.GetFontString and probe:GetFontString()
+        if label and label.GetStringWidth then
+            lastWidth = math.max(40, math.min(84, math.ceil(label:GetStringWidth() or 0) + 16))
+        end
+        probe:Hide()
+    end
+    local numberWidth = math.max(26, math.min(40, math.floor((346 - startX - lastWidth - 4 * #buttons) / (#buttons - 1))))
+    local x = startX
+    for index, entry in ipairs(buttons) do
+        local width = index == #buttons and lastWidth or numberWidth
+        build(index, entry, width, x)
+        x = x + width + 4
     end
     -- Only Retail keeps one Edit Mode layout per specialization.
     if Project.client == "Retail" then
@@ -71,8 +105,14 @@ function NRF.BuildUIOptions(parent)
         local keepLabel = style.Text(section, "body")
         keepLabel:SetPoint("LEFT", keep, "RIGHT", 6, 0)
         keepLabel:SetText(L["Layout nach Spec-Wechsel wiederherstellen"])
-        section:SetHeight(108)
-        section.extraHeight = 30
+        if keepLabel.SetWidth then
+            keepLabel:SetWidth(346 - 40)
+            keepLabel:SetJustifyH("LEFT")
+            keepLabel:SetWordWrap(true)
+        end
+        local wrapped = keepLabel.GetStringHeight and (keepLabel:GetStringHeight() or 0) > 20
+        section:SetHeight(wrapped and 124 or 108)
+        section.extraHeight = wrapped and 46 or 30
     end
     return section
 end

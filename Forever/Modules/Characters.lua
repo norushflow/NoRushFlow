@@ -40,6 +40,19 @@ fs:SetJustifyH("LEFT")
 return fs
 end
 
+-- A label longer than its column shrinks instead of being cut off (long translations).
+local function fitLabel(label, width)
+    if not (label and label.GetFont and label.GetStringWidth) then return end
+    local face, size, flags = label:GetFont()
+    if not face or not size then return end
+    label.nrfBaseSize = label.nrfBaseSize or size
+    if size ~= label.nrfBaseSize then label:SetFont(face, label.nrfBaseSize, flags) end
+    local textWidth = label:GetStringWidth() or 0
+    if textWidth > width and textWidth > 0 then
+        label:SetFont(face, math.max(9, math.floor(label.nrfBaseSize * width / textWidth)), flags)
+    end
+end
+
 local function GetClassColorRGB(classTag)
 if RAID_CLASS_COLORS and classTag and RAID_CLASS_COLORS[classTag] then
 local c = RAID_CLASS_COLORS[classTag]
@@ -499,9 +512,15 @@ Style.Inset(filterBg)
 
 -- Clear filters (right side)
 ui.clearBtn = Style.Button(CreateFrame("Button", nil, filterBg, "UIPanelButtonTemplate"))
-ui.clearBtn:SetSize(145, 24)
+ui.clearBtn:SetSize(260, 24)
 ui.clearBtn:SetPoint("TOPRIGHT", ui, "TOPRIGHT", -32, -106)
 ui.clearBtn:SetText(L["Filter zurücksetzen"])
+do
+    local label = ui.clearBtn.GetFontString and ui.clearBtn:GetFontString()
+    local width = label and label.GetStringWidth and label:GetStringWidth() or 0
+    ui.clearBtn:SetWidth(math.max(145, math.min(260, math.ceil(width) + 28)))
+    if ui.clearBtn.NRFFitLabel then ui.clearBtn:NRFFitLabel() end
+end
 ui.clearBtn:SetScript("OnClick", function()
 local flt = EnsureFilters()
 flt.class, flt.prof, flt.faction = nil, nil, nil
@@ -704,6 +723,7 @@ local selected = s.key == col.key
 local arrow = selected and (s.asc and " +" or " -") or ""
 btn.text:SetTextColor(unpack(selected and Color.gold or Color.text))
 btn.text:SetText(col.title .. arrow)
+fitLabel(btn.text, col.w - 6)
 end
 end
 

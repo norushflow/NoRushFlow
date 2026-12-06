@@ -477,6 +477,27 @@ local function confirmPreset()
     StaticPopup_Show("AZEROTHBUDDYUI_NORUSHFLOW_PRESET")
 end
 
+-- Long translations must not run past the window edge: buttons grow with their text up to a limit,
+-- checkbox labels wrap inside the available width.
+local function fitButton(button, minWidth, maxWidth)
+    local label = button.GetFontString and button:GetFontString()
+    if label and button.nrfBaseSize and label.GetFont then
+        local face, _, flags = label:GetFont()
+        if face then label:SetFont(face, button.nrfBaseSize, flags) end
+    end
+    local width = label and label:GetStringWidth() or 0
+    button:SetWidth(math.max(minWidth, math.min(maxWidth, math.ceil(width) + 28)))
+    if button.NRFFitLabel then button:NRFFitLabel() end
+end
+
+local function wrapCheck(check, width)
+    local label = check.Text
+    if not (label and label.SetWidth) then return end
+    label:SetWidth(width)
+    label:SetJustifyH("LEFT")
+    label:SetWordWrap(true)
+end
+
 function UI.ShowWelcome(force)
     local db = uiDB
     if not db then return end
@@ -509,8 +530,9 @@ function UI.ShowWelcome(force)
         local questSpace = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
         Style.Check(questSpace)
         questSpace:SetSize(26, 26)
-        questSpace:SetPoint("BOTTOM", panel, "BOTTOM", -130, 268)
+        questSpace:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", Style.Spacing.panel, 266)
         questSpace.Text:SetText(L["Leertaste bestätigt Quest- und Gesprächsfenster"])
+        wrapCheck(questSpace, 480 - 2 * Style.Spacing.panel - 34)
         questSpace:SetChecked(not UI.QuestSpace or UI.QuestSpace.IsEnabled())
         questSpace:SetScript("OnClick", function(self)
             if UI.QuestSpace then UI.QuestSpace.SetEnabled(self:GetChecked()) else uiDB.questSpace = self:GetChecked() and true or false end
@@ -518,10 +540,11 @@ function UI.ShowWelcome(force)
         local minimapBar = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
         Style.Check(minimapBar)
         minimapBar:SetSize(26, 26)
-        minimapBar:SetPoint("BOTTOM", panel, "BOTTOM", -130, 298)
+        minimapBar:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", Style.Spacing.panel, 304)
         local bar = UI.MinimapBar
         local conflict = bar and bar.Conflict()
         minimapBar.Text:SetText(conflict and (L["Minimap-Knopfleiste"] .. " (" .. conflict .. ")") or L["Minimap-Knopfleiste (Addon-Icons einsammeln)"])
+        wrapCheck(minimapBar, 480 - 2 * Style.Spacing.panel - 34)
         minimapBar:SetChecked(bar and bar.IsEnabled() or false)
         if conflict or not bar then minimapBar:Disable() end
         minimapBar:SetScript("OnClick", function(self)
@@ -606,6 +629,7 @@ function UI.ShowWelcome(force)
         presetButton:SetSize(252, 30)
         presetButton:SetPoint("BOTTOM", panel, "BOTTOM", 0, 90)
         presetButton:SetText(L["Norushflow-Preset übernehmen"])
+        fitButton(presetButton, 252, 440)
         Style.Button(presetButton)
         presetButton:SetScript("OnClick", confirmPreset)
         panel.presetButton = presetButton
@@ -626,6 +650,7 @@ function UI.ShowWelcome(force)
         and "" or L["\n\nDiese Bildschirmauflösung wird nicht unterstützt. Das Layout bleibt unverändert."]))
     local setup = UI.welcome.setupButton
     setup:SetText(L["One Button Setup"])
+    fitButton(setup, 220, 440)
     setup:SetScript("OnClick", function()
         skipPreset()
         UI.RunSetup()
@@ -647,6 +672,7 @@ function UI.ShowSetupComplete()
         UI.welcome.description:SetText(L["Layout eingerichtet. Zum Abschließen die UI neu laden oder /reload eingeben."])
         local button = UI.welcome.setupButton
         button:SetText(L["UI neu laden"])
+        fitButton(button, 220, 440)
         button:SetScript("OnClick", function()
             if InCombatLockdown() then
                 UI.Message(L["Bitte nach dem Kampf erneut versuchen."])

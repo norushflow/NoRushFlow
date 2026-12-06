@@ -53,6 +53,9 @@ local function updateDescription()
     local note = UI.IsSupportedDisplay(UI.GetDisplayInfo()) and ""
         or L["\n\nDiese Bildschirmauflösung wird nicht unterstützt. Das Layout bleibt unverändert."]
     description:SetText("Version " .. UI.VERSION .. L["\n\nDas Layout NoRushFlow wird durch die mitgelieferte Vorlage ersetzt. Eigene Änderungen an diesem Layout gehen verloren. Andere Layouts bleiben erhalten.\n\nBitte vorher den Bearbeitungsmodus schließen."] .. note)
+    -- Longer translations need more room for the text above the options.
+    local top = headerHeight + 2 * spacing.gap + 22
+    if description.GetStringHeight then panel:SetHeight(math.max(376, math.ceil(top + description:GetStringHeight() + 144))) end
 end
 
 -- Interface CVars from the reference character, in menu order: quality presets come before
@@ -604,6 +607,27 @@ local function confirmPreset()
     StaticPopup_Show("FOREVERBUDDYUI_NORUSHFLOW_PRESET")
 end
 
+-- Long translations must not run past the window edge: buttons grow with their text up to a limit,
+-- checkbox labels wrap inside the available width.
+local function fitButton(button, minWidth, maxWidth)
+    local label = button.GetFontString and button:GetFontString()
+    if label and button.nrfBaseSize and label.GetFont then
+        local face, _, flags = label:GetFont()
+        if face then label:SetFont(face, button.nrfBaseSize, flags) end
+    end
+    local width = label and label:GetStringWidth() or 0
+    button:SetWidth(math.max(minWidth, math.min(maxWidth, math.ceil(width) + 28)))
+    if button.NRFFitLabel then button:NRFFitLabel() end
+end
+
+local function wrapCheck(check, width)
+    local label = check.Text
+    if not (label and label.SetWidth) then return end
+    label:SetWidth(width)
+    label:SetJustifyH("LEFT")
+    label:SetWordWrap(true)
+end
+
 function UI.ShowWelcome(force)
     local db = uiDB
     if not db then return end
@@ -642,6 +666,7 @@ function UI.ShowWelcome(force)
         presetButton:SetSize(252, 30)
         presetButton:SetPoint("BOTTOM", panel, "BOTTOM", 0, 60)
         presetButton:SetText(L["Setup mit Norushflow-Preset"])
+        fitButton(presetButton, 252, width - 2 * spacing.panel)
         Style.Button(presetButton)
         presetButton:SetScript("OnClick", confirmPreset)
         panel.presetButton = presetButton
@@ -650,6 +675,7 @@ function UI.ShowWelcome(force)
         questSpace:SetSize(26, 26)
         questSpace:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", spacing.panel, 98)
         questSpace.Text:SetText(L["Leertaste bestätigt Quest- und Gesprächsfenster"])
+        wrapCheck(questSpace, width - 2 * spacing.panel - 34)
         questSpace:SetChecked(not UI.QuestSpace or UI.QuestSpace.IsEnabled())
         questSpace:SetScript("OnClick", function(self)
             if UI.QuestSpace then UI.QuestSpace.SetEnabled(self:GetChecked()) else uiDB.questSpace = self:GetChecked() and true or false end
@@ -675,6 +701,7 @@ function UI.ShowWelcome(force)
     updateDescription()
     local setup = UI.welcome.setupButton
     setup:SetText(L["One Button Setup"])
+    fitButton(setup, 172, 220)
     setup:SetScript("OnClick", function()
         skipPreset()
         UI.RunSetup()
@@ -695,6 +722,7 @@ function UI.ShowSetupComplete()
     updateDescription()
     local button = UI.welcome.setupButton
     button:SetText(L["UI neu laden"])
+    fitButton(button, 172, 220)
     button:SetScript("OnClick", function()
         if InCombatLockdown() then
             UI.Message(L["Bitte nach dem Kampf erneut versuchen."])
