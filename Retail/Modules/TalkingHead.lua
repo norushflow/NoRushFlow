@@ -82,9 +82,52 @@ local function install()
     end)
 end
 
+-- /nrfkopf debug lists every visible model frame (the 3D portrait) with its name path, now and one second
+-- later, to find which frame draws a portrait that is not Blizzard's talking head.
+local function path(frame)
+    local parts, current = {}, frame
+    for _ = 1, 8 do
+        if not current then break end
+        local name = current.GetName and current:GetName()
+        if not name and current.GetParent then
+            local parent = current:GetParent()
+            if parent then
+                for key, value in pairs(parent) do
+                    if value == current and type(key) == "string" then name = "." .. key break end
+                end
+            end
+        end
+        table.insert(parts, 1, tostring(name or "?"))
+        current = current.GetParent and current:GetParent()
+    end
+    return table.concat(parts, "/")
+end
+
+local function scan()
+    local found = 0
+    local function walk(frame, depth)
+        if depth > 7 or found >= 15 then return end
+        local ok, forbidden = pcall(frame.IsForbidden, frame)
+        if not ok or forbidden then return end
+        local okType, kind = pcall(frame.GetObjectType, frame)
+        if okType and type(kind) == "string" and kind:find("Model", 1, true) and frame:IsVisible() then
+            found = found + 1
+            print("|cffd4af37NRF Kopf|r " .. kind .. " " .. path(frame) .. " alpha " .. string.format("%.2f", frame:GetEffectiveAlpha()))
+        end
+        for _, child in ipairs({frame:GetChildren()}) do walk(child, depth + 1) end
+    end
+    walk(UIParent, 0)
+    if found == 0 then print("|cffd4af37NRF Kopf|r kein sichtbares Modell gefunden") end
+end
+
 -- /nrfkopf shows a sample line for a few seconds, to check the look without a quest.
 SLASH_NRFKOPF1 = "/nrfkopf"
-SlashCmdList.NRFKOPF = function()
+SlashCmdList.NRFKOPF = function(input)
+    if type(input) == "string" and input:lower():find("debug", 1, true) then
+        scan()
+        C_Timer.After(1, scan)
+        return
+    end
     display("Testsprecher", "So sieht eine Ansage aus.")
     C_Timer.After(8, function() if line then line:Hide() end end)
 end
