@@ -72,6 +72,11 @@ local SYSTEM = {
         icon = "Interface\\Icons\\INV_Misc_Coin_02"},
     -- Retail only: Blizzard's secure "teleporthome" action (the same one the housing dashboard uses),
     -- fed with the player's own plot from PLAYER_HOUSE_LIST_UPDATED. Offered once the house is known.
+    -- Blizzard_MacroUI loads on demand; opening is skipped in combat (the window is not needed there).
+    {id = "macros", name = tr("Makros", "Macros"), label = "MACROS", forever = true,
+        text = '/run if InCombatLockdown() then return end C_AddOns.LoadAddOn("Blizzard_MacroUI") '
+            .. 'if MacroFrame:IsShown() then HideUIPanel(MacroFrame) else ShowUIPanel(MacroFrame) end',
+        icon = "Interface\\Icons\\INV_Misc_Note_01"},
     {id = "housetele", name = tr("Zum Haus teleportieren", "Teleport home"), label = "HOUSING_DASHBOARD_TELEPORT_TO_PLOT",
         house = true, icon = 7252953},
     -- The game menu button only reacts while the mouse is over it, so /click does nothing.
@@ -101,6 +106,7 @@ end
 local function systemAvailable(info)
     if not info then return false end
     if info.house then return RETAIL and house ~= nil end
+    if info.text then return type(resolve("C_AddOns.LoadAddOn")) == "function" end
     if RETAIL and info.retail == false or not RETAIL and not info.forever then return false end
     if info.button then
         if resolve(info.button) == nil then return false end
@@ -113,6 +119,7 @@ local function systemAvailable(info)
 end
 
 local function systemMacro(info)
+    if info.text then return info.text end
     if info.button then return "/click " .. info.button end
     return "/run " .. info.func .. "()"
 end

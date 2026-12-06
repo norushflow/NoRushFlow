@@ -39,6 +39,7 @@ local function run(client)
             DoesFactionMatchNeighborhood = function(guid) return guid == "hood-mine" end,
         },
         ToggleAllBags = function() end,
+        C_AddOns = {LoadAddOn = function() end},
         LFDMicroButton = {},
         KeybindFrames_InQuickKeybindMode = function() return false end,
         ToggleGroupFinderFrame = function() end,
@@ -61,7 +62,8 @@ local function run(client)
             {kind = "spell", id = 133}, {kind = "item", id = 6948}, {kind = "macro", id = "Heal"},
             {kind = "macro", text = "/sit\n/wave"}, {kind = "system", id = "bags"},
             {kind = "system", id = "lfd"}, {kind = "toy", id = 1}, {kind = "mount", id = 0},
-            {kind = "system", id = "journal"}, {kind = "mount", id = 42}, {kind = "system", id = "housetele"},
+            {kind = "system", id = "journal"}, {kind = "mount", id = 42}, {kind = "system", id = "macros"},
+            {kind = "system", id = "housetele"},
         }},
     }}}, Message = function() end}
     registered("NoRushFlow", nrf)
@@ -73,7 +75,7 @@ local function run(client)
     local attrs = button.attributes
     assert(attrs.useOnKeyDown == false and wraps[button][1] == "OnClick")
     -- Forever offers only its micro menu: the bags entry is skipped there, the group finder kept.
-    local expected = client == "Retail" and 9 or 5
+    local expected = client == "Retail" and 10 or 6
     assert(attrs["nrf-n"] == expected, "entries " .. tostring(attrs["nrf-n"]))
     assert(attrs["nrf-t1"] == "spell")
     assert(attrs["nrf-v1"] == (client == "Retail" and 133 or "Fireball"))
@@ -89,6 +91,10 @@ local function run(client)
         assert(attrs["nrf-k9"] == "macrotext" and attrs["nrf-v9"] == "/cast Schneller Greif")
     end
     -- The adventure guide button is skipped while a function its OnClick calls is missing.
+    local macros = expected
+    assert(attrs["nrf-t" .. macros] == "macro" and attrs["nrf-k" .. macros] == "macrotext")
+    assert(attrs["nrf-v" .. macros]:find("Blizzard_MacroUI", 1, true) and attrs["nrf-v" .. macros]:find("InCombatLockdown", 1, true))
+    assert(#attrs["nrf-v" .. macros] <= 255, "macro text limit")
     assert(attrs["nrf-t" .. (expected + 1)] == nil)
     -- Housing teleport: only on Retail and only once the player's plot is known.
     local events
