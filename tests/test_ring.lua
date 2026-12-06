@@ -115,6 +115,29 @@ local function run(client)
     assert(attrs.spell == nil)
     -- Release inside the dead zone cancels.
     assert(press(.505, .505) == false)
+    -- Entry data comes from the injectable game provider, so describe/action run without the client.
+    local game, model = nrf.RingGame, assert(nrf.RingModel)
+    game.spell = function(v) return 7, "Testzauber", "icon-spell" end
+    game.item = function(v) return 9, "Testitem", "icon-item" end
+    game.mount = function(id) return id, "Testreittier", "icon-mount", 55 end
+    game.macro = function(id) return "Testmakro", "icon-macro" end
+    local name, icon = model.describe({kind = "spell", id = 1})
+    assert(name == "Testzauber" and icon == "icon-spell")
+    name, icon = model.describe({kind = "item", id = 1})
+    assert(name == "Testitem" and icon == "icon-item")
+    name, icon = model.describe({kind = "mount", id = 3})
+    assert(name == "Testreittier" and icon == "icon-mount")
+    name = model.describe({kind = "macro", id = "x"})
+    assert(name == "Testmakro")
+    local t, k, v = model.action({kind = "spell", id = 1})
+    assert(t == "spell" and k == "spell" and v == (client == "Retail" and 7 or "Testzauber"))
+    if client == "Retail" then
+        t, k, v = model.action({kind = "mount", id = 3})
+        assert(t == "macro" and k == "macrotext" and v == "/cast Testreittier")
+    end
+    game.resolve = function() return nil end
+    t = model.action({kind = "system", id = "bags"})
+    assert(t == nil, "unavailable system windows give no action")
     -- Empty ring never opens.
     attrs["nrf-n"] = 0
     assert(snippet(handle, "LeftButton", true) == false and attrs["nrf-open"] == false)
