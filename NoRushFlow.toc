@@ -20,6 +20,8 @@
 ## SavedVariablesPerCharacter: NoRushFlowCharDB
 ## OptionalDeps: AzerothBuddy, AzerothBuddyUI, Foreverbuddy, Foreverbuddyui, BuddyRotation
 
+Shared\Boot\Client.lua
+Shared\Boot\Legacy.lua
 Bootstrap.lua
 Shared\Locales\Inline.lua
 Shared\Locales\Inline_enUS.lua

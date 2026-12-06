@@ -18,45 +18,7 @@ function NRF.SetMenuLogo(panel, width, centerY)
     return logo
 end
 
-local _, _, _, interface = GetBuildInfo()
-local flavor
-if type(interface) == "number" then
-    local client = math.floor(interface / 100)
-    if client >= 160 and client < 200 then
-        flavor = "Forever"
-    elseif interface >= 120000 and (not WOW_PROJECT_MAINLINE or WOW_PROJECT_ID == WOW_PROJECT_MAINLINE) then
-        flavor = "Retail"
-    end
-end
-
-local legacy = {
-    Retail = {
-        NRF = { "AzerothBuddy", "AzerothBuddyDB", "AzerothBuddyCharDB" },
-        UI = { "AzerothBuddyUI", "AzerothBuddyUI", "AzerothBuddyUICharDB", "ScreenshotUIDB" },
-        uiSlash = "NRFUI",
-        menuSlash = "NRFMENU",
-        commands = {
-            chars = "NRFCHARS", bars = "NRFBARS", meter = "NRFMETERS",
-            transmog = "NRFTRANSMOG", delves = "TIEFENBEGLEITER", omnium = "NRFOMNIUM",
-            rotation = "NRFROTATION", rota = "NRFROTATION", ring = "NRFRING", rings = "NRFRING",
-            beacon = "NRFBEACON",
-        },
-        help = "setup · ui · chars · bars · meter · transmog · delves · omnium · rotation · ring · beacon",
-    },
-    Forever = {
-        NRF = { "Foreverbuddy", "ForeverbuddyDB", "ForeverbuddyCharDB" },
-        UI = { "Foreverbuddyui", "ForeverbuddyuiDB", "ForeverbuddyuiCharDB" },
-        uiSlash = "NRFUI",
-        menuSlash = "NRFMENU",
-        commands = {
-            chars = "NRFCHARS", bars = "NRFBARS", meter = "NRFMETERS",
-            transmog = "NRFTRANSMOG", mail = "NRFMAIL",
-            consumables = "NRFCONSUMABLES", rotation = "NRFROTATION", rota = "NRFROTATION", ring = "NRFRING", rings = "NRFRING",
-            beacon = "NRFBEACON", lagerfeuer = "NRFCAMPFIRE", campfire = "NRFCAMPFIRE",
-        },
-        help = "setup · ui · chars · bars · meter · transmog · mail · consumables · rotation · ring · beacon · lagerfeuer",
-    },
-}
+local flavor = NRF.Client.Detect(select(4, GetBuildInfo()), WOW_PROJECT_MAINLINE, WOW_PROJECT_ID)
 
 local loaders = { NRF = {}, UI = {} }
 local rotationClaim
@@ -78,7 +40,7 @@ function NoRushFlow_GetDesign()
     return name, NRF.AuroraColors(name)
 end
 
-local previous = legacy[flavor]
+local previous = NRF.Legacy.Names[flavor]
 
 SLASH_NORUSHFLOW1 = "/nrf"
 SlashCmdList.NORUSHFLOW = function(input)
@@ -108,37 +70,6 @@ local function storage(value)
     value = type(value) == "table" and value or {}
     value[flavor] = type(value[flavor]) == "table" and value[flavor] or {}
     return value, value[flavor]
-end
-
-local function copy(value, seen)
-    if type(value) ~= "table" then return value end
-    seen = seen or {}
-    if seen[value] then return seen[value] end
-    local result = {}
-    seen[value] = result
-    for key, entry in pairs(value) do
-        result[key] = copy(entry, seen)
-    end
-    return result
-end
-
-local function import(section, key, source)
-    if type(section[key]) ~= "table" and type(source) == "table" then
-        section[key] = copy(source)
-        return true
-    end
-end
-
-local function importLegacy()
-    import(config.account, "buddy", _G[previous.NRF[2]])
-    import(config.character, "buddy", _G[previous.NRF[3]])
-    local ui = _G[previous.UI[2]]
-    if type(ui) ~= "table" and previous.UI[4] then ui = _G[previous.UI[4]] end
-    import(config.account, "ui", ui)
-    if import(config.character, "ui", _G[previous.UI[3]]) then
-        local character = config.character.ui
-        if type(character.welcomeVersion) == "string" then character.welcomeVersion = version end
-    end
 end
 
 local function ensureSettings(key)
@@ -210,67 +141,6 @@ local function startUI()
     end
 end
 
--- NoRushFlow's rotation always has priority. Sequences of the standalone BuddyRotation are
--- copied once per macro key into NoRushFlow (its data is only read), so action-bar macros
--- keep working. The copies are migrated into the class and spec store by the rotation module.
-local function importStandaloneRotation(nrf)
-    local imported = config.character.rotationImported
-    if type(imported) ~= "table" then
-        imported = {}
-        config.character.rotationImported = imported
-    end
-    local standalone = BuddyRotationCharDB
-    if type(standalone) == "table" and type(standalone.rotations) == "table" then
-        nrf.char.rotations = type(nrf.char.rotations) == "table" and nrf.char.rotations or {}
-        local known = {}
-        for _, entry in ipairs(nrf.char.rotations) do
-            if entry.key then known[entry.key] = true end
-        end
-        for _, entry in ipairs(standalone.rotations) do
-            local key = entry.key
-            if key and not known[key] and not imported[key] then
-                nrf.char.rotations[#nrf.char.rotations + 1] = copy(entry)
-                known[key] = true
-                nrf.char.rotationsMigrated = nil
-            end
-            if key then imported[key] = true end
-        end
-        nrf.char.rotationSerial = math.max(nrf.char.rotationSerial or 0, standalone.rotationSerial or 0)
-    end
-    -- Sequences a test version of BuddyRotation kept per class and spec in its account data.
-    local store = type(BuddyRotationDB) == "table" and BuddyRotationDB.rotationStore
-    if type(store) == "table" then
-        local own = nrf.db.rotationStore
-        if type(own) ~= "table" then
-            own = {}
-            nrf.db.rotationStore = own
-        end
-        for class, data in pairs(store) do
-            if type(data) == "table" and type(data.specs) == "table" then
-                local target = type(own[class]) == "table" and own[class] or {serial = 0, specs = {}}
-                own[class] = target
-                target.specs = type(target.specs) == "table" and target.specs or {}
-                local used = {}
-                for _, list in pairs(target.specs) do
-                    for _, entry in ipairs(list) do used[entry.key or ""] = true end
-                end
-                for spec, list in pairs(data.specs) do
-                    target.specs[spec] = type(target.specs[spec]) == "table" and target.specs[spec] or {}
-                    for _, entry in ipairs(type(list) == "table" and list or {}) do
-                        local mark = class .. ":" .. tostring(spec) .. ":" .. tostring(entry.key)
-                        if entry.key and not used[entry.key] and not imported[mark] then
-                            target.specs[spec][#target.specs[spec] + 1] = copy(entry)
-                            used[entry.key] = true
-                        end
-                        if entry.key then imported[mark] = true end
-                    end
-                end
-                target.serial = math.max(target.serial or 0, data.serial or 0)
-            end
-        end
-    end
-end
-
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:SetScript("OnEvent", function(self, event, name)
@@ -278,7 +148,7 @@ events:SetScript("OnEvent", function(self, event, name)
     self:UnregisterEvent(event)
     NoRushFlowDB, config.account = storage(NoRushFlowDB)
     NoRushFlowCharDB, config.character = storage(NoRushFlowCharDB)
-    importLegacy()
+    NRF.Legacy.ImportData(config, previous, version, _G)
     if flavor == "Retail" and NRF.SetAuroraVariant then
         -- Read only: a created table would block the deferred legacy import.
         local ui = config.account.ui
@@ -318,7 +188,7 @@ events:SetScript("OnEvent", function(self, event, name)
             end
         end
         NRF.rotationNamespace = nrf
-        if isLoaded("BuddyRotation") then importStandaloneRotation(nrf) end
+        if isLoaded("BuddyRotation") then NRF.Legacy.ImportRotation(config, nrf, _G) end
         loadComponent("NRF", nrf)
         nrf.Initialize()
     end
@@ -330,7 +200,7 @@ events:SetScript("OnEvent", function(self, event, name)
         self:SetScript("OnEvent", function(frame, nextEvent)
             if nextEvent == "PLAYER_LOGIN" then
                 frame:UnregisterEvent(nextEvent)
-                C_Timer.After(0, importLegacy)
+                C_Timer.After(0, function() NRF.Legacy.ImportData(config, previous, version, _G) end)
                 reportLegacy(legacyTools and previous.NRF[1])
                 reportLegacy(oldUI and previous.UI[1])
             elseif saveRotation then
