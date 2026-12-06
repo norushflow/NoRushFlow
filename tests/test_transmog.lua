@@ -39,8 +39,8 @@ local function run(client, adapterPath)
     assert(type(T.Toggle) == "function" and type(T.CreateBadge) == "function")
     return env, T, calls, created
 end
-for _, case in ipairs({{"Retail", "Retail/Modules/Transmog.lua", "AZEROTHBUDDYTRANSMOG", nil},
-    {"Forever", "Forever/Modules/Transmog.lua", "FOREVERBUDDYTRANSMOG", nil}}) do
+for _, case in ipairs({{"Retail", "Retail/Modules/Transmog.lua", "NRFTRANSMOG", nil},
+    {"Forever", "Forever/Modules/Transmog.lua", "NRFTRANSMOG", nil}}) do
     local env, T, calls, created = run(case[1], case[2])
     local nrf = calls.nrf
     nrf.LoadTransmog()
