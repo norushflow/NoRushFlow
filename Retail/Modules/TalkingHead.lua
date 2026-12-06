@@ -10,7 +10,7 @@ local skinOn = not (uiDB and uiDB.blizzardSkin == false)
 local Color = skinOn and NRF.AuroraMenu(Style).Color or Style.Color
 local WIDTH, PAD = 560, 12
 
-local line, installed
+local line, installed, display
 
 local function create()
     if line then return line end
@@ -18,8 +18,9 @@ local function create()
     line:SetFrameStrata("MEDIUM")
     line:SetPoint("TOP", UIParent, "TOP", 0, -96)
     line:EnableMouse(false)
-    line:SetBackdropColor(Color.inset[1], Color.inset[2], Color.inset[3], .78)
-    line:SetBackdropBorderColor(Color.bronze[1], Color.bronze[2], Color.bronze[3], .8)
+    -- Text only: neither a box nor a border, a shadow keeps it readable.
+    line:SetBackdropColor(0, 0, 0, 0)
+    line:SetBackdropBorderColor(0, 0, 0, 0)
     line.name = Style.Text(line, "heading", Color.gold)
     line.name:SetPoint("TOP", line, "TOP", 0, -PAD + 2)
     line.name:SetWidth(WIDTH - 2 * PAD)
@@ -29,6 +30,10 @@ local function create()
     line.text:SetWidth(WIDTH - 2 * PAD)
     line.text:SetJustifyH("CENTER")
     line.text:SetWordWrap(true)
+    for _, text in ipairs({line.name, line.text}) do
+        text:SetShadowOffset(1, -1)
+        text:SetShadowColor(0, 0, 0, 1)
+    end
     line.fade = line:CreateAnimationGroup()
     local fade = line.fade:CreateAnimation("Alpha")
     fade:SetFromAlpha(0)
@@ -42,10 +47,14 @@ end
 local function readable(value) return UI.Public(value) and type(value) == "string" and value ~= "" end
 
 local function show()
-    local ok, _, _, _, _, _, _, name, text = pcall(function() return C_TalkingHead.GetCurrentLineInfo() end)
+    local ok = pcall(function() return C_TalkingHead.GetCurrentLineInfo() end)
     if not ok then return end
     -- GetCurrentLineInfo: displayInfo, cameraID, vo, duration, lineNumber, numLines, name, text, ...
     local _, _, _, _, _, _, speaker, message = C_TalkingHead.GetCurrentLineInfo()
+    display(speaker, message)
+end
+
+function display(speaker, message)
     if not readable(message) then return end
     create()
     line.name:SetText(readable(speaker) and speaker or "")
@@ -82,6 +91,13 @@ local function install()
         native:HookScript("OnHide", function() if line then line:Hide() end end)
         if native:IsShown() then show() end
     end)
+end
+
+-- /nrfkopf shows a sample line for a few seconds, to check the look without a quest.
+SLASH_NRFKOPF1 = "/nrfkopf"
+SlashCmdList.NRFKOPF = function()
+    display("Testsprecher", "So sieht eine Ansage aus.")
+    C_Timer.After(8, function() if line then line:Hide() end end)
 end
 
 local events = CreateFrame("Frame")
