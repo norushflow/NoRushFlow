@@ -5,24 +5,24 @@ local _, Project = ...
 local Layout = {}
 Project.BagLayout = Layout
 
-Layout.CATEGORIES = {"new", "equipment", "consumable", "crafting", "quest", "junk", "other"}
+Layout.CATEGORIES = {"new", "equipment", "weapons", "consumable", "crafting", "recipes", "quest", "junk", "other"}
 local ORDER = {}
 for i, name in ipairs(Layout.CATEGORIES) do ORDER[name] = i end
 Layout.ORDER = ORDER
 
 -- Display names for the section headers (English default, the window localises them).
-Layout.NAMES = {new = "New", equipment = "Equipment", consumable = "Consumables",
-    crafting = "Crafting", quest = "Quest", junk = "Junk", other = "Other"}
+Layout.NAMES = {new = "New", equipment = "Armor", weapons = "Weapons", consumable = "Consumables",
+    crafting = "Materials", recipes = "Recipes", quest = "Quest", junk = "Junk", other = "Other"}
 
 local CLASS = {consumable = 0, container = 1, weapon = 2, gem = 3, armor = 4, reagent = 5,
     tradeskill = 7, recipe = 9, quest = 12, misc = 15, glyph = 16, battlepet = 17, profession = 19}
 Layout.CLASS = CLASS
 
 local BY_CLASS = {
-    [CLASS.weapon] = "equipment", [CLASS.armor] = "equipment",
+    [CLASS.weapon] = "weapons", [CLASS.armor] = "equipment",
     [CLASS.consumable] = "consumable",
     [CLASS.tradeskill] = "crafting", [CLASS.gem] = "crafting", [CLASS.reagent] = "crafting",
-    [CLASS.profession] = "crafting", [CLASS.recipe] = "crafting",
+    [CLASS.profession] = "equipment", [CLASS.recipe] = "recipes",
     [CLASS.quest] = "quest",
 }
 

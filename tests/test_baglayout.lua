@@ -73,7 +73,7 @@ local infos = {
 local info = function(id) return infos[id] end
 local function item(id, count, quality) return {id = id, count = count or 1, quality = quality or 1} end
 
-assert(Layout.Category(item(1), info) == "equipment")
+assert(Layout.Category(item(1), info) == "weapons")
 assert(Layout.Category(item(2), info) == "equipment")
 assert(Layout.Category(item(3), info) == "consumable")
 assert(Layout.Category(item(4), info) == "crafting" and Layout.Category(item(8), info) == "crafting")
@@ -83,7 +83,7 @@ assert(Layout.Category(item(6, 1, 0), info) == "junk", "grey quality is junk")
 assert(Layout.Category(item(99), info) == "other", "an uncached item is not lost")
 assert(Layout.Category({id = 99, quality = 1, isQuest = true}, info) == "quest", "quest flag of the slot counts")
 assert(Layout.Category(item(1), info, {[1] = "junk"}) == "junk", "player assignment wins")
-assert(Layout.Category(item(1), info, {[1] = "bogus"}) == "equipment")
+assert(Layout.Category(item(1), info, {[1] = "bogus"}) == "weapons")
 local fresh = {[3] = true}
 assert(Layout.Category(item(3), info, nil, function(i) return fresh[i.id] end) == "new")
 
@@ -91,11 +91,14 @@ local bag = {item(4, 10, 1), item(4, 5, 1), item(1, 1, 4), item(2, 1, 2), item(3
 local sections = Layout.Build(bag, {info = info})
 local names = {}
 for _, s in ipairs(sections) do names[#names + 1] = s.category end
-assert(table.concat(names, ",") == "equipment,consumable,crafting,quest,junk", table.concat(names, ","))
--- Same item id merges into one tile; the epic comes before the uncommon.
-assert(sections[1].items[1].id == 1 and sections[1].items[2].id == 2)
-assert(#sections[3].items == 1 and sections[3].items[1].count == 15 and sections[3].items[1].stacks == 2)
-assert(#Layout.Build(bag, {info = info, merge = false})[3].items == 2)
+assert(table.concat(names, ",") == "equipment,weapons,consumable,crafting,quest,junk", table.concat(names, ","))
+-- Armor and weapons are separate sections, materials and recipes too.
+assert(sections[1].items[1].id == 2 and sections[2].items[1].id == 1)
+-- Same item id merges into one tile.
+assert(#sections[4].items == 1 and sections[4].items[1].count == 15 and sections[4].items[1].stacks == 2)
+assert(#Layout.Build(bag, {info = info, merge = false})[4].items == 2)
+infos[20] = {name = "Recipe: Soup", classID = C.recipe}
+assert(Layout.Category(item(20), info) == "recipes")
 -- Search by item name and by category name.
 local found = Layout.Build(bag, {info = info, query = "ore"})
 assert(#found == 1 and found[1].category == "crafting")
@@ -103,8 +106,9 @@ found = Layout.Build(bag, {info = info, query = "JUNK"})
 assert(#found == 1 and found[1].category == "junk")
 assert(#Layout.Build(bag, {info = info, query = "zzz"}) == 0)
 -- Sort inside a category: quality, then name.
-local sorted = Layout.Build({item(2, 1, 2), item(1, 1, 2)}, {info = info})[1].items
-assert(sorted[1].id == 2 and sorted[2].id == 1, "Cloth Robe sorts before Iron Sword")
+infos[21] = {name = "Aardvark Plate", classID = C.armor}
+local sorted = Layout.Build({item(2, 1, 2), item(21, 1, 2)}, {info = info})[1].items
+assert(sorted[1].id == 21 and sorted[2].id == 2, "Aardvark Plate sorts before Cloth Robe")
 
 -- Grid: header row per section, tiles wrap at the column count.
 local tiles, headers, rows = Layout.Grid({{items = {1, 2, 3}}, {items = {1}}}, 2)

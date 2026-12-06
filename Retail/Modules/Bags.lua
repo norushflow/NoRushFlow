@@ -48,9 +48,11 @@ local TEXT = {
 }
 local CATEGORY_NAMES = {
     new = de and "Neu" or "New",
-    equipment = de and "Ausrüstung" or "Equipment",
+    equipment = de and "Rüstung" or "Armor",
+    weapons = de and "Waffen" or "Weapons",
     consumable = de and "Verbrauchsgüter" or "Consumables",
-    crafting = de and "Handwerk" or "Crafting",
+    crafting = de and "Rohstoffe" or "Materials",
+    recipes = de and "Rezepte" or "Recipes",
     quest = de and "Quest" or "Quest",
     junk = de and "Ramsch" or "Junk",
     other = de and "Sonstiges" or "Other",
@@ -228,6 +230,7 @@ local win, content, search, moneyText, freeText, tabs
 local bagFrames, buttons, headers = {}, {}, {}
 local query, lastSignature, dirty, refreshQueued, laidOut = "", nil, false, false, false
 local lastToggle, closingBlizzard, settlePending, holdFrames = 0, false, false, false
+local interactionAt = 0
 local VIEW_NAMES = {guild = de and "Gildenbank" or "Guild Bank", chars = de and "Charaktere" or "Characters", bags = de and "Taschen" or "Bags", bank = "Bank", warband = de and "Kriegsmeute" or "Warband"}
 local setView
 
@@ -268,7 +271,7 @@ end
 local function setItemLevel(b, link, quality)
     local text = b.nrfLevel
     if not text then
-        text = b:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+        text = b:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
         text:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -2)
         b.nrfLevel = text
     end
@@ -669,6 +672,15 @@ local function create()
     end)
     win:SetScript("OnHide", function()
         quiet = false
+        -- Closing the window ends the banker conversation, otherwise Blizzard's bank frame (kept
+        -- invisible while this window was up) would show up underneath.
+        if bankOpen then
+            if _G.CloseBankFrame then pcall(_G.CloseBankFrame)
+            elseif C_PlayerInteractionManager and Enum and Enum.PlayerInteractionType then
+                pcall(C_PlayerInteractionManager.ClearInteraction, Enum.PlayerInteractionType.Banker)
+            end
+        end
+        if guildOpen and _G.CloseGuildBankFrame then pcall(_G.CloseGuildBankFrame) end
         if not holdFrames then silenceAll() end
         if C_NewItems and C_NewItems.ClearAll then C_NewItems.ClearAll() end
         -- Blizzard's bags were "opened" together with this window: close them too, so the next B
@@ -736,6 +748,9 @@ local function once(action, direct, name)
             if #log > 300 then table.remove(log, 1) end
         end
         if closingBlizzard then return end
+        -- Blizzard calls its toggle and close functions while the bank opens; they must not shut the
+        -- window that just opened for the banker.
+        if action ~= open and GetTime() - interactionAt < 0.8 then return end
         if direct and nested() then return end
         local now = GetTime()
         if now == lastToggle then return end
@@ -805,6 +820,7 @@ events:SetScript("OnEvent", guard(function(_, event, arg1)
         local shown = event == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW"
         if arg1 and arg1 == types.GuildBanker then
             if shown then
+                interactionAt = GetTime()
                 guildOpen = true
                 open()
                 for tab = 1, GetNumGuildBankTabs and GetNumGuildBankTabs() or 0 do QueryGuildBankTab(tab) end
@@ -818,6 +834,7 @@ events:SetScript("OnEvent", guard(function(_, event, arg1)
         elseif arg1 and (arg1 == types.Banker or arg1 == types.AccountBanker) then
             -- Retail 12 reports the banker through this event; BANKFRAME_OPENED may not come.
             if shown then
+                interactionAt = GetTime()
                 bankOpen = true
                 snapshotCharacter()
                 open()
@@ -840,6 +857,7 @@ events:SetScript("OnEvent", guard(function(_, event, arg1)
         return
     end
     if event == "BANKFRAME_OPENED" then
+        interactionAt = GetTime()
         bankOpen = true
         snapshotCharacter()
         open()
