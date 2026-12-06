@@ -15,3 +15,7 @@ WoW Retail und Forever in einem Addon. `NoRushFlow.toc` und `Bootstrap.lua` best
 - Talentwechsel und neue Zauber aktualisieren nur verknüpfte Standardfolgen, im Kampf erst danach. Aktive Ersatzzauber anzeigen, den Grundzauber zum Auslösen behalten, passive Ersetzungen filtern. Heilfolge: freundliches Mouseover, dann freundliches Ziel, dann Spieler.
 - Zauber-IDs und Talentvarianten je Client abgleichen (Forever-Trainerdaten: Zygor `Data-Forever/Skill_Training.lua`, nur lesen). Retail-Quelle: method.gg mit Wowhead-IDs. GSE-Sequenzen anderer nicht übernehmen (Lizenz). `tests/test_rotation_presets.lua` prüft den Aufbau, die Zauberauslösung nur der Spieltest.
 - Im Spiel: `/nrf rotation`. `/nrfrotation vorlage check` zeigt fehlende Zauber; `vorlage reset` setzt auch bearbeitete Standardfolgen zurück.
+
+## Arbeitsweise
+
+Gilt wie im Projektstamm (`/mnt/UserData/NoRushFlow/CLAUDE.md`): Zustimmung in beliebigen Worten ist Freigabe; bestätigter Spieltest = lokaler Commit (ein Commit je Thema); Push, Tag und Release nur nach Release-Freigabe, Beta bei großflächigen oder ungetesteten Änderungen; Zauber-IDs und -namen gegen den Client prüfen (`C_Spell`); Testanweisungen kurz (ein Schritt, eine Frage); Ergebnis zuerst.
