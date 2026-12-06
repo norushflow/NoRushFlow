@@ -567,13 +567,19 @@ local function applySequence(record, body, options)
     local ok=index and actual==body
     local previous=normalizedMacroBody(record.body)
     -- Default macros are shared by all specializations: a spec switch rewrites the other spec's body.
-    if not ok and index and (actual==previous or record.preset) then
+    -- A sequence saved with an older macro format also replaces a changed text, but only its own macro.
+    local outdated = Compiler.IsAddonMacro(key) and scope == "character" and record.macroFormat ~= Compiler.MACRO_FORMAT
+    if not ok and index and (actual==previous or record.preset or outdated) then
         ok=pcall(EditMacro,index,key,icon,body)
     elseif scope=="missing" then
         ok=pcall(CreateMacro,key,icon,body,true)
     end
     index=Bars.MacroLookup(key)
     if not ok or not index or macroBody(index)~=body then
+        if outdated then
+            return nil,tr("Makro veraltet und nicht ersetzbar: Makro löschen, dann erzeugt die Folge es neu.",
+                "Macro outdated and could not be replaced: delete the macro and the sequence recreates it.")
+        end
         return nil,tr("Makro prüfen: freier Platz oder manuelle Änderung.","Check macro space or external edits.")
     end
     local runner = runners[key]
@@ -587,7 +593,7 @@ end
 
 local function sync(record, body, options)
     local ok,body,problem=pcall(applySequence,record,body,options)
-    if ok and body then record.body=body end
+    if ok and body then record.body=body; record.macroFormat=Compiler.MACRO_FORMAT end
     if not ok then return tostring(body) end
     return problem
 end

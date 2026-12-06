@@ -18,6 +18,16 @@ Compiler.QUESTION_ICON = 134400
 Compiler.TOOLTIP_LINE = "#showtooltip\n"
 local questionIcon, tooltipLine = Compiler.QUESTION_ICON, Compiler.TOOLTIP_LINE
 
+-- Raise when the macro text of existing sequences changes: saved sequences with an older
+-- record.macroFormat get their macro rewritten once on load.
+Compiler.MACRO_FORMAT = 2
+
+-- The only macros the add-on owns: exactly NRFRot<number> and BuddyRot<number>. Nothing else is
+-- ever rewritten or deleted, whatever its name resembles or its text contains.
+function Compiler.IsAddonMacro(key)
+    return type(key) == "string" and (key:match("^NRFRot%d+$") ~= nil or key:match("^BuddyRot%d+$") ~= nil)
+end
+
 -- Channeled spells run only while no other line casts: every line of such a sequence gets [nochanneling],
 -- so a key press during the channel does nothing instead of cancelling it. Known channels by spell ID cover
 -- tooltips that are not loaded yet; the client adapter reads the spell tooltip for the rest.

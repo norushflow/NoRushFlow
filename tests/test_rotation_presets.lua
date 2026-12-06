@@ -572,6 +572,11 @@ do
         return Compiler.Compile(record, options)
     end
 
+    -- Only NRFRot<n> and BuddyRot<n> are the add-on's own macros.
+    for _, key in ipairs({"NRFRot1", "NRFRot12", "BuddyRot7"}) do assert(Compiler.IsAddonMacro(key), key) end
+    for _, key in ipairs({"NRFRotation1", "MyNRFRot1", "NRFRot", "NRFRot1x", "BuddyRot", "nrfrot1", ""}) do
+        assert(not Compiler.IsAddonMacro(key), key)
+    end
     -- Button names keep both families.
     assert(Compiler.ButtonName("NRFRot3") == "NRFSequenceNRFRot3")
     assert(Compiler.ButtonName("BuddyRot3") == "ForeverBuddySequenceBuddyRot3")

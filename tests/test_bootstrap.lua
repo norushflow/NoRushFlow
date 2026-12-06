@@ -507,6 +507,64 @@ do
     end
 end
 
+-- Outdated macros: a sequence saved before the current macro format gets its own macro rewritten once,
+-- in place. A current one keeps a hand-edited text. Macros of the user are never touched, whatever
+-- their name or text resembles.
+do
+    local env, namespaces = run(120105, {})
+    env.UnitClass = function() return "MAGE", "MAGE" end
+    env.GetSpecializationInfo = function() return 62 end
+    local addon = namespaces.NRF
+    local macros, edits = {}, {}
+    local function user(key, body) macros[key] = {icon = 1, body = body} end
+    user("NRFRot1", "/stale old text")
+    user("NRFRot2", "/hand edited")
+    for key, body in pairs({NRFRotation1 = "/click NRFSequenceNRFRot1", MyNRFRot1 = "/nq", NRFRot = "/brq",
+        NRFRot1x = "/click NRFSequenceNRFRot1", BuddyRot = "/nq", Buddy1 = "/click NRFSequenceNRFRot1",
+        ["nrfrot1"] = "/nq"}) do user(key, body) end
+    local untouched = {}
+    for key, entry in pairs(macros) do untouched[key] = entry.body end
+    addon.Bars.MacroLookup = function(key) return macros[key] and key or nil, macros[key] and "character" or "missing" end
+    env.CreateMacro = function(key, icon, body) macros[key] = {icon = icon, body = body} end
+    env.GetMacroInfo = function(key) return key, macros[key].icon, macros[key].body end
+    env.EditMacro = function(key, name, icon, body)
+        edits[#edits + 1] = key
+        assert(key == name and macros[key], "only the sequence's own macro is rewritten")
+        macros[key].icon, macros[key].body = icon, body
+    end
+    env.DeleteMacro = function() error("macros are never deleted on load") end
+    local create = env.CreateFrame
+    env.CreateFrame = function(kind, name, ...)
+        local frame = create(kind, name, ...)
+        if kind == "Button" then
+            frame.RegisterForClicks = function() end
+            function frame:SetAttribute(key, value) self[key] = value end
+            function frame:GetAttribute(key) return self[key] end
+        end
+        return frame
+    end
+    env.SecureHandlerWrapScript = function() end
+    addon.char.rotations = {
+        {key = "NRFRot1", label = "Alt", resetMode = "none", steps = {{name = "Zorn"}}, body = "/older still"},
+        {key = "NRFRot2", label = "Neu", resetMode = "none", steps = {{name = "Zorn"}}, macroFormat = 2, body = "/something"},
+    }
+    addon.char.rotationSerial = 2
+    addon.InitializeRotation()
+    assert(macros.NRFRot1.body == "/nq\n/click NRFSequenceNRFRot1", macros.NRFRot1.body)
+    assert(macros.NRFRot2.body == "/hand edited", "a current sequence keeps a hand-edited macro")
+    assert(#edits == 1 and edits[1] == "NRFRot1", table.concat(edits, ","))
+    for key, body in pairs(untouched) do
+        if key ~= "NRFRot1" then assert(macros[key].body == body, key .. " must stay as it is") end
+    end
+    local records = addon.db.rotationStore.MAGE.specs[62]
+    assert(records[1].macroFormat == addon.RotationCompiler.MACRO_FORMAT)
+    local IsAddonMacro = addon.RotationCompiler.IsAddonMacro
+    for _, key in ipairs({"NRFRot1", "NRFRot12", "BuddyRot7"}) do assert(IsAddonMacro(key), key) end
+    for _, key in ipairs({"NRFRotation1", "MyNRFRot1", "NRFRot", "NRFRot1x", "BuddyRot", "nrfrot1", ""}) do
+        assert(not IsAddonMacro(key), tostring(key))
+    end
+end
+
 -- Rotations belong to class and specialization: a second character of the same class and spec
 -- sees them, another spec starts empty and the old per-character list is migrated, not deleted.
 do
