@@ -78,6 +78,7 @@ Shared\Modules\Display.lua
 Retail\Modules\Setup\EditLayout.lua
 Retail\Modules\Tooltips.lua
 Retail\Modules\TalkingHead.lua
+Retail\Modules\BagBar.lua
 Shared\Modules\Fonts.lua
 Retail\Modules\Skin\Blizzard.lua
 Forever\Locales\Menu\enUS.lua

@@ -111,8 +111,29 @@ function NRF.BuildUIOptions(parent)
             keepLabel:SetWordWrap(true)
         end
         local wrapped = keepLabel.GetStringHeight and (keepLabel:GetStringHeight() or 0) > 20
-        section:SetHeight(wrapped and 124 or 108)
-        section.extraHeight = wrapped and 46 or 30
+        -- Blizzard's bag bar (bottom right) is hidden by default; the bags still open with B.
+        local bagY = wrapped and -124 or -108
+        local bags = CreateFrame("CheckButton", nil, section, "UICheckButtonTemplate")
+        style.Check(bags)
+        bags:SetSize(28, 28)
+        bags:SetPoint("TOPLEFT", -3, bagY)
+        bags:SetChecked(uiDB.hideBags ~= false)
+        bags:SetScript("OnClick", function(self)
+            uiDB.hideBags = self:GetChecked() and true or false
+            if NRF.RefreshBagBar then NRF.RefreshBagBar() end
+        end)
+        local bagsLabel = style.Text(section, "body")
+        bagsLabel:SetPoint("LEFT", bags, "RIGHT", 6, 0)
+        bagsLabel:SetText(L["Taschenleiste unten rechts ausblenden"])
+        if bagsLabel.SetWidth then
+            bagsLabel:SetWidth(346 - 40)
+            bagsLabel:SetJustifyH("LEFT")
+            bagsLabel:SetWordWrap(true)
+        end
+        local bagsWrapped = bagsLabel.GetStringHeight and (bagsLabel:GetStringHeight() or 0) > 20
+        local height = (wrapped and 124 or 108) + (bagsWrapped and 44 or 28)
+        section:SetHeight(height)
+        section.extraHeight = height - 78
     end
     return section
 end

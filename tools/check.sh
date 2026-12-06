@@ -19,4 +19,5 @@ lua_bin=${WOW_LUA:-$(command -v luajit || command -v lua5.1 || command -v lua)}
 "$lua_bin" tests/test_transmog.lua
 "$lua_bin" tests/test_characters_model.lua
 "$lua_bin" tests/test_display.lua
+"$lua_bin" tests/test_bagbar.lua
 python3 tools/package.py --check
