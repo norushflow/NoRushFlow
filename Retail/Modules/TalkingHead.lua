@@ -116,6 +116,18 @@ local function scan()
         end
         for _, child in ipairs({frame:GetChildren()}) do walk(child, depth + 1) end
     end
+    print("|cffd4af37NRF Kopf|r Suche läuft (" .. tostring(select(4, GetBuildInfo())) .. ")")
+    local listed = 0
+    for _, child in ipairs({UIParent:GetChildren()}) do
+        local ok, forbidden = pcall(child.IsForbidden, child)
+        if ok and not forbidden and child:IsVisible() and child:GetEffectiveAlpha() > 0.05 and listed < 40 then
+            local w, h = child:GetSize()
+            if w and h and w >= 120 and h >= 80 then
+                listed = listed + 1
+                print(string.format("|cffd4af37NRF Kopf|r Frame %s %s %dx%d alpha %.2f", path(child), child:GetFrameStrata(), w, h, child:GetEffectiveAlpha()))
+            end
+        end
+    end
     walk(UIParent, 0)
     if found == 0 then print("|cffd4af37NRF Kopf|r kein sichtbares Modell gefunden") end
 end
