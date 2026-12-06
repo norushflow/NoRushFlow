@@ -16,15 +16,11 @@ local layoutString16x9 = [=[2 52 0 0 0 4 4 UIParent 0.0 -243.7 -1 ##$$%*&''%)$+#
 
 function UI.GetEditLayoutTemplate()
     if type(GetPhysicalScreenSize) ~= "function" then return nil end
-    local width, height = GetPhysicalScreenSize()
-    if issecretvalue and (issecretvalue(width) or issecretvalue(height)) then return nil end
-    if width == 3440 and height == 1440 then return layoutString end
-    if (width == 2560 and height == 1440) or (width == 1920 and height == 1080) then
-        return layoutString16x9
-    end
+    local kind = NRF.Display.Kind(NRF.Display.Read(GetPhysicalScreenSize))
+    if kind == "ultrawide" then return layoutString end
+    if kind == "16x9" then return layoutString16x9 end
     return nil -- Unknown screen resolutions never silently overwrite a layout.
 end
-
 
 local function reportLayoutError(reason)
     if EventRegistry and type(reason) == "string" and not (issecretvalue and issecretvalue(reason)) then

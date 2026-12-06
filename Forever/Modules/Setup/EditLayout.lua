@@ -42,8 +42,7 @@ function UI.EnableEditLayout()
         local display = UI.GetDisplayInfo and UI.GetDisplayInfo()
         -- Unknown screens never silently receive the ultrawide template.
         requireSetup(UI.IsSupportedDisplay and UI.IsSupportedDisplay(display), L["Bildschirmauflösung nicht unterstützt"])
-        if display and ((display.width == 2560 and display.height == 1440)
-            or (display.width == 1920 and display.height == 1080)) then
+        if NRF.Display.Kind(display) == "16x9" then
             -- The 16:9 export differs only in the buff anchor.
             template = template:gsub("6 0 0 1 1 UIParent 963%.3 %-2%.0", "6 0 0 2 0 MinimapCluster 11.0 0.0", 1)
         end

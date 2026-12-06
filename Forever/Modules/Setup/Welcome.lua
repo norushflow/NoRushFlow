@@ -8,33 +8,9 @@ local Style = NRF.NativeMenu(UI.Style)
 local headerHeight = 34
 local reloadReady
 
--- Physical game-window dimensions and aspect ratio for future layout selection.
-function UI.GetDisplayInfo()
-    if type(GetPhysicalScreenSize) ~= "function" then return end
-    local width, height = GetPhysicalScreenSize()
-    if not UI.Public(width) or not UI.Public(height) then return end
-    if type(width) ~= "number" or type(height) ~= "number"
-        or width <= 0 or height <= 0 or width % 1 ~= 0 or height % 1 ~= 0 then return end
-
-    local divisor, remainder = width, height
-    while remainder ~= 0 do
-        divisor, remainder = remainder, divisor % remainder
-    end
-    return {
-        width = width,
-        height = height,
-        aspectRatio = width / height,
-        aspectWidth = width / divisor,
-        aspectHeight = height / divisor,
-    }
-end
-
--- Layout templates exist for 3440 × 1440 and the two common 16:9 sizes only.
-function UI.IsSupportedDisplay(display)
-    if not display then return false end
-    return (display.width == 3440 and display.height == 1440) or (display.width == 2560 and display.height == 1440)
-        or (display.width == 1920 and display.height == 1080)
-end
+-- Physical game-window dimensions and aspect ratio for layout selection (rules in Shared/Modules/Display.lua).
+function UI.GetDisplayInfo() return NRF.Display.Read(GetPhysicalScreenSize) end
+function UI.IsSupportedDisplay(display) return NRF.Display.IsSupported(display) end
 
 local function updateDescription()
     local panel = UI.welcome
