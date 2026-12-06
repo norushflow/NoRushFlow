@@ -1,0 +1,734 @@
+local _, NRF = ...
+NRF.Register("Retail", "UI", function(...)
+local _, UI, config = ...
+local Style = UI.Style
+-- Own bag window, a replacement for Baganator and Syndicator (stage 2: backpack and carried bags).
+-- Items sit in categories (NRFBagLayout), the contents are stored per character (NRFBagStore).
+-- Taint safety: the item buttons are Blizzard's ContainerFrameItemButtonTemplate, so clicks, drags,
+-- tooltips and cooldowns stay Blizzard's own secure code. Blizzard's bag functions are only
+-- hooked (hooksecurefunc), never replaced. In combat the window only repaints; moving buttons waits
+-- until combat ends. The module stays dormant while Baganator or Syndicator is loaded, unless
+-- forced with /nrfbags on. Blizzard's bags remain the fallback whenever this window cannot open.
+local Store, Layout = NRF.BagStore, NRF.BagLayout
+if not (Store and Layout) then return end
+
+config.account.bags = type(config.account.bags) == "table" and config.account.bags or {}
+local db = config.account.bags
+db.overrides = type(db.overrides) == "table" and db.overrides or {}
+
+local de = GetLocale() == "deDE"
+
+-- Errors in this module never reach Blizzard's code: they are caught, kept in bags.lastError and
+-- shown once in chat, so a broken window can be reported instead of failing silently.
+local lastShown
+local function guard(fn)
+    return function(...)
+        local ok, err = xpcall(fn, function(e) return tostring(e) .. "\n" .. (debugstack and debugstack(2, 4, 0) or "") end, ...)
+        if not ok then
+            db.lastError = err
+            -- Hand it on to the game's error handler, which BuddyReport listens to.
+            local handler = geterrorhandler and geterrorhandler()
+            if handler then pcall(handler, err) end
+            if err ~= lastShown then
+                lastShown = err
+                UI.Message("Taschen: " .. err)
+            end
+        end
+    end
+end
+local TEXT = {
+    search = de and "Suchen" or "Search",
+    free = de and "Frei" or "Free",
+    unavailable = de and "NoRushFlow-Taschen: im Kampf nicht verfügbar, Blizzards Taschen bleiben offen."
+        or "NoRushFlow bags: not available in combat, Blizzard's bags stay open.",
+    on = de and "NoRushFlow-Taschen werden nach /reload verwendet." or "NoRushFlow bags will be used after /reload.",
+    off = de and "NoRushFlow-Taschen sind nach /reload aus." or "NoRushFlow bags are off after /reload.",
+    dormant = de and "NoRushFlow-Taschen ruhen, solange Baganator oder Syndicator geladen ist. Mit /nrfbags on erzwingen."
+        or "NoRushFlow bags stay dormant while Baganator or Syndicator is loaded. Force them with /nrfbags on.",
+}
+local CATEGORY_NAMES = {
+    new = de and "Neu" or "New",
+    equipment = de and "Ausrüstung" or "Equipment",
+    consumable = de and "Verbrauchsgüter" or "Consumables",
+    crafting = de and "Handwerk" or "Crafting",
+    quest = de and "Quest" or "Quest",
+    junk = de and "Ramsch" or "Junk",
+    other = de and "Sonstiges" or "Other",
+}
+
+-- GetCoinTextureString moved into C_CurrencyInfo in 12.x; fall back to plain copper text.
+local function coinText(money)
+    local f = (C_CurrencyInfo and C_CurrencyInfo.GetCoinTextureString) or _G.GetCoinTextureString
+    if f then return f(money) end
+    return tostring(money)
+end
+
+local function plain(value)
+    if issecretvalue and issecretvalue(value) then return nil end
+    return value
+end
+
+local function loaded(name)
+    local check = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
+    return check and check(name)
+end
+
+-- Dormant next to the other bag add-ons unless forced; off when switched off.
+local function active()
+    if db.enabled == false then return false end
+    if db.enabled == true then return true end
+    return not (loaded("Baganator") or loaded("Syndicator"))
+end
+
+SLASH_NRFBAGS1 = "/nrfbags"
+SlashCmdList.NRFBAGS = function(input)
+    local word = (input or ""):lower():match("^%s*(%S*)")
+    if word == "on" then db.enabled = true; UI.Message(TEXT.on)
+    elseif word == "off" then db.enabled = false; UI.Message(TEXT.off)
+    elseif word == "debug" then
+        db.debug = not db.debug
+        if db.debug then db.debugLog = {} end
+        UI.Message("debug " .. tostring(db.debug) .. " (Protokoll in der Datei nach /reload)")
+    elseif word == "auto" then db.enabled = nil; UI.Message(TEXT.on)
+    elseif NRF.ToggleBags and active() then NRF.ToggleBags()
+    else UI.Message(TEXT.dormant) end
+end
+
+if not active() then return end
+
+-- ---------------- Game adapter ----------------
+local index = Enum and Enum.BagIndex or {}
+local BAGS = {index.Backpack or 0, index.Bag_1 or 1, index.Bag_2 or 2, index.Bag_3 or 3,
+    index.Bag_4 or 4, index.ReagentBag or 5}
+
+local function slotInfo(bag, slot)
+    local data = C_Container.GetContainerItemInfo(bag, slot)
+    if not data or not plain(data.itemID) then return nil end
+    return data
+end
+
+-- Views: the carried bags, the character bank and the warband bank (the last two only while a
+-- banker is open; the game returns no slots otherwise). Bank tabs are bag ids of their own.
+local bankOpen, view = false, "bags"
+local function tabIds(prefix, bankType)
+    local ids = {}
+    local count = 0
+    if C_Bank and C_Bank.FetchPurchasedBankTabData then
+        local ok, tabs = pcall(C_Bank.FetchPurchasedBankTabData, bankType)
+        if ok and type(tabs) == "table" then count = #tabs end
+    end
+    for i = 1, count do
+        local id = index[prefix .. i]
+        if id then ids[#ids + 1] = id end
+    end
+    return ids
+end
+local function bagsFor(name)
+    if name == "bank" then return tabIds("CharacterBankTab_", Enum and Enum.BankType and Enum.BankType.Character) end
+    if name == "warband" then
+        if C_Bank and C_Bank.FetchBankLockedReason and Enum.BankType
+            and C_Bank.FetchBankLockedReason(Enum.BankType.Account) ~= nil then return {} end
+        return tabIds("AccountBankTab_", Enum.BankType and Enum.BankType.Account)
+    end
+    return BAGS
+end
+
+-- Live scan of one view. Returns items (with bag and slot), size, first free slot.
+local function scanBags(name)
+    local items, size, free = {}, 0, nil
+    for _, bag in ipairs(bagsFor(name or "bags")) do
+        local count = plain(C_Container.GetContainerNumSlots(bag)) or 0
+        size = size + count
+        for slot = 1, count do
+            local data = slotInfo(bag, slot)
+            if data then
+                local quest = C_Container.GetContainerItemQuestInfo and C_Container.GetContainerItemQuestInfo(bag, slot)
+                items[#items + 1] = {id = plain(data.itemID), count = plain(data.stackCount), quality = plain(data.quality),
+                    link = plain(data.hyperlink), bag = bag, slot = slot,
+                    isQuest = quest and plain(quest.isQuestItem) == true or nil}
+            elseif not free then
+                free = {bag = bag, slot = slot}
+            end
+        end
+    end
+    return items, size, free
+end
+
+local source = {
+    Scan = function(location)
+        if location ~= "bags" and not (bankOpen and (location == "bank" or location == "warband")) then return nil end
+        local items, size = scanBags(location)
+        if location ~= "bags" and size == 0 then return nil end
+        return items, size
+    end,
+    IsShared = function(location) return location == "warband" end,
+}
+local store = Store.New(db, source)
+NRF.BagStoreInstance = store
+
+local function characterKey()
+    local realm = GetNormalizedRealmName and GetNormalizedRealmName() or GetRealmName()
+    return Store.Key(UnitName("player"), realm)
+end
+
+local function snapshotCharacter()
+    local key = characterKey()
+    if not key then return end
+    store:SetCharacter(key, {name = UnitName("player"), realm = GetRealmName(), class = select(2, UnitClass("player")),
+        faction = UnitFactionGroup("player"), money = GetMoney(), seen = time()})
+    store:Scan(key, "bags")
+    if bankOpen then
+        store:Scan(key, "bank")
+        store:Scan(key, "warband")
+    end
+end
+
+-- Item facts for the layout; names load asynchronously and trigger a repaint when they arrive.
+local infoCache, requested = {}, {}
+local function info(id)
+    local cached = infoCache[id]
+    if cached and cached.name then return cached end
+    local _, _, _, _, _, classID, subClassID = C_Item.GetItemInfoInstant(id)
+    local name = C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
+    if not name and not requested[id] then
+        requested[id] = true
+        if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
+    end
+    cached = {name = name, classID = classID, subClassID = subClassID}
+    infoCache[id] = cached
+    return cached
+end
+
+local function isNew(item)
+    if not (C_NewItems and C_NewItems.IsNewItem and item.bag and item.slot) then return false end
+    return C_NewItems.IsNewItem(item.bag, item.slot) == true
+end
+
+-- ---------------- Window ----------------
+local TILE, GAP, COLUMNS = 37, 3, 10
+local PAD, TOP, BOTTOM, HEADER_H = 12, 56, 28, 18
+local calm
+local win, content, search, moneyText, freeText, tabs
+local bagFrames, buttons, headers = {}, {}, {}
+local query, lastSignature, dirty, refreshQueued, laidOut = "", nil, false, false, false
+local lastToggle, closingBlizzard, settlePending, holdFrames = 0, false, false, false
+local VIEW_NAMES = {chars = de and "Charaktere" or "Characters", bags = de and "Taschen" or "Bags", bank = "Bank", warband = de and "Kriegsmeute" or "Warband"}
+local setView
+
+local function updateTabs()
+    if not tabs then return end
+    for name, tab in pairs(tabs) do
+        tab:SetShown(name == "bags" or name == "chars" or bankOpen)
+        if tab.SetEnabled then tab:SetEnabled(name ~= view and not (name == "chars" and view:sub(1, 5) == "char:")) end
+    end
+end
+
+local function bagFrame(bag)
+    local frame = bagFrames[bag]
+    if not frame then
+        frame = CreateFrame("Frame", nil, win)
+        frame:SetID(bag)
+        frame:SetAllPoints(win)
+        bagFrames[bag] = frame
+    end
+    return frame
+end
+
+local function button(bag, slot)
+    local key = bag * 1000 + slot
+    local b = buttons[key]
+    if not b then
+        b = CreateFrame("ItemButton", nil, bagFrame(bag), "ContainerFrameItemButtonTemplate")
+        b:SetID(slot)
+        b:SetSize(TILE, TILE)
+        b:HookScript("OnShow", function(self) calm(self) end)
+        buttons[key] = b
+    end
+    return b
+end
+
+-- Item level of gear (weapons and armor) in the quality colour, empty for everything else.
+local function setItemLevel(b, link, quality)
+    local text = b.nrfLevel
+    if not text then
+        text = b:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+        text:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -2)
+        b.nrfLevel = text
+    end
+    local level
+    if link and type(link) == "string" then
+        -- Only gear that can be worn: not bags, not cosmetic armor, not tokens or other armor-class items.
+        local _, _, _, _, _, classID, subClassID = C_Item.GetItemInfoInstant(link)
+        local wearable = C_Item.IsEquippableItem and C_Item.IsEquippableItem(link)
+        if plain(wearable) == true and classID ~= Layout.CLASS.container and not (classID == Layout.CLASS.armor and subClassID == 5) then
+            level = C_Item.GetDetailedItemLevelInfo and C_Item.GetDetailedItemLevelInfo(link)
+            level = plain(level)
+        end
+    end
+    if type(level) == "number" and level > 1 then
+        local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality or 1]
+        if color then text:SetTextColor(color.r, color.g, color.b) else text:SetTextColor(1, 1, 1) end
+        text:SetText(level)
+    else
+        text:SetText("")
+    end
+end
+
+-- Blizzard's item button highlights new items with a blue glow; the layout has its own "New"
+-- category, so the glow is switched off.
+function calm(b)
+    for _, key in ipairs({"NewItemTexture", "BattlepayItemTexture"}) do
+        local texture = b[key]
+        if texture and texture.Hide then texture:Hide() end
+    end
+    for _, key in ipairs({"flashAnim", "newitemglowAnim"}) do
+        local anim = b[key]
+        if anim and anim.Stop then anim:Stop() end
+    end
+end
+
+local function paint(b, bag, slot)
+    local data = C_Container.GetContainerItemInfo(bag, slot)
+    local icon, count, quality, link, locked
+    if data then
+        icon, count, quality = plain(data.iconFileID), plain(data.stackCount), plain(data.quality)
+        link, locked = plain(data.hyperlink), plain(data.isLocked)
+    end
+    SetItemButtonTexture(b, icon)
+    SetItemButtonCount(b, count or 0)
+    SetItemButtonQuality(b, quality, link)
+    SetItemButtonDesaturated(b, locked and true or false)
+    setItemLevel(b, link, quality)
+    calm(b)
+end
+
+local function header(i)
+    local h = headers[i]
+    if not h then
+        h = UI.Text(content, "small", "TOPLEFT", content, 0, 0, Style.Color.gold)
+        headers[i] = h
+    end
+    return h
+end
+
+local function updateFooter()
+    local free, size = 0, 0
+    for _, bag in ipairs(bagsFor(view)) do
+        local n = plain(C_Container.GetContainerNumSlots(bag)) or 0
+        size = size + n
+        free = free + (plain(C_Container.GetContainerNumFreeSlots(bag)) or 0)
+    end
+    freeText:SetText(TEXT.free .. " " .. Layout.FreeText(free, size))
+    moneyText:SetText(coinText(GetMoney()))
+end
+
+-- Stored contents of another character: plain buttons (no secure item code), merged per item.
+local offline = {}
+local function offlineButton(i)
+    local b = offline[i]
+    if not b then
+        b = CreateFrame("Button", nil, content)
+        b:SetSize(TILE, TILE)
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetAllPoints(b)
+        b.count = b:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+        b.count:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
+        b:SetScript("OnEnter", function(self)
+            if not self.itemID then return end
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            pcall(function()
+                if self.link then GameTooltip:SetHyperlink(self.link) else GameTooltip:SetItemByID(self.itemID) end
+            end)
+            GameTooltip:Show()
+        end)
+        b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        offline[i] = b
+    end
+    return b
+end
+
+local function hideTiles()
+    for _, b in pairs(buttons) do b:Hide() end
+    for _, b in pairs(offline) do b:Hide() end
+    for _, h in pairs(headers) do h:Hide() end
+end
+
+local function relayoutOffline(key)
+    hideTiles()
+    local entries = store:CharacterItems(key)
+    local sections = Layout.Build(entries, {info = info, overrides = db.overrides, query = query, merge = true})
+    local tiles, headerRows, rows = Layout.Grid(sections, COLUMNS)
+    local isHeader = {}
+    for _, h in ipairs(headerRows) do isHeader[h.row] = true end
+    local y, rowY = 0, {}
+    for row = 1, rows do
+        rowY[row] = y
+        y = y + (isHeader[row] and HEADER_H or (TILE + GAP))
+    end
+    for i, h in ipairs(headerRows) do
+        local section = sections[h.section]
+        local text = header(i)
+        text:ClearAllPoints()
+        text:SetPoint("TOPLEFT", content, "TOPLEFT", 2, -rowY[h.row] - 2)
+        text:SetText((CATEGORY_NAMES[section.category] or "") .. " " .. #section.items)
+        text:Show()
+    end
+    for i, tile in ipairs(tiles) do
+        local item = sections[tile.section].items[tile.index]
+        local b = offlineButton(i)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", content, "TOPLEFT", (tile.col - 1) * (TILE + GAP), -rowY[tile.row])
+        b.itemID, b.link = item.id, item.link
+        b.icon:SetTexture(C_Item.GetItemIconByID and C_Item.GetItemIconByID(item.id) or 134400)
+        b.count:SetText(item.count > 1 and item.count or "")
+        setItemLevel(b, item.link, item.quality)
+        b:Show()
+    end
+    win:SetSize(COLUMNS * (TILE + GAP) - GAP + PAD * 2, TOP + math.max(y, TILE) + BOTTOM)
+    laidOut = true
+    local rec = store.db.chars[key]
+    freeText:SetText(rec and rec.name or key)
+    moneyText:SetText(rec and rec.money and coinText(rec.money) or "")
+end
+
+local function relayout(items, free)
+    local sections = Layout.Build(items, {info = info, overrides = db.overrides, isNew = isNew,
+        query = query, merge = false})
+    -- One empty slot stays reachable so items can be dropped into the bags.
+    if free and query == "" then
+        sections[#sections + 1] = {category = "free", items = {{id = 0, bag = free.bag, slot = free.slot}}}
+    end
+    local tiles, headerRows, rows = Layout.Grid(sections, COLUMNS)
+    local isHeader = {}
+    for _, h in ipairs(headerRows) do isHeader[h.row] = true end
+    local y, rowY = 0, {}
+    for row = 1, rows do
+        rowY[row] = y
+        y = y + (isHeader[row] and HEADER_H or (TILE + GAP))
+    end
+    hideTiles()
+    for i, h in ipairs(headerRows) do
+        local section = sections[h.section]
+        local text = header(i)
+        text:ClearAllPoints()
+        text:SetPoint("TOPLEFT", content, "TOPLEFT", 2, -rowY[h.row] - 2)
+        text:SetText(CATEGORY_NAMES[section.category] and (CATEGORY_NAMES[section.category] .. " " .. #section.items)
+            or TEXT.free)
+        text:Show()
+    end
+    local signature = {}
+    for _, tile in ipairs(tiles) do
+        local item = sections[tile.section].items[tile.index]
+        local b = button(item.bag, item.slot)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", content, "TOPLEFT", (tile.col - 1) * (TILE + GAP), -rowY[tile.row])
+        b:Show()
+        paint(b, item.bag, item.slot)
+        signature[#signature + 1] = item.bag .. ":" .. item.slot
+    end
+    local width = COLUMNS * (TILE + GAP) - GAP + PAD * 2
+    win:SetSize(width, TOP + math.max(y, TILE) + BOTTOM)
+    laidOut = true
+    return table.concat(signature, ",")
+end
+
+local function repaint()
+    if view:sub(1, 5) == "char:" then return end
+    for key, b in pairs(buttons) do
+        if b:IsShown() then paint(b, math.floor(key / 1000), key % 1000) end
+    end
+end
+
+local refresh
+local function refreshNow()
+    refreshQueued = false
+    if not (win and win:IsShown()) then return end
+    updateTabs()
+    if view:sub(1, 5) == "char:" then
+        relayoutOffline(view:sub(6))
+        return
+    end
+    updateFooter()
+    local items, _, free = scanBags(view)
+    local combat = InCombatLockdown()
+    if combat and laidOut then
+        -- Moving buttons waits for the end of combat; only the pictures and counts update now.
+        dirty = true
+        repaint()
+        return
+    end
+    dirty = false
+    lastSignature = relayout(items, free)
+end
+
+local requestRefresh
+function setView(name)
+    if (name == "bank" or name == "warband") and not bankOpen then name = "bags" end
+    view = name
+    lastSignature = nil
+    laidOut = false
+    updateTabs()
+    if win and win:IsShown() then requestRefresh() end
+end
+
+function requestRefresh()
+    if refreshQueued then return end
+    refreshQueued = true
+    refresh = refresh or guard(refreshNow)
+    C_Timer.After(0.05, refresh)
+end
+
+-- Blizzard's own bag frames stay out of sight while this window is shown (alpha and mouse, as the
+-- bag bar does; never Hide, the frames belong to Blizzard's layout code).
+local quietFrames, quiet = {}, false
+local function silence(frame)
+    UI.Foreign(frame, function(native)
+        native:SetAlpha(quiet and 0 or 1)
+        if not InCombatLockdown() and native.EnableMouse then native:EnableMouse(not quiet) end
+    end)
+end
+local function silenceAll()
+    local list = {_G.ContainerFrameCombinedBags}
+    for i = 1, 13 do list[#list + 1] = _G["ContainerFrame" .. i] end
+    for _, frame in ipairs(list) do
+        if not quietFrames[frame] then
+            quietFrames[frame] = true
+            frame:HookScript("OnShow", function(self) if quiet then silence(self) end end)
+        end
+        silence(frame)
+    end
+end
+
+local function create()
+    if win then return win end
+    win = CreateFrame("Frame", "NRFBagWindow", UIParent)
+    Style.Panel(win)
+    win:SetFrameStrata("HIGH")
+    win:SetClampedToScreen(true)
+    win:SetMovable(true)
+    win:EnableMouse(true)
+    win:RegisterForDrag("LeftButton")
+    win:SetScript("OnDragStart", win.StartMoving)
+    win:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local x, y = self:GetCenter()
+        db.x, db.y = x, y
+    end)
+    if db.x and db.y then
+        win:SetPoint("CENTER", UIParent, "BOTTOMLEFT", db.x, db.y)
+    else
+        win:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -60, 110)
+    end
+    win:SetSize(COLUMNS * (TILE + GAP) + PAD * 2, 200)
+    win:Hide()
+    tinsert(UISpecialFrames, "NRFBagWindow")
+
+    UI.Text(win, "heading", "TOPLEFT", win, PAD, -12, Style.Color.gold):SetText(BACKPACK_TOOLTIP or "Bags")
+    local close = CreateFrame("Button", nil, win, "UIPanelCloseButtonNoScripts")
+    close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -2, -2)
+    close:SetScript("OnClick", function() win:Hide() end)
+    Style.Close(close)
+
+    local ok
+    ok, search = pcall(CreateFrame, "EditBox", nil, win, "SearchBoxTemplate")
+    if not ok then search = CreateFrame("EditBox", nil, win, "InputBoxTemplate") end
+    search:SetSize(150, 20)
+    search:SetPoint("TOPRIGHT", win, "TOPRIGHT", -34, -10)
+    search:SetAutoFocus(false)
+    search:SetScript("OnTextChanged", function(self, user)
+        if self.GetText then query = self:GetText() or "" end
+        if SearchBoxTemplate_OnTextChanged then SearchBoxTemplate_OnTextChanged(self) end
+        requestRefresh()
+    end)
+    search:SetScript("OnEscapePressed", function(self) self:SetText(""); self:ClearFocus() end)
+
+    tabs = {}
+    local x = PAD
+    for _, name in ipairs({"bags", "bank", "warband", "chars"}) do
+        local tab = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
+        tab:SetSize((name == "warband" or name == "chars") and 92 or 70, 20)
+        tab:SetPoint("TOPLEFT", win, "TOPLEFT", x, -32)
+        tab:SetText(VIEW_NAMES[name])
+        Style.Button(tab)
+        tab:SetScript("OnClick", function()
+            if name ~= "chars" then return setView(name) end
+            -- Cycles through the stored characters (the current one is skipped).
+            local list, current = {}, characterKey()
+            for _, c in ipairs(store:Characters()) do
+                if c.key ~= current then list[#list + 1] = c.key end
+            end
+            if #list == 0 then return end
+            local nextKey = list[1]
+            for i, k in ipairs(list) do
+                if view == "char:" .. k then nextKey = list[i % #list + 1] end
+            end
+            setView("char:" .. nextKey)
+        end)
+        x = x + ((name == "warband" or name == "chars") and 96 or 74)
+        tabs[name] = tab
+    end
+    content = CreateFrame("Frame", nil, win)
+    content:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -TOP)
+    content:SetSize(COLUMNS * (TILE + GAP), 10)
+
+    moneyText = UI.Text(win, "small", "BOTTOMRIGHT", win, -PAD, 8, Style.Color.text)
+    freeText = UI.Text(win, "small", "BOTTOMLEFT", win, PAD, 8, Style.Color.muted)
+
+    win:SetScript("OnShow", function()
+        quiet = true
+        silenceAll()
+        requestRefresh()
+    end)
+    win:SetScript("OnHide", function()
+        quiet = false
+        if not holdFrames then silenceAll() end
+        if C_NewItems and C_NewItems.ClearAll then C_NewItems.ClearAll() end
+        -- Blizzard's bags were "opened" together with this window: close them too, so the next B
+        -- press opens instead of closing.
+        if not closingBlizzard and _G.CloseAllBags and _G.IsAnyBagOpen and _G.IsAnyBagOpen() then
+            closingBlizzard = true
+            pcall(_G.CloseAllBags)
+            closingBlizzard = false
+        end
+        search:SetText("")
+        query = ""
+        lastSignature = nil
+    end)
+    return win
+end
+
+local function open()
+    if InCombatLockdown() and not laidOut then
+        -- The buttons do not exist yet and cannot be placed in combat: Blizzard's bags stay.
+        UI.Message(TEXT.unavailable)
+        return
+    end
+    guard(function() create():Show() end)()
+end
+local function close() if win then win:Hide() end end
+local function toggle()
+    if win and win:IsShown() then close() else open() end
+end
+NRF.ToggleBags = toggle
+
+-- Blizzard's bag functions are only observed. B calls ToggleAllBags or ToggleBackpack, which call
+-- OpenAllBags or CloseAllBags themselves: those nested calls are ignored (found by the call stack),
+-- the outer toggle decides. Blizzard's own bags are closed again right after, so their open state
+-- never decides what the next key press does.
+local function nested()
+    local stack = debugstack and debugstack(3, 10, 0)
+    if type(stack) ~= "string" then return false end
+    return stack:find("ToggleAllBags", 1, true) or stack:find("ToggleBackpack", 1, true)
+        or stack:find("ToggleBag", 1, true)
+end
+-- ToggleAllBags walks through every bag itself and our hook already fires after the first one, so
+-- Blizzard's bags are closed one frame later, when the whole call is over.
+local function settleBlizzard(force)
+    if settlePending then return end
+    settlePending = true
+    C_Timer.After(0, function()
+        settlePending, holdFrames = false, false
+        if closingBlizzard then return end
+        if (force or (win and win:IsShown())) and _G.CloseAllBags and _G.IsAnyBagOpen and _G.IsAnyBagOpen() then
+            closingBlizzard = true
+            pcall(_G.CloseAllBags)
+            closingBlizzard = false
+        end
+        if not (win and win:IsShown()) then silenceAll() end
+    end)
+end
+local function once(action, direct, name)
+    return function()
+        if db.debug then
+            db.debugLog = type(db.debugLog) == "table" and db.debugLog or {}
+            local log = db.debugLog
+            log[#log + 1] = string.format("%s t=%.2f fenster=%s blizzard=%s nested=%s eigenerAufruf=%s", name or "?", GetTime(),
+                tostring(win and win:IsShown() or false), tostring(_G.IsAnyBagOpen and _G.IsAnyBagOpen()),
+                tostring(direct and nested() and true or false), tostring(closingBlizzard))
+            if #log > 300 then table.remove(log, 1) end
+        end
+        if closingBlizzard then return end
+        if direct and nested() then return end
+        local now = GetTime()
+        if now == lastToggle then return end
+        lastToggle = now
+        local wasShown = win and win:IsShown()
+        holdFrames = true
+        action()
+        -- Blizzard opened its own bags for this key press: they go away again, whether the window
+        -- just opened or just closed (otherwise the second press shows Blizzard's bags).
+        settleBlizzard(wasShown)
+    end
+end
+for _, name in ipairs({"ToggleAllBags", "ToggleBackpack", "ToggleBag"}) do
+    if _G[name] then hooksecurefunc(name, once(toggle, false, name)) end
+end
+for _, name in ipairs({"OpenAllBags", "OpenBackpack", "OpenBag"}) do
+    if _G[name] then hooksecurefunc(name, once(open, true, name)) end
+end
+for _, name in ipairs({"CloseAllBags", "CloseBackpack", "CloseBag"}) do
+    if _G[name] then hooksecurefunc(name, once(close, true, name)) end
+end
+-- The backpack button and the bag slot buttons toggle the window as well.
+local function hookButton(b)
+    if b and b.HookScript then b:HookScript("OnClick", once(toggle)) end
+end
+hookButton(_G.MainMenuBarBackpackButton)
+for i = 0, 3 do hookButton(_G["CharacterBag" .. i .. "Slot"]) end
+hookButton(_G.CharacterReagentBag0Slot)
+
+-- Item tooltips list the stored counts of all characters, the bank and the warband bank.
+local function locationNames()
+    return {bags = VIEW_NAMES.bags, bank = VIEW_NAMES.bank, warband = VIEW_NAMES.warband,
+        reagents = de and "Materialbank" or "Reagents", mail = de and "Post" or "Mail"}
+end
+local function addTooltipCounts(tooltip)
+    if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
+    pcall(function()
+        if db.tooltipCounts == false or not tooltip.GetPrimaryTooltipData then return end
+        local data = tooltip:GetPrimaryTooltipData()
+        local id = data and plain(data.id)
+        if type(id) ~= "number" then return end
+        local total, parts = store:Count(id)
+        local chars = {}
+        for _, c in ipairs(store:Characters()) do chars[c.key] = c end
+        local lines = Layout.TooltipLines(total, parts, chars, locationNames(), de and "Gesamt" or "Total")
+        for _, line in ipairs(lines) do tooltip:AddDoubleLine(line[1], line[2], 0.8, 0.8, 0.8, 1, 1, 1) end
+    end)
+end
+if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
+    TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, addTooltipCounts)
+end
+
+local events = CreateFrame("Frame")
+for _, event in ipairs({"PLAYER_LOGIN", "BAG_UPDATE_DELAYED", "BAG_NEW_ITEMS_UPDATED", "ITEM_LOCK_CHANGED",
+    "PLAYER_MONEY", "PLAYER_REGEN_ENABLED", "GET_ITEM_INFO_RECEIVED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED"}) do
+    events:RegisterEvent(event)
+end
+events:SetScript("OnEvent", guard(function(_, event)
+    if event == "PLAYER_REGEN_ENABLED" then
+        if dirty then requestRefresh() end
+        return
+    end
+    if event == "BANKFRAME_OPENED" then
+        bankOpen = true
+        snapshotCharacter()
+        open()
+        setView("bank")
+        return
+    elseif event == "BANKFRAME_CLOSED" then
+        bankOpen = false
+        setView("bags")
+        return
+    end
+    if event == "PLAYER_LOGIN" or event == "BAG_UPDATE_DELAYED" or event == "PLAYER_MONEY" then
+        snapshotCharacter()
+    end
+    if view:sub(1, 5) == "char:" and event ~= "GET_ITEM_INFO_RECEIVED" and event ~= "BANKFRAME_OPENED" then return end
+    if event == "ITEM_LOCK_CHANGED" and win and win:IsShown() then
+        repaint()
+        return
+    end
+    requestRefresh()
+end))
+end)

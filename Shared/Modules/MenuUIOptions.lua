@@ -131,7 +131,32 @@ function NRF.BuildUIOptions(parent)
             bagsLabel:SetWordWrap(true)
         end
         local bagsWrapped = bagsLabel.GetStringHeight and (bagsLabel:GetStringHeight() or 0) > 20
-        local height = (wrapped and 124 or 108) + (bagsWrapped and 44 or 28)
+        -- Own bag window (module Bags.lua): auto = on unless Baganator or Syndicator is loaded.
+        local bagWindowY = bagY - (bagsWrapped and 44 or 28)
+        config.account.bags = type(config.account.bags) == "table" and config.account.bags or {}
+        local bagDB = config.account.bags
+        local window = CreateFrame("CheckButton", nil, section, "UICheckButtonTemplate")
+        style.Check(window)
+        window:SetSize(28, 28)
+        window:SetPoint("TOPLEFT", -3, bagWindowY)
+        local function other()
+            local check = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
+            return check and (check("Baganator") or check("Syndicator"))
+        end
+        window:SetChecked(bagDB.enabled == true or (bagDB.enabled == nil and not other()))
+        window:SetScript("OnClick", function(self)
+            bagDB.enabled = self:GetChecked() and true or false
+        end)
+        local windowLabel = style.Text(section, "body")
+        windowLabel:SetPoint("LEFT", window, "RIGHT", 6, 0)
+        windowLabel:SetText(L["Eigenes Taschenfenster verwenden (nach /reload)"])
+        if windowLabel.SetWidth then
+            windowLabel:SetWidth(346 - 40)
+            windowLabel:SetJustifyH("LEFT")
+            windowLabel:SetWordWrap(true)
+        end
+        local windowWrapped = windowLabel.GetStringHeight and (windowLabel:GetStringHeight() or 0) > 20
+        local height = (wrapped and 124 or 108) + (bagsWrapped and 44 or 28) + (windowWrapped and 44 or 28)
         section:SetHeight(height)
         section.extraHeight = height - 78
     end

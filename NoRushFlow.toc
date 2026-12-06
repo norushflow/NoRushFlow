@@ -49,6 +49,8 @@ Retail\Modules\Menu\Core.lua
 Retail\Modules\Menu\Style.lua
 Retail\Modules\Menu\Layout.lua
 Shared\Modules\CharactersModel.lua
+Shared\Modules\NRFBagStore.lua
+Shared\Modules\NRFBagLayout.lua
 Retail\Modules\Characters.lua
 Retail\Modules\Tiefen\Rules.lua
 Retail\Modules\Tiefen\Game.lua
@@ -81,6 +83,7 @@ Retail\Modules\Setup\EditLayout.lua
 Retail\Modules\Tooltips.lua
 Retail\Modules\TalkingHead.lua
 Retail\Modules\BagBar.lua
+Retail\Modules\Bags.lua
 Shared\Modules\Fonts.lua
 Retail\Modules\Skin\Blizzard.lua
 Forever\Locales\Menu\enUS.lua

@@ -269,6 +269,7 @@ addon.L["/nrf delves · /nrf delves valeera · /nrf delves entspannt|sicher|temp
 addon.L["UI-Optionen"] = "UI-Optionen"
 addon.L["Layout nach Spec-Wechsel wiederherstellen"] = "Layout nach Spec-Wechsel wiederherstellen"
 addon.L["Taschenleiste unten rechts ausblenden"] = "Taschenleiste unten rechts ausblenden"
+addon.L["Eigenes Taschenfenster verwenden (nach /reload)"] = "Eigenes Taschenfenster verwenden (nach /reload)"
 addon.L["Gruppenfenster gespeichert. Mit /reload anwenden."] = "Gruppenfenster gespeichert. Mit /reload anwenden."
 addon.L["Eigene Gruppen- und Raidfenster"] = "Eigene Gruppen- und Raidfenster"
 addon.L["Raidtest"] = "Raidtest"

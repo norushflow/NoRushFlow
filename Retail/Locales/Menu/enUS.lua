@@ -6,6 +6,7 @@ addon.L = {
     ["UI-Optionen"] = "UI options",
     ["Layout nach Spec-Wechsel wiederherstellen"] = "Restore layout after spec change",
     ["Taschenleiste unten rechts ausblenden"] = "Hide the bag bar at the bottom right",
+    ["Eigenes Taschenfenster verwenden (nach /reload)"] = "Use NoRushFlow's own bag window (after /reload)",
     ["Gruppenfenster gespeichert. Mit /reload anwenden."] = "Group frame setting saved. Apply with /reload.",
     ["Eigene Gruppen- und Raidfenster"] = "NoRushFlow group and raid frames",
     ["Raidtest"] = "Raid preview",
