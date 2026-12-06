@@ -297,8 +297,13 @@ end
 local function setItemLevel(b, link, quality)
     local text = b.nrfLevel
     if not text then
-        text = b:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+        text = b:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
         text:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -2)
+        -- Outline and shadow keep the number readable on bright icons.
+        local face, size = text:GetFont()
+        if face and size then text:SetFont(face, size, "OUTLINE") end
+        text:SetShadowOffset(1, -1)
+        text:SetShadowColor(0, 0, 0, 1)
         b.nrfLevel = text
     end
     local level
