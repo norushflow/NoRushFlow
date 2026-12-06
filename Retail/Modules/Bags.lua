@@ -87,6 +87,16 @@ SlashCmdList.NRFBAGS = function(input)
     local word = (input or ""):lower():match("^%s*(%S*)")
     if word == "on" then db.enabled = true; UI.Message(TEXT.on)
     elseif word == "off" then db.enabled = false; UI.Message(TEXT.off)
+    elseif word == "skip" then
+        -- Switches single parts off for the next /reload, to find which one blocks an action.
+        local part = (input or ""):lower():match("^%s*%S+%s+(%S+)")
+        db.skip = type(db.skip) == "table" and db.skip or {}
+        if part == "none" or not part then db.skip = {}
+        elseif part == "all" then db.skip = {tooltip = true, buttons = true, hooks = true}
+        else db.skip[part] = not db.skip[part] end
+        local list = {}
+        for k, v in pairs(db.skip) do if v then list[#list + 1] = k end end
+        UI.Message("skip: " .. (#list > 0 and table.concat(list, ",") or "-") .. " (nach /reload)")
     elseif word == "debug" then
         db.debug = not db.debug
         if db.debug then db.debugLog = {} end
@@ -596,10 +606,13 @@ local function silence(frame)
     end)
 end
 local function silenceAll()
+    -- Nothing touches Blizzard's bag frames in combat unless the window itself is up.
+    if InCombatLockdown() and not (win and win:IsShown()) then return end
     local list = {_G.ContainerFrameCombinedBags, _G.BankFrame, _G.GuildBankFrame}
     for i = 1, 13 do list[#list + 1] = _G["ContainerFrame" .. i] end
     for _, frame in ipairs(list) do
-        if not quietFrames[frame] then
+        -- Hooking a protected frame is blocked in combat, so that part waits for the next calm moment.
+        if not quietFrames[frame] and not InCombatLockdown() then
             quietFrames[frame] = true
             frame:HookScript("OnShow", function(self) if quiet then silence(self) end end)
         end
@@ -615,7 +628,8 @@ local function placeTooltip(tooltip)
     tooltip:ClearAllPoints()
     tooltip:SetPoint("BOTTOMRIGHT", win, "TOPRIGHT", 0, 6)
 end
-for _, method in ipairs({"SetBagItem", "SetItemByGUID", "SetHyperlink", "SetItemByID", "SetGuildBankItem",
+local skip = db.skip or {}
+for _, method in ipairs(skip.tooltip and {} or {"SetBagItem", "SetItemByGUID", "SetHyperlink", "SetItemByID", "SetGuildBankItem",
     "SetInventoryItem"}) do
     if GameTooltip and GameTooltip[method] then
         hooksecurefunc(GameTooltip, method, function(tooltip) pcall(placeTooltip, tooltip) end)
@@ -624,7 +638,7 @@ end
 
 -- Tooltips that use Blizzard's default place (bottom right) go above the bag window while it is open,
 -- or above the damage meter while that is showing; with neither up, they stay where Blizzard puts them.
-if hooksecurefunc and _G.GameTooltip_SetDefaultAnchor then
+if hooksecurefunc and _G.GameTooltip_SetDefaultAnchor and not skip.tooltip then
     hooksecurefunc("GameTooltip_SetDefaultAnchor", function(tooltip)
         pcall(function()
             if tooltip ~= GameTooltip then return end
@@ -807,14 +821,14 @@ local function settleBlizzard(force)
         if closingBlizzard then return end
         if InCombatLockdown() then
             -- Closing Blizzard's protected bag frames in combat would be blocked; they stay invisible
-            -- and are closed when the fight ends.
-            pendingClose = true
+            -- and are closed when the fight ends (only if this window had taken them over).
+            if force or (win and win:IsShown()) then pendingClose = true end
         elseif (force or (win and win:IsShown())) and _G.CloseAllBags and _G.IsAnyBagOpen and _G.IsAnyBagOpen() then
             closingBlizzard = true
             pcall(_G.CloseAllBags)
             closingBlizzard = false
         end
-        if not (win and win:IsShown()) then silenceAll() end
+        if not (win and win:IsShown()) and not InCombatLockdown() then silenceAll() end
     end)
 end
 local function once(action, direct, name)
@@ -843,22 +857,24 @@ local function once(action, direct, name)
         settleBlizzard(wasShown)
     end
 end
-for _, name in ipairs({"ToggleAllBags", "ToggleBackpack", "ToggleBag"}) do
+for _, name in ipairs(skip.hooks and {} or {"ToggleAllBags", "ToggleBackpack"}) do
     if _G[name] then hooksecurefunc(name, once(toggle, false, name)) end
 end
-for _, name in ipairs({"OpenAllBags", "OpenBackpack", "OpenBag"}) do
+for _, name in ipairs(skip.hooks and {} or {"OpenAllBags"}) do
     if _G[name] then hooksecurefunc(name, once(open, true, name)) end
 end
-for _, name in ipairs({"CloseAllBags", "CloseBackpack", "CloseBag"}) do
+for _, name in ipairs(skip.hooks and {} or {"CloseAllBags"}) do
     if _G[name] then hooksecurefunc(name, once(close, true, name)) end
 end
 -- The backpack button and the bag slot buttons toggle the window as well.
 local function hookButton(b)
     if b and b.HookScript then b:HookScript("OnClick", once(toggle)) end
 end
-hookButton(_G.MainMenuBarBackpackButton)
-for i = 0, 3 do hookButton(_G["CharacterBag" .. i .. "Slot"]) end
-hookButton(_G.CharacterReagentBag0Slot)
+if not skip.buttons then
+    hookButton(_G.MainMenuBarBackpackButton)
+    for i = 0, 3 do hookButton(_G["CharacterBag" .. i .. "Slot"]) end
+    hookButton(_G.CharacterReagentBag0Slot)
+end
 
 -- Item tooltips list the stored counts of all characters, the bank and the warband bank.
 local function locationNames()
@@ -883,7 +899,7 @@ local function addTooltipCounts(tooltip)
         for _, line in ipairs(lines) do tooltip:AddDoubleLine(line[1], line[2], 0.8, 0.8, 0.8, 1, 1, 1) end
     end)
 end
-if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
+if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType and not skip.tooltip then
     TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, addTooltipCounts)
 end
 
@@ -891,10 +907,20 @@ local events = CreateFrame("Frame")
 for _, event in ipairs({"PLAYER_LOGIN", "BAG_UPDATE_DELAYED", "BAG_NEW_ITEMS_UPDATED", "ITEM_LOCK_CHANGED",
     "PLAYER_MONEY", "PLAYER_REGEN_ENABLED", "GET_ITEM_INFO_RECEIVED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
     "PLAYER_INTERACTION_MANAGER_FRAME_SHOW", "PLAYER_INTERACTION_MANAGER_FRAME_HIDE",
-    "GUILDBANKBAGSLOTS_CHANGED", "GUILDBANK_UPDATE_MONEY"}) do
+    "GUILDBANKBAGSLOTS_CHANGED", "GUILDBANK_UPDATE_MONEY",
+    "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN"}) do
     events:RegisterEvent(event)
 end
-events:SetScript("OnEvent", guard(function(_, event, arg1)
+events:SetScript("OnEvent", guard(function(_, event, arg1, arg2)
+    if event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
+        -- Names the protected function that was blocked, to find what in this module caused it.
+        if arg1 == "NoRushFlow" then
+            local text = "[Taschen] " .. event .. ": " .. tostring(arg2)
+            db.lastBlocked = text .. "\n" .. (debugstack and debugstack(2, 8, 0) or "")
+            UI.Message(text)
+        end
+        return
+    end
     local types = Enum and Enum.PlayerInteractionType or {}
     if event == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" or event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
         local shown = event == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW"
