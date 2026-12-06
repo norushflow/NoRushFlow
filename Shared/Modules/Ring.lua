@@ -81,14 +81,11 @@ end
 local SYSTEM_BY_ID = {}
 for _, info in ipairs(SYSTEM) do SYSTEM_BY_ID[info.id] = info end
 
-local function resolve(path)
-    local value = _G
-    for part in path:gmatch("[^.]+") do
-        if type(value) ~= "table" then return nil end
-        value = value[part]
-    end
-    return value
-end
+-- Game data (spells, items, mounts, macros, global lookups) comes from NRF.RingGame, so tests can feed
+-- their own; the defaults below read the live client.
+local Game = NRF.RingGame or {}
+NRF.RingGame = Game
+local function resolve(path) return Game.resolve(path) end
 
 -- Only windows this client actually has.
 local function systemAvailable(info)
@@ -119,7 +116,18 @@ end
 
 -- Entry data ------------------------------------------------------------------------------------
 
-local function spellInfo(value)
+
+
+
+Game.resolve = Game.resolve or function(path)
+    local value = _G
+    for part in path:gmatch("[^.]+") do
+        if type(value) ~= "table" then return nil end
+        value = value[part]
+    end
+    return value
+end
+Game.spell = Game.spell or function(value)
     if C_Spell and C_Spell.GetSpellInfo then
         local info = call(C_Spell.GetSpellInfo, value)
         if type(info) == "table" and info.spellID then return info.spellID, info.name, info.iconID end
@@ -130,7 +138,7 @@ local function spellInfo(value)
     end
 end
 
-local function itemInfo(value)
+Game.item = Game.item or function(value)
     local id = tonumber(value)
     if not id then
         local instant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
@@ -142,19 +150,24 @@ local function itemInfo(value)
     return id, name, icon
 end
 
-local function mountInfo(id)
+Game.mount = Game.mount or function(id)
     if id == 0 then return 0, tr("Zufälliges Lieblingsreittier", "Random favorite mount"), RANDOM_MOUNT end
     local journal = C_MountJournal
     local name, spellID, icon = call(journal and journal.GetMountInfoByID, id)
     if name then return id, name, icon, spellID end
 end
 
+Game.macro = Game.macro or function(id) return call(GetMacroInfo, id) end
+local function spellInfo(value) return Game.spell(value) end
+local function itemInfo(value) return Game.item(value) end
+local function mountInfo(id) return Game.mount(id) end
+
 local function macroInfo(entry)
     if entry.text then
         local first = entry.text:match("^[^\n]*") or ""
         return entry.text, entry.label or first, QUESTION
     end
-    local name, icon = call(GetMacroInfo, entry.id)
+    local name, icon = Game.macro(entry.id)
     return name, name or entry.id, icon
 end
 
@@ -213,6 +226,9 @@ local function action(entry)
         if systemAvailable(info) then return "macro", "macrotext", systemMacro(info) end
     end
 end
+
+-- Entry description and secure attributes, for tests.
+NRF.RingModel = {describe = describe, action = action}
 
 -- Storage ---------------------------------------------------------------------------------------
 
