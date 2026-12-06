@@ -118,43 +118,93 @@ local function path(frame)
     return table.concat(parts, "/")
 end
 
-local patterns = {"ortrait", "ead", "alking", "peaker", "inematic", "ialog", "cene", "ubtitle", "Model"}
-local function interesting(frame, kind, name)
-    if kind:find("Model", 1, true) then return true end
-    if type(name) ~= "string" then return false end
-    for _, pattern in ipairs(patterns) do if name:find(pattern, 1, true) then return true end end
+local patterns = {"ortrait", "peaker", "ubtitle", "ialog", "alk", "hat", "ubble", "cene", "Model", "Head", "Cinematic"}
+local function matches(text)
+    if type(text) ~= "string" then return false end
+    local lower = text:lower()
+    for _, pattern in ipairs(patterns) do if lower:find(pattern:lower(), 1, true) then return true end end
     return false
 end
 
+local report, copyWindow = {}, nil
+local function showReport()
+    if not copyWindow then
+        copyWindow = CreateFrame("Frame", "NRFKopfDebug", UIParent, "BasicFrameTemplateWithInset")
+        copyWindow:SetSize(640, 420)
+        copyWindow:SetPoint("CENTER")
+        copyWindow:SetFrameStrata("DIALOG")
+        copyWindow:SetMovable(true)
+        copyWindow:EnableMouse(true)
+        copyWindow:RegisterForDrag("LeftButton")
+        copyWindow:SetScript("OnDragStart", copyWindow.StartMoving)
+        copyWindow:SetScript("OnDragStop", copyWindow.StopMovingOrSizing)
+        local scroll = CreateFrame("ScrollFrame", nil, copyWindow, "UIPanelScrollFrameTemplate")
+        scroll:SetPoint("TOPLEFT", 10, -30)
+        scroll:SetPoint("BOTTOMRIGHT", -30, 10)
+        local edit = CreateFrame("EditBox", nil, scroll)
+        edit:SetMultiLine(true)
+        edit:SetFontObject(ChatFontNormal)
+        edit:SetWidth(580)
+        edit:SetAutoFocus(false)
+        edit:SetScript("OnEscapePressed", function() copyWindow:Hide() end)
+        scroll:SetScrollChild(edit)
+        copyWindow.edit = edit
+    end
+    copyWindow.edit:SetText(table.concat(report, "\n"))
+    copyWindow:Show()
+    copyWindow.edit:HighlightText()
+    copyWindow.edit:SetFocus()
+end
+
 local function scan(label)
-    local found = 0
-    local function out(text) print("|cffd4af37NRF Kopf|r " .. text) end
+    report = {"NRF Kopf " .. label .. " (Strg+A, Strg+C zum Kopieren)"}
+    local function out(text) report[#report + 1] = text end
+    local count = 0
     local frame = EnumerateFrames()
     while frame do
         local ok, forbidden = pcall(frame.IsForbidden, frame)
-        if ok and not forbidden and found < 25 then
+        if ok and not forbidden and count < 80 then
             local okType, kind = pcall(frame.GetObjectType, frame)
-            local name = frame.GetName and frame:GetName()
-            if okType and type(kind) == "string" and frame:IsVisible() then
-                local left, bottom, w, h = frame:GetRect()
-                local near = left and left < 500 and bottom < 350 and w >= 60 and w <= 700 and h >= 60 and h <= 700
-                if not (near or interesting(frame, kind, name)) then left = nil end
-                if left and w < 1500 and not (name or ""):find("NRF", 1, true) and not (name or ""):find("UIWidget", 1, true) and not path(frame):find("UIWidgetTopCenter", 1, true) then
-                    found = found + 1
-                    out(string.format("%s %s %s alpha %.2f %dx%d @%d,%d", label, kind, path(frame),
-                        frame:GetEffectiveAlpha(), w, h, left, bottom))
+            if okType and type(kind) == "string" and frame:IsVisible() and frame:GetEffectiveAlpha() > 0 then
+                local name = frame.GetName and frame:GetName()
+                local framePath = path(frame)
+                if (kind:find("Model", 1, true) or matches(framePath)) and not framePath:find("NRF", 1, true) then
+                    count = count + 1
+                    local _, _, w, h = frame:GetRect()
+                    out(string.format("FRAME %s %s a=%.2f %sx%s", kind, framePath, frame:GetEffectiveAlpha(), tostring(w and math.floor(w)), tostring(h and math.floor(h))))
+                end
+                for _, region in ipairs({frame:GetRegions()}) do
+                    if region:IsVisible() and count < 80 then
+                        local regionType = region:GetObjectType()
+                        if regionType == "Texture" then
+                            local atlas = region.GetAtlas and region:GetAtlas()
+                            local texture = region.GetTexture and region:GetTexture()
+                            local id = type(atlas) == "string" and atlas or (type(texture) == "string" and texture) or nil
+                            if id and (id:lower():find("portrait", 1, true) or id:lower():find("head", 1, true)) then
+                                count = count + 1
+                                out("TEXTURE " .. id .. " in " .. framePath)
+                            end
+                        elseif regionType == "FontString" then
+                            local text = region:GetText()
+                            if UI.Public(text) and type(text) == "string" and text ~= "" and (text:find("bereits", 1, true)
+                                or text:find("Fangzahn", 1, true)) then
+                                count = count + 1
+                                out("TEXT '" .. text:sub(1, 60) .. "' in " .. framePath .. " strata " .. frame:GetFrameStrata())
+                            end
+                        end
+                    end
                 end
             end
         end
         frame = EnumerateFrames(frame)
     end
-    if found == 0 then out(label .. " keine Treffer") end
+    if count == 0 then out("keine Treffer") end
+    showReport()
 end
 
 local debugOn
 function arm()
     if not debugOn then return end
-    C_Timer.After(0.2, function() scan("0,2 s") end)
     C_Timer.After(1, function() scan("1 s") end)
 end
 
