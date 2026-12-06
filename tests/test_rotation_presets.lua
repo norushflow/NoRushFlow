@@ -484,4 +484,14 @@ do
     end
     assert(#record.steps == 8 and assisted >= 3, #record.steps .. " " .. assisted)
 end
+-- Forever keeps single-spell steps even when the block helpers exist (they are loaded in both clients).
+do
+    local names = {[133] = "Feuerball", [2136] = "Feuerschlag", [11366] = "Pyroblast"}
+    local opts = {class = "MAGE", className = "Magier", names = names, known = {"Feuerball", "Feuerschlag"},
+        assistant = true, trees = {{"Feuer", 10}, {"Frost", 0}, {"Arkan", 0}},
+        helpers = {channeled = function() return false end, ground = function() end}}
+    local _, stored = load("Forever", opts)
+    assert(stored[1] and #stored[1].steps >= 1)
+    for _, step in ipairs(stored[1].steps) do assert(step.macro == nil, "Forever step is a block") end
+end
 print("rotation presets ok")

@@ -75,17 +75,7 @@ Retail = {
                 {206930, 50842, 49998},
             }},
         [251] = {cd = {51271, 279302}, cycle = {49020, 49143, 49184}},
-        -- Unholy: procs (Sudden Doom, Festering Wounds) are invisible to a macro, so the assistant leads most
-        -- blocks; the fixed lines keep Outbreak, the army and the wound builder coming.
-        [252] = {attack = "melee", cd = {42650}, once = {77575}, cycle = {55090, 47541, 85948},
-            blocks = {assisted = true,
-                {{spell = 77575, once = true}, "assistant", 85948},
-                {"assistant", 55090},
-                {42650, "assistant", 85948},
-                {"assistant", 47541, 55090},
-                {85948, 55090, 47541},
-                {"assistant", 55090},
-            }},
+        [252] = {cd = {42650}, once = {77575}, cycle = {55090, 47541, 85948}},
     },
     SHAMAN = {
         heal = 264,
@@ -176,9 +166,11 @@ Retail = {
     EVOKER = {
         heal = 1468,
         start = {cycle = {361469, 356995}},
-        [1467] = {cd = {375087}, cycle = {356995, 361469, 362969}},
-        [1468] = {cycle = {361469, 356995}, heal = {cd = {363534}, cycle = {366155, 364343, 361469}}},
-        [1473] = {cycle = {395160, 361469, 409311}, cd = {395152, 404977}},
+        -- Empower spells (Fire Breath, Eternity Surge) get their own block; a key press only taps them, so they
+        -- come out at the lowest rank unless the key is held.
+        [1467] = {cd = {375087}, cycle = {{382266, 357208}, {382411, 359073}, 356995, 361469, 362969}},
+        [1468] = {cycle = {361469, 356995}, heal = {cd = {363534}, cycle = {{382614, 355936}, 367226, 366155, 364343, 361469}}},
+        [1473] = {cycle = {{408092, 396286}, 395160, 361469, 409311}, cd = {395152, 404977}},
     },
 },
 Forever = {
