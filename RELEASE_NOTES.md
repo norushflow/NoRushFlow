@@ -1,13 +1,18 @@
-# NoRushFlow 1.2.0-beta.1
+# NoRushFlow 1.2.0-beta.2
+
+All of the following is new since beta.1; everything from beta.1 stays.
+
+Retail and Forever:
+
+- Localization in all WoW languages: French, Spanish (Spain and Mexico), Italian, Brazilian Portuguese, Russian, Korean, Simplified and Traditional Chinese. The translations are still being reviewed.
+- Windows and buttons adapt to long texts (smaller button font, wider labels, wrapped checkboxes).
 
 Retail:
 
-- Default rotations are rebuilt for all 40 specs as macro blocks (damage, tank, healing). One key press on the action bar slot that holds the rotation macro casts the next block; the key binding is set up automatically.
-- Spec-specific presets use the one-button assistant where it is stronger (for example Shadow, Fire, Demonology).
-- The rotation editor shows every spell of each block and keeps your own sequences when you switch presets.
-- The talking head is now only the spoken text with a shadow, without box, frame or speaker name. `/nrfkopf` shows a test line.
+- The talking head now shows only the spoken text line. Blizzard's talking head is no longer opened (no portrait); the voice-over keeps playing. `/nrfkopf` shows a test line, `/nrfkopf debug` helps to find stray portrait frames.
+- Rotation: Demon Hunter Havoc and Vengeance are still in progress and not final.
 
-Forever: unchanged.
+Forever: unchanged apart from the localization and the layout fixes.
 
 ## Known limitations
 
@@ -17,3 +22,4 @@ Forever: unchanged.
 - Action bar add-ons other than Blizzard's are used at your own risk: Bartender4, Dominos and ElvUI are untested, Ellesmere UI is not supported.
 - Evoker empower spells are untested; some spell IDs are not yet verified against the client.
 - Shapeshifting in combat: the key binding is refreshed after combat.
+- Translations are machine-assisted and under review; wording may still change.
