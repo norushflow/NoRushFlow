@@ -70,6 +70,10 @@ local SYSTEM = {
         icon = "Interface\\Icons\\INV_Misc_PocketWatch_01"},
     {id = "shop", name = tr("Shop", "Shop"), button = "StoreMicroButton", needs = {"ToggleStoreUI"}, forever = true,
         icon = "Interface\\Icons\\INV_Misc_Coin_02"},
+    -- Retail only: Blizzard's secure "teleporthome" action (the same one the housing dashboard uses),
+    -- fed with the player's own plot from PLAYER_HOUSE_LIST_UPDATED. Offered once the house is known.
+    {id = "housetele", name = tr("Zum Haus teleportieren", "Teleport home"), label = "HOUSING_DASHBOARD_TELEPORT_TO_PLOT",
+        house = true, icon = 7252953},
     -- The game menu button only reacts while the mouse is over it, so /click does nothing.
     {id = "menu", name = tr("Spielmenü", "Game menu"), func = "ToggleGameMenu", forever = true,
         icon = "Interface\\Icons\\INV_Misc_Gear_01"},
@@ -80,6 +84,9 @@ for _, info in ipairs(SYSTEM) do
 end
 local SYSTEM_BY_ID = {}
 for _, info in ipairs(SYSTEM) do SYSTEM_BY_ID[info.id] = info end
+
+-- The player's house for the teleport entry, set by the PLAYER_HOUSE_LIST_UPDATED handler below.
+local house
 
 local function resolve(path)
     local value = _G
@@ -93,6 +100,7 @@ end
 -- Only windows this client actually has.
 local function systemAvailable(info)
     if not info then return false end
+    if info.house then return RETAIL and house ~= nil end
     if RETAIL and info.retail == false or not RETAIL and not info.forever then return false end
     if info.button then
         if resolve(info.button) == nil then return false end
@@ -210,7 +218,15 @@ local function action(entry)
         return "macro", "macro", entry.id
     elseif entry.kind == "system" then
         local info = SYSTEM_BY_ID[entry.id]
-        if systemAvailable(info) then return "macro", "macrotext", systemMacro(info) end
+        if info and info.house then
+            -- The secure type needs three attributes; the snippet copies the other two by slice.
+            if systemAvailable(info) then
+                return "teleporthome", "house-guid", house.houseGUID,
+                    {["nrf-hn"] = house.neighborhoodGUID, ["nrf-hp"] = house.plotID}
+            end
+        elseif systemAvailable(info) then
+            return "macro", "macrotext", systemMacro(info)
+        end
     end
 end
 
@@ -276,6 +292,10 @@ local PRE_CLICK = [[
     self:SetAttribute("macrotext", nil)
     self:SetAttribute("type", kind)
     self:SetAttribute(self:GetAttribute("nrf-k" .. index), self:GetAttribute("nrf-v" .. index))
+    if kind == "teleporthome" then
+        self:SetAttribute("house-neighborhood-guid", self:GetAttribute("nrf-hn" .. index))
+        self:SetAttribute("house-plot-id", self:GetAttribute("nrf-hp" .. index))
+    end
 ]]
 
 local display, showRing, hideRing
@@ -287,12 +307,14 @@ local function apply(slot)
     local count = 0
     for _, entry in ipairs(data.entries) do
         if count >= MAX_ENTRIES then break end
-        local kind, key, value = action(entry)
+        local kind, key, value, extra = action(entry)
         if kind and value ~= nil then
             count = count + 1
             button:SetAttribute("nrf-t" .. count, kind)
             button:SetAttribute("nrf-k" .. count, key)
             button:SetAttribute("nrf-v" .. count, value)
+            button:SetAttribute("nrf-hn" .. count, extra and extra["nrf-hn"])
+            button:SetAttribute("nrf-hp" .. count, extra and extra["nrf-hp"])
             entry.slice = count
         else
             entry.slice = nil
@@ -302,6 +324,8 @@ local function apply(slot)
         button:SetAttribute("nrf-t" .. index, nil)
         button:SetAttribute("nrf-k" .. index, nil)
         button:SetAttribute("nrf-v" .. index, nil)
+        button:SetAttribute("nrf-hn" .. index, nil)
+        button:SetAttribute("nrf-hp" .. index, nil)
     end
     button:SetAttribute("type", nil)
     button:SetAttribute("nrf-n", count)
@@ -955,6 +979,27 @@ end
 
 -- Start -----------------------------------------------------------------------------------------
 
+-- Takes the list from PLAYER_HOUSE_LIST_UPDATED and keeps the plot that matches the player's
+-- faction (a neighborhood belongs to one faction). Returns true if the known house changed.
+function NRF.RingHouse(list)
+    local found
+    if type(list) == "table" then
+        local entries = list.houseGUID and {list} or list
+        for _, entry in ipairs(entries) do
+            if type(entry) == "table" and entry.houseGUID and entry.neighborhoodGUID and entry.plotID then
+                local match = true
+                if C_Housing and C_Housing.DoesFactionMatchNeighborhood then
+                    match = call(C_Housing.DoesFactionMatchNeighborhood, entry.neighborhoodGUID) ~= false
+                end
+                if match then found = entry break end
+            end
+        end
+    end
+    local changed = (found and found.houseGUID) ~= (house and house.houseGUID)
+    house = found and {houseGUID = found.houseGUID, neighborhoodGUID = found.neighborhoodGUID, plotID = found.plotID}
+    return changed
+end
+
 function NRF.LoadRings()
     NRF.db.rings = type(NRF.db.rings) == "table" and NRF.db.rings or {}
     db = NRF.db.rings
@@ -965,11 +1010,23 @@ function NRF.LoadRings()
     events:RegisterEvent("PLAYER_LOGIN")
     events:RegisterEvent("PLAYER_REGEN_ENABLED")
     events:RegisterEvent("SPELLS_CHANGED")
-    events:SetScript("OnEvent", function(_, event)
-        if event == "PLAYER_REGEN_ENABLED" and not pending then return end
+    if RETAIL then
+        -- Housing exists only on Retail; the event is registered only if this client knows it.
+        local valid = not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid("PLAYER_HOUSE_LIST_UPDATED")
+        if valid and C_Housing and C_Housing.GetPlayerOwnedHouses then
+            events:RegisterEvent("PLAYER_HOUSE_LIST_UPDATED")
+        end
+    end
+    events:SetScript("OnEvent", function(_, event, houses)
+        if event == "PLAYER_HOUSE_LIST_UPDATED" then
+            if not NRF.RingHouse(houses) then return end
+        elseif event == "PLAYER_REGEN_ENABLED" and not pending then
+            return
+        end
         applyAll()
     end)
     applyAll()
+    if RETAIL and C_Housing and C_Housing.GetPlayerOwnedHouses then call(C_Housing.GetPlayerOwnedHouses) end
     SLASH_NRFRING1 = "/nrfring"
     SlashCmdList.NRFRING = function()
         if InCombatLockdown() then

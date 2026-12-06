@@ -34,6 +34,10 @@ local function run(client)
         GetItemIcon = function() return 2 end,
         GetMacroInfo = function(name) if name == "Heal" then return "Heal", 3 end end,
         SlashCmdList = {},
+        C_Housing = {
+            GetPlayerOwnedHouses = function() end,
+            DoesFactionMatchNeighborhood = function(guid) return guid == "hood-mine" end,
+        },
         ToggleAllBags = function() end,
         LFDMicroButton = {},
         KeybindFrames_InQuickKeybindMode = function() return false end,
@@ -57,7 +61,7 @@ local function run(client)
             {kind = "spell", id = 133}, {kind = "item", id = 6948}, {kind = "macro", id = "Heal"},
             {kind = "macro", text = "/sit\n/wave"}, {kind = "system", id = "bags"},
             {kind = "system", id = "lfd"}, {kind = "toy", id = 1}, {kind = "mount", id = 0},
-            {kind = "system", id = "journal"}, {kind = "mount", id = 42},
+            {kind = "system", id = "journal"}, {kind = "mount", id = 42}, {kind = "system", id = "housetele"},
         }},
     }}}, Message = function() end}
     registered("NoRushFlow", nrf)
@@ -86,6 +90,26 @@ local function run(client)
     end
     -- The adventure guide button is skipped while a function its OnClick calls is missing.
     assert(attrs["nrf-t" .. (expected + 1)] == nil)
+    -- Housing teleport: only on Retail and only once the player's plot is known.
+    local events
+    for _, f in ipairs(frames) do if f.events.PLAYER_HOUSE_LIST_UPDATED then events = f end end
+    if client == "Forever" then
+        assert(events == nil, "Forever has no housing event")
+    else
+        assert(events and events.events.PLAYER_LOGIN)
+        local before = attrs["nrf-n"]
+        -- A plot of the other faction is ignored; the list may also be a single record.
+        events.OnEvent(events, "PLAYER_HOUSE_LIST_UPDATED", {{houseGUID = "h0", neighborhoodGUID = "hood-other", plotID = 1}})
+        assert(attrs["nrf-n"] == before and attrs["nrf-t" .. (before + 1)] == nil)
+        events.OnEvent(events, "PLAYER_HOUSE_LIST_UPDATED",
+            {{houseGUID = "h0", neighborhoodGUID = "hood-other", plotID = 1},
+             {houseGUID = "h1", neighborhoodGUID = "hood-mine", plotID = 7}})
+        local slice = before + 1
+        assert(attrs["nrf-n"] == slice and attrs["nrf-t" .. slice] == "teleporthome")
+        assert(attrs["nrf-k" .. slice] == "house-guid" and attrs["nrf-v" .. slice] == "h1")
+        assert(attrs["nrf-hn" .. slice] == "hood-mine" and attrs["nrf-hp" .. slice] == 7)
+        expected = slice
+    end
     assert(env["BINDING_NAME_CLICK NoRushFlowRing1:LeftButton"] == "Ring 1: Kampf")
 
     -- Restricted snippet on a handle that reads the cursor in normalised screen coordinates.
@@ -115,6 +139,14 @@ local function run(client)
     assert(attrs.spell == nil)
     -- Release inside the dead zone cancels.
     assert(press(.505, .505) == false)
+    -- The teleport slice hands the secure button its three house attributes.
+    if client == "Retail" then
+        local last = attrs["nrf-n"]
+        local step = math.rad(360 / last * (last - 1))
+        assert(press(.5 + .2 * math.sin(step), .5 + .2 * math.cos(step)) == nil)
+        assert(attrs.type == "teleporthome" and attrs["house-guid"] == "h1"
+            and attrs["house-neighborhood-guid"] == "hood-mine" and attrs["house-plot-id"] == 7)
+    end
     -- Empty ring never opens.
     attrs["nrf-n"] = 0
     assert(snippet(handle, "LeftButton", true) == false and attrs["nrf-open"] == false)
