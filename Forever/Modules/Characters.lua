@@ -6,6 +6,9 @@ local Style = Project.NativeMenu(NRF.Style)
 local Color = Style.Color
 function NRF.LoadCharacters()
 local AltMiniDB = NRF.db.characters
+local Model = Project.CharactersModel
+local SafeStr, SafeNum, Round1, SecToDH, SecToDHM = Model.SafeStr, Model.SafeNum, Model.Round1, Model.SecToDH, Model.SecToDHM
+local MatchesFilters = Model.MatchesFilters
 -- Account character snapshots and overview.
 
 AltMiniDB = AltMiniDB or {}
@@ -30,10 +33,6 @@ local CLASS_LABEL_X   = 24
 local CLASS_ICONS_X   = 106
 
 -- ---------------- Utils ----------------
-local function SafeStr(x) if issecretvalue and issecretvalue(x) then return "—" end;return (x and x ~= "" and x) or "—" end
-local function SafeNum(x) if issecretvalue and issecretvalue(x) then return 0 end;x = tonumber(x);return x or 0 end
-local function Round1(x) return math.floor((x * 10) + 0.5) / 10 end
-
 local function MakeFS(parent, role, color)
 local fs = Style.Text(parent, role, color)
 fs:SetJustifyH("LEFT")
@@ -65,26 +64,6 @@ end
 return 1, 1, 1
 end
 
-local function SecToDH(sec)
-sec = SafeNum(sec)
-if sec <= 0 then return "—" end
-local d = math.floor(sec / 86400)
-local h = math.floor((sec % 86400) / 3600)
-return string.format("%dd %dh", d, h)
-end
-
-local function SecToDHM(sec)
-sec = SafeNum(sec)
-local d = math.floor(sec / 86400)
-local rem = sec % 86400
-local h = math.floor(rem / 3600)
-rem = rem % 3600
-local m = math.floor(rem / 60)
-return string.format("%dd %dh %dm", d, h, m)
-end
-
--- Forever returns the secondary name in the second UnitFullName value.
--- Keep existing snapshot keys/fields so stored professions and playtime survive.
 local function FullName(c)
 local first = c.name or ""
 local last = c.realm or ""
@@ -288,21 +267,6 @@ return total
 end
 
 -- ---------------- Statistics ----------------
-local function GetClassStats()
-local stats = {}
-for _, c in pairs(AltMiniDB.chars) do
-if c.class and c.playtime_sec then
-stats[c.class] = (stats[c.class] or 0) + SafeNum(c.playtime_sec)
-end
-end
-local sortedStats = {}
-for classTag, seconds in pairs(stats) do
-table.insert(sortedStats, { class = classTag, time = seconds })
-end
-table.sort(sortedStats, function(a, b) return a.time > b.time end)
-return sortedStats
-end
-
 -- ---------------- Sort / Filter ----------------
 local function EnsureFilters()
 AltMiniDB.filters = AltMiniDB.filters or { class = nil, prof = nil }
@@ -312,27 +276,6 @@ end
 local function GetSortState()
 AltMiniDB.sort = AltMiniDB.sort or { key = "level", asc = false }
 return AltMiniDB.sort
-end
-
-local function ToggleSort(key)
-local s = GetSortState()
-if s.key == key then
-s.asc = not s.asc
-else
-s.key = key
-s.asc = false
-end
-end
-
-local function MatchesFilters(c, flt)
-if flt.class and c.class ~= flt.class then return false end
-if flt.faction and c.faction ~= flt.faction then return false end
-if flt.prof then
-local p1 = c.prof1_name
-local p2 = c.prof2_name
-if p1 ~= flt.prof and p2 ~= flt.prof then return false end
-end
-return true
 end
 
 -- ---------------- Berufspost ----------------
@@ -374,35 +317,8 @@ return c[key]
 end
 
 local function BuildSortedList()
-    local characters, sortValues, restedValues = {}, {}, {}
-    local now = time()
-    local filters = EnsureFilters()
-    local sort = GetSortState()
-    local sortKey, ascending = sort.key, sort.asc
-    local numeric = sortKey == "level" or sortKey == "ilvl" or sortKey == "restxp_pct" or sortKey == "playtime_sec"
-
-    for _, character in pairs(AltMiniDB.chars) do
-        if character and character.name and character.realm and MatchesFilters(character, filters) then
-            restedValues[character] = GetRestedXPPercent(character, now)
-            local value = GetCellValueForSort(character, sortKey)
-            if sortKey == "restxp_pct" then value = restedValues[character] or -1 end
-            sortValues[character] = numeric and SafeNum(value) or tostring(SafeStr(value))
-            characters[#characters+1] = character
-        end
-    end
-
-    table.sort(characters, function(a, b)
-        local av, bv = sortValues[a], sortValues[b]
-        if av == bv then
-            local ar, br = a.realm or "", b.realm or ""
-            if ar == br then return (a.name or "") < (b.name or "") end
-            return ar < br
-        end
-        if ascending then return av < bv end
-        return av > bv
-    end)
-
-    return characters, restedValues
+    return Model.BuildSortedList(AltMiniDB.chars, EnsureFilters(), GetSortState(),
+        {value = GetCellValueForSort, rested = GetRestedXPPercent})
 end
 
 local CLASS_TEX = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES"
@@ -625,7 +541,7 @@ highlight:SetColorTexture(unpack(Color.highlight))
 
 btn:SetScript("OnClick", function()
 if CURRENT_TAB ~= 1 then return end
-ToggleSort(btn.colKey)
+Model.ToggleSort(GetSortState(), btn.colKey)
 if ui and ui.Render then ui.Render() end
 end)
 if col.key == "restxp_pct" then
@@ -905,7 +821,7 @@ for i, b in ipairs(ui.headers) do
  b.text:SetTextColor(unpack(Color.text))
 end
 
-local stats = GetClassStats()
+local stats = Model.ClassStats(AltMiniDB.chars)
 local total = #stats
 local rowsVisible = math.max(5, math.min(LIST_ROWS, total))
 ui:SetHeight(LIST_TOP + rowsVisible * ROW_H + 44)
