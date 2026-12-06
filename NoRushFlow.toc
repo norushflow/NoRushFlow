@@ -55,6 +55,7 @@ Retail\Modules\Tiefen\Main.lua
 Retail\Modules\Omnium\Presets.lua
 Retail\Modules\Omnium\Main.lua
 Retail\Modules\Omnium\UI.lua
+Shared\Modules\Transmog.lua
 Retail\Modules\Transmog.lua
 Retail\Modules\Meters.lua
 Retail\Modules\ActionBars\Game.lua
