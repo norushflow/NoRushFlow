@@ -97,6 +97,7 @@ hooks.OpenAllBags(); flush()
 combat = false
 flush()
 for _, f in ipairs(created) do if rawget(f, "scripts") and f.scripts.OnEvent then f.scripts.OnEvent(f, "BAG_UPDATE_DELAYED") end end
+flush()
 assert(config.account.bags.chars["Ann-R1"].locations.bags, "bags snapshot stored")
 -- Bank: opening the banker switches to the bank view and stores bank and warband.
 env.C_Container.GetContainerNumSlots = function(bag) return (bag == 0 or bag == 6 or bag == 12) and 5 or 0 end

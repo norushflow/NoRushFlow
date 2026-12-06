@@ -173,7 +173,21 @@ local function characterKey()
     return Store.Key(UnitName("player"), realm)
 end
 
-local function snapshotCharacter()
+local snapshotQueued = false
+local snapshotCharacter
+-- Scanning every slot is not cheap: bursts of bag events (looting, crafting) share one scan, and
+-- nothing is scanned during combat.
+local function snapshotSoon()
+    if snapshotQueued then return end
+    snapshotQueued = true
+    C_Timer.After(1, function()
+        snapshotQueued = false
+        if InCombatLockdown() then return end
+        snapshotCharacter()
+    end)
+end
+
+function snapshotCharacter()
     local key = characterKey()
     if not key then return end
     store:SetCharacter(key, {name = UnitName("player"), realm = GetRealmName(), class = select(2, UnitClass("player")),
@@ -628,13 +642,15 @@ if hooksecurefunc and _G.GameTooltip_SetDefaultAnchor then
     end)
 end
 
--- While the NoRushFlow damage meter is showing (in combat), the window sits above it so the two never
--- cover each other. Otherwise it stays on its normal place: the one the player chose, or bottom right.
+-- Where the NoRushFlow damage meter exists, the window sits above it so the two never cover each other
+-- (the meter frame keeps its place while hidden). Otherwise it stays on the place the player chose, or
+-- bottom right. Never in combat: the item buttons hang below the window, and moving a frame that
+-- carries them would be blocked.
 local function anchorWindow()
-    if not win then return end
+    if not win or InCombatLockdown() then return end
     local meter = _G.AzerothBuddyMeter2 or _G.AzerothBuddyMeter1
     win:ClearAllPoints()
-    if meter and meter:IsShown() then
+    if meter then
         win:SetPoint("BOTTOMRIGHT", meter, "TOPRIGHT", 0, 8)
     elseif db.rx and db.ry then
         win:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", db.rx, db.ry)
@@ -757,7 +773,10 @@ end
 local function open()
     if InCombatLockdown() and not laidOut then
         -- The buttons do not exist yet and cannot be placed in combat: Blizzard's bags stay.
-        UI.Message(TEXT.unavailable)
+        if GetTime() - (db.noticeAt or 0) > 5 then
+            db.noticeAt = GetTime()
+            UI.Message(TEXT.unavailable)
+        end
         return
     end
     guard(function() create():Show() end)()
@@ -872,7 +891,7 @@ local events = CreateFrame("Frame")
 for _, event in ipairs({"PLAYER_LOGIN", "BAG_UPDATE_DELAYED", "BAG_NEW_ITEMS_UPDATED", "ITEM_LOCK_CHANGED",
     "PLAYER_MONEY", "PLAYER_REGEN_ENABLED", "GET_ITEM_INFO_RECEIVED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
     "PLAYER_INTERACTION_MANAGER_FRAME_SHOW", "PLAYER_INTERACTION_MANAGER_FRAME_HIDE",
-    "GUILDBANKBAGSLOTS_CHANGED", "GUILDBANK_UPDATE_MONEY", "PLAYER_REGEN_DISABLED"}) do
+    "GUILDBANKBAGSLOTS_CHANGED", "GUILDBANK_UPDATE_MONEY"}) do
     events:RegisterEvent(event)
 end
 events:SetScript("OnEvent", guard(function(_, event, arg1)
@@ -913,18 +932,13 @@ events:SetScript("OnEvent", guard(function(_, event, arg1)
         if view == "guild" then requestRefresh() end
         return
     end
-    if event == "PLAYER_REGEN_DISABLED" then
-        -- The meter appears with the first hit of the fight; look again shortly after.
-        C_Timer.After(0.5, anchorWindow)
-        return
-    end
     if event == "PLAYER_REGEN_ENABLED" then
         if pendingClose then
             pendingClose = false
             C_Timer.After(0.2, function() settleBlizzard(true) end)
         end
         C_Timer.After(0.5, anchorWindow)
-        C_Timer.After(4, anchorWindow)
+        snapshotSoon()
         if dirty then requestRefresh() end
         return
     end
@@ -941,8 +955,10 @@ events:SetScript("OnEvent", guard(function(_, event, arg1)
         setView("bags")
         return
     end
-    if event == "PLAYER_LOGIN" or event == "BAG_UPDATE_DELAYED" or event == "PLAYER_MONEY" then
+    if event == "PLAYER_LOGIN" then
         snapshotCharacter()
+    elseif event == "BAG_UPDATE_DELAYED" or event == "PLAYER_MONEY" then
+        snapshotSoon()
     end
     if view:sub(1, 5) == "char:" and event ~= "GET_ITEM_INFO_RECEIVED" and event ~= "BANKFRAME_OPENED" then return end
     if event == "ITEM_LOCK_CHANGED" and win and win:IsShown() then
