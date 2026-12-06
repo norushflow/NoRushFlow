@@ -12,6 +12,17 @@ local WIDTH, PAD = 560, 12
 
 local line, installed, display, arm
 
+-- Blizzard draws the speaker's 3D portrait in the top-centre widget container's model scenes. While a line
+-- shows they stay at alpha 0, so only the text remains; the other widgets (bars, texts) are untouched.
+local function portrait(alpha)
+    local container = _G.UIWidgetTopCenterContainerFrame
+    if not container or (uiDB and uiDB.talkingHead == false) then return end
+    for _, key in ipairs({"BackModelScene", "FrontModelScene"}) do
+        local scene = container[key]
+        if scene then UI.Foreign(scene, function(native) native:SetAlpha(alpha) end) end
+    end
+end
+
 local function create()
     if line then return line end
     line = UI.Panel(UIParent, WIDTH, 60)
@@ -34,6 +45,7 @@ local function create()
     fade:SetToAlpha(1)
     fade:SetDuration(.4)
     line:SetScript("OnShow", function(self) self.fade:Play() end)
+    line:SetScript("OnHide", function() portrait(1) end)
     line:Hide()
     return line
 end
@@ -54,6 +66,9 @@ function display(_, message)
     line.text:SetText(message)
     line:SetHeight(PAD * 2 - 4 + line.text:GetStringHeight())
     line:Show()
+    portrait(0)
+    C_Timer.After(0.2, function() if line and line:IsShown() then portrait(0) end end)
+    C_Timer.After(1, function() if line and line:IsShown() then portrait(0) end end)
     arm()
 end
 
