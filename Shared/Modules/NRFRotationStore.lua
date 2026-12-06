@@ -1,6 +1,7 @@
 local _, Project = ...
 Project.Register("Both", "NRF", function(...)
 local _, NRF = ...
+local Brand = NRF.RotationBrand
 -- Rotation storage: the records per class and specialization in the account database, their
 -- serial counter, signatures and the one-time import of the old per-character list. No UI and no macros.
 local Bars = NRF.Bars
@@ -125,8 +126,8 @@ local function migrateLegacy(final)
             if entry.preset then slots[entry.preset] = true end
             if not entry.key or used[entry.key] then
                 -- Another character already used this macro name for a different sequence.
-                repeat data.serial = data.serial + 1 until not used["NRFRot" .. data.serial]
-                entry.key, entry.body = "NRFRot" .. data.serial, nil
+                repeat data.serial = data.serial + 1 until not used[Brand.keyPrefix .. data.serial]
+                entry.key, entry.body = Brand.keyPrefix .. data.serial, nil
             end
             used[entry.key] = true
             known[sig] = true

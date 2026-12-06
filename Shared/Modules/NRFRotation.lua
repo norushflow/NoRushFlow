@@ -437,7 +437,7 @@ local function bindBlockKeys()
     for _, name in ipairs(plan.unbound) do
         if not warnedKeys[name] then
             warnedKeys[name] = true
-            print("NRFRotation: " .. tr("Keine Taste für " .. name .. " gefunden. Belege den Leistenplatz mit einer Taste; ein Mausklick auf das Makro zaubert nicht.",
+            print(NRF.RotationBrand.name .. ": " .. tr("Keine Taste für " .. name .. " gefunden. Belege den Leistenplatz mit einer Taste; ein Mausklick auf das Makro zaubert nicht.",
                 "No key found for " .. name .. ". Bind a key to its action bar slot; clicking the macro with the mouse casts nothing."))
         end
     end
@@ -602,7 +602,7 @@ local function restoreSequences()
     if InCombatLockdown() then return end
     for _,record in ipairs(records()) do
         local problem=sync(record)
-        if problem then print("NRFRotation ("..record.label.."): "..problem) end
+        if problem then print(NRF.RotationBrand.name.." ("..record.label.."): "..problem) end
     end
 end
 
@@ -619,7 +619,7 @@ local function save()
     if not key then
         repeat
             counter = counter + 1
-            key = "NRFRot" .. counter
+            key = NRF.RotationBrand.keyPrefix .. counter
             local _, scope = Bars.MacroLookup(key)
             if scope == "api" or not scope then return hint:SetText("Macro API?") end
         until scope == "missing"
@@ -647,7 +647,7 @@ end
 local function requestDelete()
     local record = records()[editing]
     if not record or InCombatLockdown() then return end
-    local dialog = "NRF_DELETE_ROTATION"
+    local dialog = NRF.RotationBrand.deleteDialog
     StaticPopupDialogs[dialog] = StaticPopupDialogs[dialog] or {
         text = tr("Folge „%s“ löschen?", "Delete sequence “%s”?"),
         button1 = DELETE, button2 = CANCEL, timeout = 0, whileDead = true, hideOnEscape = true,
@@ -674,7 +674,7 @@ local function requestDelete()
     StaticPopup_Show(dialog,record.label,nil,record)
 end
 
--- Rotation window in the NoRushFlow Aurora style. Layout: sequence list, or in edit mode a
+-- Rotation window in the Aurora menu style. Layout: sequence list, or in edit mode a
 -- searchable spell list on the left and the ordered steps on the right. All lists scroll with
 -- the mouse wheel; one click on a spell appends it as the next step.
 local Menu = Project.AuroraMenu(NRF.Style)
@@ -683,6 +683,8 @@ local Menu = Project.AuroraMenu(NRF.Style)
 -- BuddyRotation may ask for it on Retail with NRF.nativeSkin.
 local NATIVE = Project.client == "Forever" or NRF.nativeSkin == true
 if NATIVE then Menu = Project.NativeMenu(NRF.Style) end
+-- build() is at the upvalue limit, so the window title travels with the menu table.
+Menu.rotationTitle = NRF.RotationBrand.title
 local C = Menu.Color
 local WIDTH, MIN_HEIGHT, HEADER = 680, 600, 50
 local PAD, GAP, FOOT = 16, 16, 64
@@ -1312,7 +1314,7 @@ local function build()
     Menu.Window(panel, HEADER)
     title = Menu.Text(panel, "title")
     title:SetPoint("TOPLEFT", PAD, -12)
-    title:SetText("NoRushFlow · Rotation")
+    title:SetText(Menu.rotationTitle)
     if NATIVE then
         -- Centred in Blizzard's own title bar.
         title:SetFontObject(GameFontNormal)
@@ -1617,9 +1619,10 @@ function NRF.InitializeRotation()
         end
         return
     end
-    SLASH_NRFROTATIONQUIET1="/nq"
-    SLASH_NRFROTATIONQUIET2="/brq"
-    SlashCmdList.NRFROTATIONQUIET=function()
+    local quiet=NRF.RotationBrand.slash.."QUIET"
+    _G["SLASH_"..quiet.."1"]="/nq"
+    _G["SLASH_"..quiet.."2"]="/brq"
+    SlashCmdList[quiet]=function()
         quietUntil=GetTime()+0.25
     end
     local pendingRestore=InCombatLockdown()
@@ -1628,7 +1631,7 @@ function NRF.InitializeRotation()
     migrateLegacy(false)
     watchBlockKeys()
     restoreSequences()
-    -- Bundled defaults per class and spec (NRFRotationPresets.lua).
+    -- Bundled defaults per class and spec (the presets module).
     if NRF.StartRotationPresets then
         NRF.StartRotationPresets({records=records, sync=sync, serial=serial, setSerial=setSerial,
             ready=function() return Store.Migrated() == true end})
@@ -1645,9 +1648,8 @@ function NRF.InitializeRotation()
             end
         end)
     end
-    SLASH_NRFROTATION1="/nrfrotation"
-    SLASH_NRFROTATION2="/buddyrotation"
-    SlashCmdList.NRFROTATION=function(input)
+    for index, alias in ipairs(NRF.RotationBrand.aliases) do _G["SLASH_"..NRF.RotationBrand.slash..index]=alias end
+    SlashCmdList[NRF.RotationBrand.slash]=function(input)
         local command=type(input)=="string" and input:lower():match("^%s*(%S+)")
         if (command=="vorlage" or command=="defaults") and NRF.ImportRotationPresets then
             return NRF.ImportRotationPresets(input:lower():match("^%s*%S+%s+(%S+)"))

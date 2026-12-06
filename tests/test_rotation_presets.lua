@@ -46,6 +46,11 @@ local function load(client, opts)
             return list, opts.bookByID
         end,
     }
+    do
+        local brand
+        assert(loadfile("Shared/Modules/NRFRotationBrand.lua"))("NoRushFlow", { Register = function(_, _, fn) brand = fn end })
+        brand("NoRushFlow", NRF)
+    end
     loader("NoRushFlow", NRF)
     local stored, synced = {}, 0
     NRF.StartRotationPresets({

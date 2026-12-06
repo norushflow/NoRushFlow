@@ -1,6 +1,7 @@
 local _, Project = ...
 Project.Register("Both", "NRF", function(...)
 local _, NRF = ...
+local Brand = NRF.RotationBrand
 
 -- Leveling defaults: a short cycle plus an optional opener or cooldown steps.
 -- Each press advances through the cycle. Repeating a core spell gives it more attempts.
@@ -580,11 +581,11 @@ local function laterLevel(ids)
     return lowest
 end
 
--- /nrfrotation vorlage check: lists the template spells this character cannot use yet.
+-- the vorlage command check: lists the template spells this character cannot use yet.
 local function report()
     scanSpellbook()
     local template, label, heal = currentTemplate()
-    if not template then return print("NRFRotation: " .. tr("Keine Vorlage für diese Klasse.", "No template for this class.")) end
+    if not template then return print(Brand.name .. ": " .. tr("Keine Vorlage für diese Klasse.", "No template for this class.")) end
     -- A healing sequence borrowed from the healer specialization only uses what is already known,
     -- so its spells are not missing for the current one.
     local own = {template}
@@ -618,7 +619,7 @@ local function report()
         table.insert(parts, 1, #later == 0 and tr("alle Zauber bekannt.", "all spells known.")
             or tr("alle bisher erlernbaren Zauber bekannt.", "all spells learnable so far are known."))
     end
-    print(("NRFRotation %s: %s"):format(label, table.concat(parts, " · ")))
+    print((Brand.name .. " %s: %s"):format(label, table.concat(parts, " · ")))
 end
 
 local api, pending
@@ -628,11 +629,11 @@ local function nextKey()
     local Bars = NRF.Bars
     repeat
         serial = serial + 1
-        local _, scope = Bars.MacroLookup("NRFRot" .. serial)
+        local _, scope = Bars.MacroLookup(Brand.keyPrefix .. serial)
         if scope == "api" or not scope then return end
     until scope == "missing"
     api.setSerial(serial)
-    return "NRFRot" .. serial
+    return Brand.keyPrefix .. serial
 end
 
 -- The defaults use one macro per slot and character (damage, heal) for every specialization: a spec
@@ -677,7 +678,7 @@ end
 -- Keeps the bundled sequences available: a deleted default comes back as a fresh copy, a
 -- default edited in the window keeps its slot but no longer follows the template, and a
 -- deleted character macro is recreated for every saved sequence.
--- /nrfrotation vorlage aus switches the automatic defaults off for this character.
+-- the vorlage command aus switches the automatic defaults off for this character.
 local function refresh()
     if not api or not NRF.char or InCombatLockdown() then pending = true return end
     pending = false
@@ -702,7 +703,7 @@ local function refresh()
                 record.attack = want.attack
                 record.presetSig = sig
                 local problem = api.sync(record)
-                if problem then print("NRFRotation (" .. record.label .. "): " .. problem) end
+                if problem then print(Brand.name .. " (" .. record.label .. "): " .. problem) end
                 updated = updated + 1
             elseif not record and not NRF.char.rotationPresetsOff then
                 local key = slotKey(slot, records)
@@ -713,7 +714,7 @@ local function refresh()
                     local problem = api.sync(record)
                     if problem then
                         table.remove(records)
-                        print("NRFRotation (" .. want.label .. "): " .. problem)
+                        print(Brand.name .. " (" .. want.label .. "): " .. problem)
                     else
                         created = created + 1
                     end
@@ -727,7 +728,7 @@ local function refresh()
             local problem = api.sync(record)
             if problem then
                 failed[record.key] = true
-                print("NRFRotation (" .. record.label .. "): " .. problem)
+                print(Brand.name .. " (" .. record.label .. "): " .. problem)
             else
                 restored = restored + 1
             end
@@ -770,19 +771,19 @@ function NRF.StartRotationPresets(access)
     schedule()
 end
 
--- /nrfrotation vorlage [aus|reset|check]: defaults on (and created), off, reset to the template,
+-- the vorlage command [aus|reset|check]: defaults on (and created), off, reset to the template,
 -- or list the template spells this character does not know.
 function NRF.ImportRotationPresets(option)
     if not api or not NRF.char then return end
     if InCombatLockdown() then
-        print(tr("NRFRotation: Vorlagen nach dem Kampf erneut versuchen.", "NRFRotation: Try again after combat."))
+        print(tr(Brand.name .. ": Vorlagen nach dem Kampf erneut versuchen.", Brand.name .. ": Try again after combat."))
         return
     end
     if option == "check" or option == "prüfen" then return report() end
     if option == "aus" or option == "off" then
         NRF.char.rotationPresetsOff = true
-        print(tr("NRFRotation: Standardfolgen werden nicht mehr automatisch angelegt.",
-            "NRFRotation: Default sequences are no longer added automatically."))
+        print(tr(Brand.name .. ": Standardfolgen werden nicht mehr automatisch angelegt.",
+            Brand.name .. ": Default sequences are no longer added automatically."))
         return
     end
     NRF.char.rotationPresetsOff = nil
@@ -793,7 +794,7 @@ function NRF.ImportRotationPresets(option)
         end
     end
     local created, updated = refresh()
-    print(("NRFRotation: %s"):format(tr("Standardfolgen angelegt: ", "Defaults added: ") .. (created or 0)
+    print((Brand.name .. ": %s"):format(tr("Standardfolgen angelegt: ", "Defaults added: ") .. (created or 0)
         .. tr(", aktualisiert: ", ", updated: ") .. (updated or 0)))
 end
 end)
