@@ -10,6 +10,7 @@ WoW Retail und Forever in einem Addon. `NoRushFlow.toc` und `Bootstrap.lua` best
 ## Rotation
 
 - NRFRotation hat Vorrang vor dem eigenständigen BuddyRotation. Dessen Folgen werden einmal je Makroschlüssel kopiert, seine Daten nur gelesen. Die Addon-ID `BuddyRotation` sichert den Zugriff darauf.
+- NRFRotation ist in drei Module geteilt: `NRFRotationCompiler.lua` (Makro-Erzeuger, rein, ohne Spiel-API; `NRF.RotationCompiler.Compile`), `NRFRotationStore.lua` (Speicher, Migration) und `NRFRotation.lua` (Editor, Spiel-Adapter, Ausführung). Neue Makrologik gehört in den Erzeuger, mit Test in `tests/test_rotation_presets.lua`.
 - NRFRotation und `../BuddyRotation` sind bis auf die Namen gleich. Nach Änderungen an `NRFRotation*.lua`, `Shared/Aurora.lua` oder den Menü-`Style.lua` dort `python3 tools/sync.py` ausführen, Tests angleichen und beide prüfen.
 - Vorlagen (`Shared/Modules/NRFRotationPresets.lua`): kurze, mitlernende Standardfolgen. Wiederholbare Zauber, aktive Cooldowns und der Retail-Assistent sind eigene Schritte (der Assistent als zusätzliche `/cast`-Zeile nach `/click` löste im Spieltest nicht aus). Ziel-Opener und gespeicherte eigene Folgen erhalten.
 - Talentwechsel und neue Zauber aktualisieren nur verknüpfte Standardfolgen, im Kampf erst danach. Aktive Ersatzzauber anzeigen, den Grundzauber zum Auslösen behalten, passive Ersetzungen filtern. Heilfolge: freundliches Mouseover, dann freundliches Ziel, dann Spieler.

@@ -13,139 +13,9 @@ local EXTRA_ROW, EXTRA_MAX = 26, 6
 local loadedSteps -- the saved step list the open draft was copied from
 local leftPage, rightPage = 0, 0
 local draw
--- Rotations are stored per class and specialization in the account database, so every
--- character of the same class and spec shares them. The serial counter is per class because
--- character macros (NRFRotN) are shared by all specs of one character.
-local STORE_NONE = "none"
-local specKey, classStore, migrated
-
-local function currentClass()
-    local _, class = UnitClass("player")
-    return Bars.Text(class) and class or nil
-end
-
-local function currentSpec()
-    if Project.client == "Retail" then
-        local index = Bars.Call(GetSpecialization)
-        local id = Bars.Number(index) and Bars.Call(GetSpecializationInfo, index)
-        return Bars.Number(id) and id or STORE_NONE
-    end
-    local chosen = C_SpecializationInfo and Bars.Call(C_SpecializationInfo.GetSpecialization)
-    if not Bars.Number(chosen) and GetPrimaryTalentTree then chosen = Bars.Call(GetPrimaryTalentTree) end
-    if Bars.Number(chosen) and chosen > 0 then return chosen end
-    local best, tree = 0, STORE_NONE
-    if GetTalentTabInfo then
-        for index = 1, 3 do
-            local r = {Bars.Call(GetTalentTabInfo, index)}
-            local points = Bars.Text(r[1]) and r[3] or r[5]
-            if Bars.Number(points) and points > best then best, tree = points, index end
-        end
-    end
-    return tree
-end
-
-local function classData(class)
-    local root = NRF.db
-    root.rotationStore = type(root.rotationStore) == "table" and root.rotationStore or {}
-    local data = root.rotationStore[class]
-    if type(data) ~= "table" then
-        data = {serial = 0, specs = {}}
-        root.rotationStore[class] = data
-    end
-    data.specs = type(data.specs) == "table" and data.specs or {}
-    data.serial = type(data.serial) == "number" and data.serial or 0
-    return data
-end
-
-local function records()
-    local class = currentClass()
-    if not class or not NRF.db then return {} end
-    local data = classData(class)
-    specKey = specKey or currentSpec()
-    local list = data.specs[specKey]
-    if type(list) ~= "table" then
-        list = {}
-        data.specs[specKey] = list
-    end
-    return list, data
-end
-
-local function serial()
-    local _, data = records()
-    return data and data.serial or 0
-end
-
-local function setSerial(value)
-    local _, data = records()
-    if data then data.serial = value end
-end
-
-local function signatureOf(record)
-    local parts = {record.label or ""}
-    for _, step in ipairs(record.steps or {}) do
-        parts[#parts + 1] = (step.name or "") .. ":" .. (step.repeats or 1) .. (step.oncePerTarget and "o" or "")
-            .. (step.macro or "")
-    end
-    return table.concat(parts, "|")
-end
-
-local function cloneRecord(record)
-    if type(record) ~= "table" then return record end
-    local copy = {}
-    for key, value in pairs(record) do copy[key] = cloneRecord(value) end
-    return copy
-end
-
--- One-time move of the old per-character list into the store of the current class and spec.
--- The old list stays in the character data untouched, so nothing is lost; a later hand-off
--- from the standalone addon clears the flag and merges again without duplicates.
-local function migrateLegacy(final)
-    if migrated or not NRF.db or not NRF.char then return migrated end
-    local legacy = NRF.char.rotations
-    if type(legacy) ~= "table" or #legacy == 0 or NRF.char.rotationsMigrated then
-        migrated = true
-        return true
-    end
-    local class = currentClass()
-    if not class then return false end
-    local key = currentSpec()
-    if key == STORE_NONE and not final then return false end
-    specKey = key
-    local list, data = records()
-    local known, used, slots = {}, {}, {}
-    for _, record in ipairs(list) do
-        known[signatureOf(record) .. "#" .. tostring(record.key)] = true
-        used[record.key or ""] = true
-        if record.preset then slots[record.preset] = true end
-    end
-    for _, spec in pairs(data.specs) do
-        for _, record in ipairs(spec) do used[record.key or ""] = true end
-    end
-    data.serial = math.max(data.serial, NRF.char.rotationSerial or 0)
-    for _, record in ipairs(legacy) do
-        local sig = type(record) == "table" and type(record.steps) == "table" and signatureOf(record) .. "#" .. tostring(record.key)
-        -- Skip exact copies and unmodified defaults that this spec already regenerates itself.
-        local redundant = sig and (known[sig] or (record.preset and not record.presetCustom and slots[record.preset]))
-        if sig and not redundant then
-            local entry = cloneRecord(record)
-            if entry.preset and slots[entry.preset] then
-                entry.preset, entry.presetSig, entry.presetCustom = nil, nil, nil
-            end
-            if entry.preset then slots[entry.preset] = true end
-            if not entry.key or used[entry.key] then
-                -- Another character already used this macro name for a different sequence.
-                repeat data.serial = data.serial + 1 until not used["NRFRot" .. data.serial]
-                entry.key, entry.body = "NRFRot" .. data.serial, nil
-            end
-            used[entry.key] = true
-            known[sig] = true
-            list[#list + 1] = entry
-        end
-    end
-    NRF.char.rotationsMigrated = true
-    migrated = true
-    return true
-end
+local Compiler, Store = NRF.RotationCompiler, NRF.RotationStore
+local currentClass, currentSpec, records = Store.Class, Store.Spec, Store.Records
+local serial, setSerial, migrateLegacy = Store.Serial, Store.SetSerial, Store.Migrate
 
 function NRF.GetRotationSpells()
     local list, seen, byID = {}, {}, {}
@@ -319,8 +189,7 @@ local function start(index)
 end
 
 local runners = {}
-local questionIcon = 134400
-local tooltipLine = "#showtooltip\n"
+local questionIcon, tooltipLine = Compiler.QUESTION_ICON, Compiler.TOOLTIP_LINE
 local actionBars = {
     "ActionButton", "MultiBarBottomLeftButton", "MultiBarBottomRightButton",
     "MultiBarRightButton", "MultiBarLeftButton", "MultiBar5Button",
@@ -415,45 +284,9 @@ local function installRotationErrorFilter()
     end)
 end
 
-local function sequenceButtonName(key)
-    -- Established character macros still point at the original secure buttons.
-    local prefix = key:match("^NRFRot%d+$") and "NRFSequence" or "ForeverBuddySequence"
-    return prefix .. key
-end
+local sequenceButtonName = Compiler.ButtonName
 
-local function mouseoverOptions(steps, friendlyOnly)
-    local options = {}
-    local api = C_Spell
-    local helpful = api and api.IsSpellHelpful or IsHelpfulSpell
-    local harmful = api and api.IsSpellHarmful or IsHarmfulSpell
-    for i, step in ipairs(steps) do
-        if step.mouseover == true then
-            local help = not step.assistant and Bars.Call(helpful, step.name)
-            local harm = not friendlyOnly and (step.assistant or Bars.Call(harmful, step.name))
-            local condition = help and "[@mouseover,help,nodead]" or ""
-            if harm then condition = condition .. "[@mouseover,harm,nodead]" end
-            if condition ~= "" then options[i] = condition end
-        end
-    end
-    return options
-end
-
--- Channeled spells run only while no other line casts: every line of such a sequence gets [nochanneling],
--- so a key press during the channel does nothing instead of cancelling it. Known channels by spell ID cover
--- tooltips that are not loaded yet; the spell tooltip's "Channeled" cast line finds the rest.
-local CHANNELED = {[47540] = true, [15407] = true, [5143] = true, [257044] = true, [356995] = true, [113656] = true,
-    [64843] = true, [263165] = true, [205021] = true, [391528] = true, [48045] = true, [234153] = true,
-    [740] = true, [689] = true, [1120] = true, [755] = true, [10] = true, [5740] = true, [16914] = true,
-    [198590] = true, [212084] = true, [404977] = true, [443028] = true, [473728] = true, [51690] = true, [1261193] = true,
-    -- Forever ranks: a spell found by name carries the ID of the highest learned rank.
-    [17311] = true, [17312] = true, [17313] = true, [17314] = true, [18807] = true, [5144] = true, [5145] = true,
-    [8416] = true, [8417] = true, [10211] = true, [10212] = true, [25345] = true, [1240720] = true, [1240721] = true,
-    [1316995] = true, [699] = true, [709] = true, [7651] = true, [11699] = true, [11700] = true, [8288] = true,
-    [8289] = true, [11675] = true, [3698] = true, [3699] = true, [3700] = true, [11693] = true, [11694] = true,
-    [11695] = true, [5138] = true, [6226] = true, [11703] = true, [11704] = true, [6141] = true, [8427] = true,
-    [10185] = true, [10186] = true, [10187] = true, [6219] = true, [11677] = true, [11678] = true, [1949] = true,
-    [11683] = true, [11684] = true, [17401] = true, [17402] = true, [8918] = true, [9862] = true, [9863] = true,
-    [1510] = true, [14294] = true, [14295] = true, [605] = true, [10911] = true, [10912] = true, [12051] = true}
+-- Channeled spells (ID list in the compiler) run only while no other line casts; a spell tooltip's "Channeled" cast line finds the rest.
 local channelCache = {}
 local function isChanneled(name)
     if not Bars.Text(name) then return false end
@@ -462,7 +295,7 @@ local function isChanneled(name)
     local info = C_Spell and Bars.Call(C_Spell.GetSpellInfo, name)
     local id = Bars.Table(info) and Bars.Number(info.spellID) and info.spellID
     if not id then return false end
-    if CHANNELED[id] then channelCache[name] = true return true end
+    if Compiler.CHANNELED[id] then channelCache[name] = true return true end
     local word = _G.SPELL_CAST_CHANNELED
     local data = C_TooltipInfo and C_TooltipInfo.GetSpellByID and Bars.Call(C_TooltipInfo.GetSpellByID, id)
     local lines = Bars.Table(data) and Bars.Table(data.lines) and data.lines
@@ -480,46 +313,8 @@ local function isChanneled(name)
     return found
 end
 
--- "[a][b]" becomes "[a,nochanneling][b,nochanneling][nochanneling]" (the empty group keeps the default target).
-local function guarded(condition)
-    if condition == "" then return "[nochanneling]" end
-    return (condition:gsub("%]", ",nochanneling]")) .. "[nochanneling]"
-end
-
 -- The presets build macro blocks with these.
 NRF.BlockHelpers = {channeled = isChanneled}
-
-local function castSequence(steps, options, once, resetTarget, guard)
-    local names, condition = {}
-    for i, step in ipairs(steps) do
-        if (not not step.oncePerTarget) == once then
-            if step.assistant then
-                if not resetTarget then return end
-                return nil, tr("Einzeltasten-Assistent: Für gemischte Folgen Reset Aus oder Kampf wählen, ohne 1×/Ziel für den Assistenten.",
-                    "Single-Button Assistant: For mixed sequences, choose Off or Combat and leave once-per-target off for the assistant.")
-            end
-            local current = options[i] or ""
-            if condition and condition ~= current then
-                if not resetTarget then return end
-                return nil, once
-                    and tr("Bei 1×/Ziel brauchen alle Zauber dieselbe Zielbedingung.",
-                        "Once-per-target spells must share the same targeting condition.")
-                    or tr("Bei Zielwechsel brauchen alle wiederholten Zauber dieselbe Zielbedingung.",
-                        "With Target reset, repeating spells must share the same targeting condition.")
-            end
-            condition = current
-            for _ = 1, once and 1 or (step.repeats or 1) do
-                names[#names + 1] = step.castName or step.name
-            end
-        end
-    end
-    if #names == 0 or (not resetTarget and condition == "") then return end
-    if once then names[#names + 1] = "null" end
-    if guard then condition = guarded(condition) .. " "
-    elseif condition ~= "" then condition = condition .. "[] " end
-    local reset = resetTarget and "reset=target " or ""
-    return "/castsequence " .. condition .. reset .. table.concat(names, ", ")
-end
 
 -- Resolves IDs for macro lines on both clients, including Forever's ranked spells.
 local function macroSpellName(spellID)
@@ -530,21 +325,9 @@ local function macroSpellName(spellID)
     if Bars.Text(name) then return name end
 end
 
--- Spells placed on the ground (Retail totems such as Surging Totem, area spells, leaps). The sequence
--- button cannot place them (it shows the placement cursor), so they get an own line in the macro:
--- healing and support at the player's feet, damage at the mouse cursor. WoW's helpful/harmful check
--- does not classify ground spells, so the list says where each one goes.
-local GROUND_SPELLS = {
-    Retail = {
-        -- Metamorphosis (Havoc) transforms in place instead of leaping to the mouse.
-        player = {444995, 73920, 98008, 192077, 145205, 34861, 62618, 115315, 191427},
-        cursor = {192222, 192058, 61882, 43265, 190356, 2120, 5740, 204596, 32375, 30283, 1122, 152108,
-            113724, 6544, 189110, 187650, 1543},
-    },
-    Forever = {cursor = {10, 2120, 5740, 1510, 16914}},
-}
+-- Spells placed on the ground (list in the compiler): the sequence button cannot place them, so they get an own macro line.
 local groundIDs, groundNames, groundMissing = {}, {}, true
-for target, list in pairs(GROUND_SPELLS[Project.client] or {}) do
+for target, list in pairs(Compiler.GROUND_SPELLS[Project.client] or {}) do
     for _, spellID in ipairs(list) do groundIDs[spellID] = target end
 end
 
@@ -582,132 +365,27 @@ local function groundCastName(name)
     return name
 end
 
--- Macro line for a ground spell, once per target or fight: totems such as Surging Totem can be moved
--- again without a cooldown, and a plain /cast would take every press and stall the sequence.
-local function groundLine(name, condition, guard)
-    local combat = (condition or ""):find("^%[combat") and "combat," or ""
-    if guard then combat = combat .. "nochanneling," end
-    return "/castsequence [" .. combat .. "@" .. isGround(name) .. "] reset=target/combat "
-        .. groundCastName(name) .. ", null"
-end
-
-local function groundStep(step)
-    return not step.macro and not step.assistant and not step.oncePerTarget and isGround(step.castName or step.name)
-end
-
--- Spell names for priority lines (cooldowns) cast before the sequence step on every press.
+-- Spell names of priority (cooldown) IDs for the editor preview.
 local function priorityNames(spellIDs)
     local names = {}
-    for _, spellID in ipairs(Bars.Table(spellIDs) and spellIDs or {}) do
+    for _, spellID in ipairs(type(spellIDs) == "table" and spellIDs or {}) do
         names[#names + 1] = macroSpellName(spellID)
     end
     return names
 end
 
--- A step may be a whole macro block (several /cast lines, tried top to bottom on one press). Such a sequence
--- consists of its button only: every condition lives inside the blocks.
-local function hasBlocks(steps)
-    for _, step in ipairs(steps) do if step.macro then return true end end
-    return false
-end
-
-local function launcher(record, options)
-    local key, steps, mode = record.key, record.steps, record.resetMode
-    if hasBlocks(steps) then
-        local lines = {}
-        if record.attack == "melee" then lines[1] = "/startattack [harm,nodead]" end
-        lines[#lines + 1] = "/click " .. sequenceButtonName(key)
-        return "/nq\n" .. table.concat(lines, "\n")
-    end
-    local fallback = macroSpellName(record.fallback)
-    local priority = priorityNames(record.priority)
-    -- A channeled spell anywhere in the sequence, its cooldowns or the fallback guards all lines.
-    local guard = isChanneled(fallback)
-    for _, name in ipairs(priority) do guard = guard or isChanneled(name) end
-    for _, step in ipairs(steps) do guard = guard or (not step.assistant and not step.macro and isChanneled(step.castName or step.name)) end
-    local nc = guard and "nochanneling" or nil
-    local opening, problem = castSequence(steps, options, true, true, guard)
-    if problem then return nil, problem end
-    local lines = {}
-    if record.attack == "melee" then
-        lines[1] = "/startattack [harm,nodead]"
-    elseif record.attack == "ranged" then
-        local autoShot = macroSpellName(75)
-        if autoShot then lines[1] = "/cast [harm,nodead" .. (nc and ",nochanneling" or "") .. "] !" .. autoShot end
-    end
-    if opening then lines[#lines + 1] = opening end
-    -- Cooldowns first: a ready one takes the global cooldown, otherwise the line fails quietly.
-    local first, count = #lines + 1, 0
-    local priorityCondition = record.combatPriority and "[combat,harm,nodead" .. (nc and ",nochanneling" or "") .. "] "
-        or nc and "[nochanneling] " or ""
-    for _, name in ipairs(priority) do
-        lines[#lines + 1] = isGround(name) and groundLine(name, priorityCondition, guard)
-            or "/cast " .. priorityCondition .. name
-        count = count + 1
-    end
-    -- Ground steps leave the sequence and get their own line, cast whenever they are ready.
-    local rest, restOptions = {}, {}
-    local placed = {}
-    for _, name in ipairs(priority) do placed[name] = true end
-    for i, step in ipairs(steps) do
-        if groundStep(step) then
-            local name = step.castName or step.name
-            if not placed[name] then
-                placed[name] = true
-                lines[#lines + 1] = groundLine(name, nil, guard)
-                count = count + 1
-            end
-        else
-            rest[#rest + 1] = step
-            restOptions[#rest] = options[i]
-        end
-    end
-    steps, options = rest, restOptions
-    local cycle
-    if #steps == 1 and steps[1].assistant then
-        local condition = guard and guarded(options[1] or "") .. " " or options[1] and options[1] .. "[] " or ""
-        cycle = "/cast " .. condition .. steps[1].name
-    elseif mode == "target" then
-        cycle, problem = castSequence(steps, options, false, true, guard)
-        if problem then return nil, problem end
-    elseif mode == "none" then
-        -- A shared mouseover condition lets WoW advance only after each successful cast.
-        cycle = castSequence(steps, options, false, false, guard)
-        if cycle and #cycle + (opening and #opening + 1 or 0) > 255 then cycle = nil end
-    end
-    if cycle then
-        lines[#lines + 1] = cycle
-    elseif mode ~= "target" then
-        for _, step in ipairs(steps) do
-            if not step.oncePerTarget then
-                lines[#lines + 1] = "/click " .. (guard and "[nochanneling] " or "") .. sequenceButtonName(key)
-                break
-            end
-        end
-    end
-    if fallback and #lines > 0 then
-        local condition = record.combatPriority and "[harm,nodead" .. (nc and ",nochanneling" or "") .. "] "
-            or nc and "[nochanneling] " or ""
-        lines[#lines + 1] = isGround(fallback) and groundLine(fallback, condition, guard) or "/cast " .. condition .. fallback
-    end
-    local body = table.concat(lines,"\n")
-    -- Priority lines need the quiet prefix; drop the last ones until the macro fits.
-    while count > 0 and #body + 4 > 255 do
-        table.remove(lines, first + count - 1)
-        count = count - 1
-        body = table.concat(lines,"\n")
-    end
-    -- Leave room for existing sequences that already reach the macro limit.
-    local quietBody = "/nq\n"..body
-    if #quietBody<=255 then body=quietBody end
-    if #body>255 then
-        return nil,tr("Folge zu lang für ein Makro.", "Sequence exceeds the macro length limit.")
-    end
-    if count == 0 and (opening or cycle) and #body + #tooltipLine <= 255 then
-        body = tooltipLine .. body
-    end
-    return body
-end
+-- What the compiler needs from the client.
+local game = {
+    tr = tr, channeled = isChanneled, spellName = macroSpellName, ground = isGround, groundCastName = groundCastName,
+    helpful = function(name)
+        local api = C_Spell
+        return Bars.Call(api and api.IsSpellHelpful or IsHelpfulSpell, name)
+    end,
+    harmful = function(name)
+        local api = C_Spell
+        return Bars.Call(api and api.IsSpellHarmful or IsHarmfulSpell, name)
+    end,
+}
 
 -- WoW does not run a button's macro block when another macro clicks it. For block sequences the keys of the
 -- action bar slots that hold the sequence's macro are therefore bound straight to its button; the macro stays
@@ -721,9 +399,9 @@ local warnedKeys = {}
 
 local function bindBlockKeys()
     if InCombatLockdown() or not (SetOverrideBindingClick and GetBindingKey and RegisterStateDriver) then return end
-    local wanted, signature, seen, missing = {}, {}, {}, {}
+    local found = {}
     local getText = C_ActionBar and C_ActionBar.GetActionText or GetActionText
-    -- Every action button holding a block macro, with the binding commands that press it.
+    -- Every action button holding a block macro, with the keys of the binding commands that press it.
     local function visit(button, ...)
         if type(button) ~= "table" then return end
         local action = button._state_action or button.action
@@ -731,18 +409,12 @@ local function bindBlockKeys()
         local name = Bars.Number(action) and Bars.Call(getText, action)
         local runner = Bars.Text(name) and runners[name]
         if not (runner and runner.usesBlocks) then return end
-        if missing[name] == nil then missing[name] = true end
+        local keys = {}
         for index = 1, select("#", ...) do
             local command = select(index, ...)
-            for _, key in ipairs(command and {Bars.Call(GetBindingKey, command)} or {}) do
-                missing[name] = false
-                if not seen[key] then
-                    seen[key] = true
-                    wanted[#wanted + 1] = {key = key, button = sequenceButtonName(name)}
-                    signature[#signature + 1] = key .. "=" .. name
-                end
-            end
+            for _, key in ipairs(command and {Bars.Call(GetBindingKey, command)} or {}) do keys[#keys + 1] = key end
         end
+        found[#found + 1] = {name = name, keys = keys}
     end
     for prefix, command in pairs(barCommands) do
         for slot = 1, 12 do visit(_G[prefix .. slot], command .. slot) end
@@ -759,16 +431,16 @@ local function bindBlockKeys()
             if button then visit(button, button.keyBoundTarget) end
         end
     end
+    local plan = Compiler.BindingPlan(found)
+    local wanted, signature = plan.wanted, plan.signature
     -- Say once per sequence when its macro sits on a bar but no key could be found for it.
-    for name, without in pairs(missing) do
-        if without and not warnedKeys[name] then
+    for _, name in ipairs(plan.unbound) do
+        if not warnedKeys[name] then
             warnedKeys[name] = true
             print("NRFRotation: " .. tr("Keine Taste für " .. name .. " gefunden. Belege den Leistenplatz mit einer Taste; ein Mausklick auf das Makro zaubert nicht.",
                 "No key found for " .. name .. ". Bind a key to its action bar slot; clicking the macro with the mouse casts nothing."))
         end
     end
-    table.sort(signature)
-    signature = table.concat(signature, ";")
     -- Setting a binding raises UPDATE_BINDINGS itself: act only on a change.
     if signature == (boundKeys or "") then return end
     boundKeys = signature
@@ -811,7 +483,7 @@ local function watchBlockKeys()
     events:SetScript("OnEvent", queueKeyBinding)
 end
 
-local function configure(key, steps, mode, options, friendlyOnly)
+local function configure(key, plan, mode, friendlyOnly)
     local runner = runners[key]
     if not runner then
         runner = CreateFrame("Button",sequenceButtonName(key),UIParent,"SecureActionButtonTemplate,SecureHandlerStateTemplate")
@@ -856,18 +528,12 @@ local function configure(key, steps, mode, options, friendlyOnly)
     end
     runner:SetAttribute("resetCombat",mode=="combat")
     runner:SetAttribute("friendlyOnly", friendlyOnly)
-    runner.rotationIcons = {}
-    local count=0
-    for i,step in ipairs(steps) do
-        if not step.oncePerTarget and not groundStep(step) then
-            for attempt=1,step.repeats or 1 do
-                count=count+1
-                runner:SetAttribute("step"..count,step.assistant or step.castName or step.name)
-                runner:SetAttribute("mouseover"..count,options[i])
-                runner:SetAttribute("block"..count,step.macro)
-                runner.rotationIcons[count] = step.icon or questionIcon
-            end
-        end
+    runner.rotationIcons = plan.icons
+    local count = plan.count
+    for n = 1, count do
+        runner:SetAttribute("step"..n, plan.spells[n])
+        runner:SetAttribute("mouseover"..n, plan.mouseovers[n])
+        runner:SetAttribute("block"..n, plan.blocks[n])
     end
     runner:SetAttribute("count",count)
     -- Blocks of an earlier version of this sequence must not survive behind the new steps.
@@ -887,17 +553,13 @@ local function macroBody(index)
 end
 
 local function applySequence(record, body, options)
-    local key, steps, mode = record.key, record.steps, record.resetMode
-    local friendlyOnly = record.preset == "heal" and not record.presetCustom
-    if not body then
-        options = mouseoverOptions(steps, friendlyOnly)
-        local problem
-        body, problem = launcher(record, options)
-        if not body then return nil, problem end
-    end
+    local key, steps = record.key, record.steps
+    local plan, problem = Compiler.Compile(record, {game = game, body = body, mouseover = options})
+    if not plan then return nil, problem end
+    body = plan.body
     -- Existing action-bar macros must have a live target even before the
     -- character macro list is available during login.
-    if mode~="target" then configure(key,steps,mode,options,friendlyOnly) end
+    if plan.runner then configure(key, plan.runner, record.resetMode, plan.friendlyOnly) end
     local index, scope = Bars.MacroLookup(key)
     local dynamic = body:sub(1, #tooltipLine) == tooltipLine
     local icon = dynamic and questionIcon or steps[1].icon or questionIcon
@@ -956,11 +618,11 @@ local function save()
             if scope == "api" or not scope then return hint:SetText("Macro API?") end
         until scope == "missing"
     end
-    local options = mouseoverOptions(draft)
+    local options = Compiler.MouseoverOptions(draft, nil, game)
     local record = {label=label,steps=draft,key=key,resetMode=resetMode,body=old and old.body,
         fallback=old and old.fallback,priority=old and old.priority,attack=old and old.attack,
         combatPriority=old and old.combatPriority}
-    local body, problem = launcher(record, options)
+    local body, problem = Compiler.Launcher(record, options, game)
     if not body then
         hint:SetText(problem)
         return
@@ -997,7 +659,7 @@ local function requestDelete()
                     return
                 end
             end
-            configure(target.key,{},nil,{})
+            configure(target.key, Compiler.RunnerPlan({}, {}), nil)
             table.remove(records(),editing)
             editing,draft,leftPage=nil,nil,0
             draw()
@@ -1956,14 +1618,14 @@ function NRF.InitializeRotation()
     end
     local pendingRestore=InCombatLockdown()
     if not pendingRestore then installRotationErrorFilter() end
-    specKey=currentSpec()
+    Store.SetSpecKey(currentSpec())
     migrateLegacy(false)
     watchBlockKeys()
     restoreSequences()
     -- Bundled defaults per class and spec (NRFRotationPresets.lua).
     if NRF.StartRotationPresets then
         NRF.StartRotationPresets({records=records, sync=sync, serial=serial, setSerial=setSerial,
-            ready=function() return migrated == true end})
+            ready=function() return Store.Migrated() == true end})
     end
     attachBooks()
     if hooksecurefunc and ShowUIPanel then
@@ -2046,11 +1708,11 @@ function NRF.InitializeRotation()
     -- Switching specialization switches to that spec's shared list.
     local function checkSpec(final)
         local key=currentSpec()
-        local changed=key~=specKey
-        if changed then specKey=key end
-        local wasReady=migrated
+        local changed=key~=Store.SpecKey()
+        if changed then Store.SetSpecKey(key) end
+        local wasReady=Store.Migrated()
         migrateLegacy(final)
-        if not changed and wasReady==migrated then return end
+        if not changed and wasReady==Store.Migrated() then return end
         draft,editing,leftPage=nil,nil,0
         if InCombatLockdown() then pendingRestore=true
         else restoreSequences() end

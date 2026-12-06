@@ -544,4 +544,83 @@ do
     assert(stored[1] and #stored[1].steps >= 1)
     for _, step in ipairs(stored[1].steps) do assert(step.macro == nil, "Forever step is a block") end
 end
+-- Macro compiler: pure, so it runs without any client stub. The game table answers the client questions.
+do
+    local NRF = {}
+    local compilerChunk = assert(loadfile("Shared/Modules/NRFRotationCompiler.lua"))
+    local register
+    compilerChunk("NoRushFlow", {Register = function(_, _, fn) register = fn end})
+    register("NoRushFlow", NRF)
+    local Compiler = NRF.RotationCompiler
+    assert(Compiler and Compiler.Compile and Compiler.BindingPlan and Compiler.RunnerPlan)
+    local function step(name, extra)
+        local s = {name = name, icon = name .. ".tga"}
+        for k, v in pairs(extra or {}) do s[k] = v end
+        return s
+    end
+    local names = {[75] = "Autoschuss", [100] = "Schlag", [200] = "Fallback"}
+    local game = {
+        spellName = function(id) return names[id] end,
+        channeled = function(name) return name == "Kanal" end,
+        ground = function(name) return name == "Boden" and "cursor" or nil end,
+        helpful = function(name) return name == "Heilen" end,
+        harmful = function(name) return name == "Feuerball" end,
+    }
+    local function compile(record, extra)
+        local options = {game = game}
+        for k, v in pairs(extra or {}) do options[k] = v end
+        return Compiler.Compile(record, options)
+    end
+
+    -- Button names keep both families.
+    assert(Compiler.ButtonName("NRFRot3") == "NRFSequenceNRFRot3")
+    assert(Compiler.ButtonName("BuddyRot3") == "ForeverBuddySequenceBuddyRot3")
+
+    -- Plain cycle: no reset, no shared condition: the sequence button runs it, the macro clicks it.
+    local plan = compile({key = "NRFRot1", resetMode = "none", steps = {step("Feuerball"), step("Frostblitz", {repeats = 2})}})
+    assert(plan.body == "/nq\n/click NRFSequenceNRFRot1", plan.body)
+    assert(plan.runner.count == 3 and plan.runner.spells[3] == "Frostblitz" and plan.runner.icons[1] == "Feuerball.tga")
+
+    -- Mouseover on a harmful spell gives a shared condition: the whole cycle fits one castsequence.
+    plan = compile({key = "NRFRot2", resetMode = "none",
+        steps = {step("Feuerball", {mouseover = true}), step("Frostblitz", {mouseover = true})}})
+    assert(plan.mouseover[1] == "[@mouseover,harm,nodead]" and plan.mouseover[2] == nil)
+    -- Target reset, once-per-target opener, cooldown, fallback and melee auto attack.
+    plan = compile({key = "NRFRot3", resetMode = "target", attack = "melee", priority = {100}, fallback = 200,
+        steps = {step("Opener", {oncePerTarget = true}), step("Schlag", {repeats = 2})}})
+    assert(plan.runner == nil)
+    assert(plan.body:find("/castsequence reset=target Schlag, Schlag", 1, true), plan.body)
+    assert(plan.body:find("/startattack [harm,nodead]", 1, true) and plan.body:find("/cast Fallback", 1, true), plan.body)
+    -- Channeled spell guards every line; ground spell gets its own line at the cursor.
+    plan = compile({key = "NRFRot4", resetMode = "none", steps = {step("Kanal"), step("Boden")}})
+    assert(plan.body:find("[nochanneling]", 1, true), plan.body)
+    assert(plan.body:find("/castsequence [nochanneling,@cursor] reset=target/combat Boden, null", 1, true), plan.body)
+    assert(plan.runner.count == 1 and plan.runner.spells[1] == "Kanal")
+    -- Block sequences are their button only; the runner carries the blocks.
+    plan = compile({key = "BuddyRot5", resetMode = "none", attack = "melee",
+        steps = {step("Block1", {macro = "/cast A"}), step("Block2", {macro = "/cast B"})}})
+    assert(plan.body == "/nq\n/startattack [harm,nodead]\n/click ForeverBuddySequenceBuddyRot5", plan.body)
+    assert(plan.runner.blocks[2] == "/cast B")
+    -- Healing defaults only target friends.
+    plan = compile({key = "NRFRot6", resetMode = "none", preset = "heal", steps = {step("Heilen", {mouseover = true})}})
+    assert(plan.friendlyOnly and plan.mouseover[1] == "[@mouseover,help,nodead]")
+    -- A given body is kept; the compiler does not look at the game again for it.
+    plan = compile({key = "NRFRot7", resetMode = "combat", steps = {step("Schlag")}}, {body = "/nq\n/click X", mouseover = {}})
+    assert(plan.body == "/nq\n/click X" and plan.runner.count == 1)
+    -- Problems come back as text in the client language.
+    local record = {key = "NRFRot8", resetMode = "target", steps = {step("Feuerball", {mouseover = true}), step("Schlag")}}
+    local body, problem = Compiler.Compile(record, {game = {tr = function(de) return de end, harmful = game.harmful}})
+    assert(body == nil and problem:find("Zielbedingung", 1, true), tostring(problem))
+    local long = {}
+    for i = 1, 40 do long[i] = step("Zauber mit langem Namen Nummer " .. i, {repeats = 2}) end
+    body, problem = Compiler.Compile({key = "NRFRot9", resetMode = "target", steps = long}, {game = game})
+    assert(body == nil and problem, "long sequence")
+
+    -- Key bindings: one entry per key, unbound macros reported once.
+    local keys = Compiler.BindingPlan({
+        {name = "NRFRot1", keys = {"1", "NUMPAD1"}}, {name = "NRFRot1", keys = {"1"}},
+        {name = "BuddyRot2", keys = {}}, {name = "BuddyRot2", keys = {}}})
+    assert(#keys.wanted == 2 and keys.wanted[1].key == "1" and keys.wanted[1].button == "NRFSequenceNRFRot1")
+    assert(keys.signature == "1=NRFRot1;NUMPAD1=NRFRot1" and #keys.unbound == 1 and keys.unbound[1] == "BuddyRot2")
+end
 print("rotation presets ok")
