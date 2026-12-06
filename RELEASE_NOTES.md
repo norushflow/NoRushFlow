@@ -1,25 +1,45 @@
-# NoRushFlow 1.2.0-beta.3
+# NoRushFlow 1.2.0
 
-All of the following is new since beta.2; everything from beta.2 stays.
+Rotation (Retail):
 
-Retail and Forever:
+- New default rotations for all 40 specs as macro blocks (damage, tank, healing): one key press on the action bar slot holding the rotation macro casts the next block. The key binding is set up automatically.
+- Some presets use the one-button assistant where it is stronger (for example Shadow, Fire, Demonology).
+- The rotation editor shows every spell of each block and keeps your own sequences when you switch presets.
+- Evoker: empower spells are included.
 
-- Rotation: the macro compiler and the sequence store are separate modules, outdated add-on macros (NRFRot/BuddyRot only) are rewritten once on load. Behavior stays the same.
-- Shared modules for Transmog, Characters (filter, sort, item level), the setup display rules, the start-up detection and the ring menu. Fewer copies between the two clients.
-- Old add-on commands are gone: only `/nrf` remains. Data of the old add-ons is still imported.
-- Ring menu: the **Macros** entry opens the macro window; cooldown swirls with remaining time on the ring icons (spells, items, toys, housing teleport).
-- Item level of the characters is recorded and kept correctly.
+Ring menu:
 
-Retail:
+- New **Teleport home** entry (Retail); inside the housing zone the same entry returns you.
+- New **Macros** entry opens the macro window.
+- New cooldown swirls with remaining time on the ring icons (spells, items, toys, housing teleport), Retail and Forever.
 
-- The bag bar at the bottom right can be hidden (menu › UI options, on by default). The bags still open with B.
-- Ring menu: a **Teleport home** entry; inside the housing zone the same entry returns you.
+Languages:
+
+- All WoW languages: French, Spanish (Spain and Mexico), Italian, Brazilian Portuguese, Russian, Korean, Simplified and Traditional Chinese. The translations were reviewed with ChatGPT.
+
+Menus and windows:
+
+- Windows and buttons adapt to long texts (smaller button font, wider labels, wrapped checkboxes).
+- The bag bar at the bottom right can be hidden (Retail, menu › UI options, on by default). Bags still open with B.
+
+Talking head (Retail):
+
+- Only the spoken text line with a shadow, without box, frame or portrait; the voice-over keeps playing. `/nrfkopf` shows a test line.
+
+Characters:
+
+- The item level in the character list is recorded and kept correctly.
+
+Other:
+
+- The old add-on commands (`/ab`, `/fb` and so on) are gone; only `/nrf` remains. Data of the old add-ons is still imported.
+- New: `/nrf taint` switches Blizzard's taint log on for developers, `/nrf taint off` switches it off.
+- Outdated rotation macros are rewritten once on load.
 
 ## Known limitations
 
-- Beta: Demon Hunter Havoc and Vengeance are still in progress; level-90 retests (Rogue, Monk, Evoker, Demon Hunter) are pending.
-- Some Forever functions are not yet tested in game: Transmog, the menu after the command cleanup, setup, ring (including cooldowns), start-up and the rotation brand values.
-- Translations are machine-assisted and under review; wording may still change.
+- Not all level-90 classes (Rogue, Monk, Evoker, Demon Hunter) are tested yet.
+- Demon Hunter Havoc and Vengeance are still in progress.
 - Casting works by key press only; a mouse click on the macro casts nothing.
 - Action bar add-ons other than Blizzard's are used at your own risk: Bartender4, Dominos and ElvUI are untested, Ellesmere UI is not supported.
-- Evoker empower spells are untested; some spell IDs are not yet verified against the client.
+- Evoker empower spells and shapeshifting in combat are untested; some spell IDs are not yet verified against the client.
