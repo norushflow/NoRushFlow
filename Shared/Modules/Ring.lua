@@ -92,6 +92,17 @@ for _, info in ipairs(SYSTEM) do SYSTEM_BY_ID[info.id] = info end
 
 -- The player's house for the teleport entry, set by the PLAYER_HOUSE_LIST_UPDATED handler below.
 local house
+-- Housing neighborhood maps (Horde and Alliance), as Zygor's LibRover uses them to tell when the
+-- player is in the housing zone; inside a house or plot C_Housing answers directly.
+local HOUSING_MAPS = {[2351] = true, [2352] = true}
+local function inHousing()
+    if type(C_Housing) == "table" and type(C_Housing.IsInsideHouseOrPlot) == "function" then
+        local ok, inside = pcall(C_Housing.IsInsideHouseOrPlot)
+        if ok and inside == true then return true end
+    end
+    local map = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+    return type(map) == "number" and HOUSING_MAPS[map] == true
+end
 
 local function resolve(path)
     local value = _G
@@ -191,6 +202,10 @@ local function describe(entry)
     elseif entry.kind == "system" then
         local info = SYSTEM_BY_ID[entry.id]
         if info then name, icon = info.name, info.icon end
+        -- Inside the housing zone the entry brings the player back.
+        if info and info.house and RETAIL and house and inHousing() then
+            name = _G.HOUSING_DASHBOARD_RETURN or tr("Zurückkehren", "Return")
+        end
     end
     return name or entry.name or tostring(entry.id or "?"), icon or QUESTION
 end
@@ -227,7 +242,10 @@ local function action(entry)
         local info = SYSTEM_BY_ID[entry.id]
         if info and info.house then
             -- The secure type needs three attributes; the snippet copies the other two by slice.
-            if systemAvailable(info) then
+            if systemAvailable(info) and inHousing() then
+                -- Both addons that use it press a secure "returnhome" button without attributes.
+                return "returnhome", "nrf-return", true
+            elseif systemAvailable(info) then
                 return "teleporthome", "house-guid", house.houseGUID,
                     {["nrf-hn"] = house.neighborhoodGUID, ["nrf-hp"] = house.plotID}
             end
@@ -1018,6 +1036,9 @@ function NRF.LoadRings()
     events:RegisterEvent("PLAYER_REGEN_ENABLED")
     events:RegisterEvent("SPELLS_CHANGED")
     if RETAIL then
+        -- Teleport or return depends on where the player is.
+        events:RegisterEvent("PLAYER_ENTERING_WORLD")
+        events:RegisterEvent("ZONE_CHANGED_NEW_AREA")
         -- Housing exists only on Retail; the event is registered only if this client knows it.
         local valid = not (C_EventUtils and C_EventUtils.IsEventValid) or C_EventUtils.IsEventValid("PLAYER_HOUSE_LIST_UPDATED")
         if valid and C_Housing and C_Housing.GetPlayerOwnedHouses then

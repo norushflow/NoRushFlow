@@ -1,4 +1,5 @@
 -- Ring menu: storage, secure attributes and the restricted selection snippet (Retail and Forever).
+local env_map = 1
 local function run(client)
     local frames, wraps, hooks = {}, {}, {}
     local function frame(name)
@@ -36,10 +37,12 @@ local function run(client)
         SlashCmdList = {},
         C_Housing = {
             GetPlayerOwnedHouses = function() end,
+            IsInsideHouseOrPlot = function() return false end,
             DoesFactionMatchNeighborhood = function(guid) return guid == "hood-mine" end,
         },
         ToggleAllBags = function() end,
         C_AddOns = {LoadAddOn = function() end},
+        C_Map = {GetBestMapForUnit = function() return env_map end},
         LFDMicroButton = {},
         KeybindFrames_InQuickKeybindMode = function() return false end,
         ToggleGroupFinderFrame = function() end,
@@ -115,6 +118,15 @@ local function run(client)
         assert(attrs["nrf-k" .. slice] == "house-guid" and attrs["nrf-v" .. slice] == "h1")
         assert(attrs["nrf-hn" .. slice] == "hood-mine" and attrs["nrf-hp" .. slice] == 7)
         expected = slice
+        -- In the housing zone the same slice returns instead; the zone events refresh it.
+        assert(events.events.ZONE_CHANGED_NEW_AREA and events.events.PLAYER_ENTERING_WORLD)
+        env_map = 2352
+        events.OnEvent(events, "ZONE_CHANGED_NEW_AREA")
+        assert(attrs["nrf-t" .. slice] == "returnhome" and attrs["nrf-k" .. slice] == "nrf-return")
+        assert(attrs["nrf-n"] == slice and attrs["nrf-hn" .. slice] == nil)
+        env_map = 1
+        events.OnEvent(events, "ZONE_CHANGED_NEW_AREA")
+        assert(attrs["nrf-t" .. slice] == "teleporthome" and attrs["nrf-v" .. slice] == "h1")
     end
     assert(env["BINDING_NAME_CLICK NoRushFlowRing1:LeftButton"] == "Ring 1: Kampf")
 
