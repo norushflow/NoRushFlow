@@ -205,20 +205,37 @@ local function isNew(item)
 end
 
 -- ---------------- Window ----------------
-local TILE, GAP, COLUMNS = 37, 3, 10
+local TILE, GAP, COLUMNS = 37, 3, 12
+
 local PAD, TOP, BOTTOM, HEADER_H = 12, 56, 28, 18
+local MAX_COLUMNS = 30
+-- The window starts 12 tiles wide. Big contents (bank, warband bank) get more columns instead of a
+-- window taller than the screen; it grows to the left because its bottom right corner is the anchor.
+local function pickColumns(sections)
+    local limit = (UIParent and UIParent:GetHeight() or 900) * 0.8 - TOP - BOTTOM
+    for columns = COLUMNS, MAX_COLUMNS do
+        local _, headerRows, rows = Layout.Grid(sections, columns)
+        local isHeader = {}
+        for _, h in ipairs(headerRows) do isHeader[h.row] = true end
+        local height = 0
+        for row = 1, rows do height = height + (isHeader[row] and HEADER_H or (TILE + GAP)) end
+        if height <= limit or columns == MAX_COLUMNS then return columns end
+    end
+    return COLUMNS
+end
 local calm
 local win, content, search, moneyText, freeText, tabs
 local bagFrames, buttons, headers = {}, {}, {}
 local query, lastSignature, dirty, refreshQueued, laidOut = "", nil, false, false, false
 local lastToggle, closingBlizzard, settlePending, holdFrames = 0, false, false, false
-local VIEW_NAMES = {chars = de and "Charaktere" or "Characters", bags = de and "Taschen" or "Bags", bank = "Bank", warband = de and "Kriegsmeute" or "Warband"}
+local VIEW_NAMES = {guild = de and "Gildenbank" or "Guild Bank", chars = de and "Charaktere" or "Characters", bags = de and "Taschen" or "Bags", bank = "Bank", warband = de and "Kriegsmeute" or "Warband"}
 local setView
 
 local function updateTabs()
     if not tabs then return end
     for name, tab in pairs(tabs) do
-        tab:SetShown(name == "bags" or name == "chars" or bankOpen)
+        tab:SetShown(name == "bags" or name == "chars" or (name == "guild" and guildOpen)
+            or ((name == "bank" or name == "warband") and bankOpen))
         if tab.SetEnabled then tab:SetEnabled(name ~= view and not (name == "chars" and view:sub(1, 5) == "char:")) end
     end
 end
@@ -334,14 +351,27 @@ local function offlineButton(i)
         b.count = b:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
         b.count:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
         b:SetScript("OnEnter", function(self)
-            if not self.itemID then return end
+            if not self.itemID or self.itemID == 0 then return end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             pcall(function()
-                if self.link then GameTooltip:SetHyperlink(self.link) else GameTooltip:SetItemByID(self.itemID) end
+                if self.gtab then GameTooltip:SetGuildBankItem(self.gtab, self.gslot)
+                elseif self.link then GameTooltip:SetHyperlink(self.link)
+                else GameTooltip:SetItemByID(self.itemID) end
             end)
             GameTooltip:Show()
         end)
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        -- Guild bank tiles act on the real slot; Blizzard's functions do the picking up and storing.
+        b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        b:RegisterForDrag("LeftButton")
+        local function pick(self, mouse)
+            if not self.gtab then return end
+            if mouse == "RightButton" and self.itemID ~= 0 then AutoStoreGuildBankItem(self.gtab, self.gslot)
+            else PickupGuildBankItem(self.gtab, self.gslot) end
+        end
+        b:SetScript("OnClick", pick)
+        b:SetScript("OnDragStart", function(self) pick(self, "LeftButton") end)
+        b:SetScript("OnReceiveDrag", function(self) pick(self, "LeftButton") end)
         offline[i] = b
     end
     return b
@@ -353,11 +383,17 @@ local function hideTiles()
     for _, h in pairs(headers) do h:Hide() end
 end
 
-local function relayoutOffline(key)
+local guildOpen = false
+
+-- Draws plain buttons for a list of entries. opts: merge, free (an empty slot tile), left, right.
+local function drawPlain(entries, opts)
     hideTiles()
-    local entries = store:CharacterItems(key)
-    local sections = Layout.Build(entries, {info = info, overrides = db.overrides, query = query, merge = true})
-    local tiles, headerRows, rows = Layout.Grid(sections, COLUMNS)
+    local sections = Layout.Build(entries, {info = info, overrides = db.overrides, query = query, merge = opts.merge})
+    if opts.free and query == "" then
+        sections[#sections + 1] = {category = "free", items = {{id = 0, gtab = opts.free.gtab, gslot = opts.free.gslot}}}
+    end
+    local columns = pickColumns(sections)
+    local tiles, headerRows, rows = Layout.Grid(sections, columns)
     local isHeader = {}
     for _, h in ipairs(headerRows) do isHeader[h.row] = true end
     local y, rowY = 0, {}
@@ -370,7 +406,7 @@ local function relayoutOffline(key)
         local text = header(i)
         text:ClearAllPoints()
         text:SetPoint("TOPLEFT", content, "TOPLEFT", 2, -rowY[h.row] - 2)
-        text:SetText((CATEGORY_NAMES[section.category] or "") .. " " .. #section.items)
+        text:SetText(CATEGORY_NAMES[section.category] and (CATEGORY_NAMES[section.category] .. " " .. #section.items) or TEXT.free)
         text:Show()
     end
     for i, tile in ipairs(tiles) do
@@ -378,17 +414,63 @@ local function relayoutOffline(key)
         local b = offlineButton(i)
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", content, "TOPLEFT", (tile.col - 1) * (TILE + GAP), -rowY[tile.row])
-        b.itemID, b.link = item.id, item.link
-        b.icon:SetTexture(C_Item.GetItemIconByID and C_Item.GetItemIconByID(item.id) or 134400)
-        b.count:SetText(item.count > 1 and item.count or "")
-        setItemLevel(b, item.link, item.quality)
+        b.itemID, b.link, b.gtab, b.gslot = item.id, item.link, item.gtab, item.gslot
+        if item.id == 0 then
+            b.icon:SetTexture(nil)
+            b.count:SetText("")
+            setItemLevel(b, nil)
+        else
+            b.icon:SetTexture(C_Item.GetItemIconByID and C_Item.GetItemIconByID(item.id) or 134400)
+            b.count:SetText(item.count > 1 and item.count or "")
+            setItemLevel(b, item.link, item.quality)
+        end
         b:Show()
     end
-    win:SetSize(COLUMNS * (TILE + GAP) - GAP + PAD * 2, TOP + math.max(y, TILE) + BOTTOM)
+    win:SetSize(columns * (TILE + GAP) - GAP + PAD * 2, TOP + math.max(y, TILE) + BOTTOM)
     laidOut = true
+    freeText:SetText(opts.left or "")
+    moneyText:SetText(opts.right or "")
+end
+
+local function relayoutOffline(key)
     local rec = store.db.chars[key]
-    freeText:SetText(rec and rec.name or key)
-    moneyText:SetText(rec and rec.money and coinText(rec.money) or "")
+    drawPlain(store:CharacterItems(key), {merge = true, left = rec and rec.name or key,
+        right = rec and rec.money and coinText(rec.money) or ""})
+end
+
+-- Guild bank: every viewable tab; the contents arrive through GUILDBANKBAGSLOTS_CHANGED.
+local GUILD_SLOTS = 98
+local function guildItems()
+    local items, free, size = {}, nil, 0
+    local count = GetNumGuildBankTabs and GetNumGuildBankTabs() or 0
+    for tab = 1, count do
+        local _, _, viewable = GetGuildBankTabInfo(tab)
+        if viewable then
+            for slot = 1, GUILD_SLOTS do
+                size = size + 1
+                local texture, amount, _, _, quality = GetGuildBankItemInfo(tab, slot)
+                if texture then
+                    local link = GetGuildBankItemLink(tab, slot)
+                    local id = link and plain(C_Item.GetItemInfoInstant(link))
+                    if id then
+                        items[#items + 1] = {id = id, count = plain(amount) or 1, quality = plain(quality), link = link,
+                            gtab = tab, gslot = slot, bag = tab, slot = slot}
+                    end
+                elseif not free then
+                    free = {gtab = tab, gslot = slot}
+                end
+            end
+        end
+    end
+    return items, free, size
+end
+local function guildName() return GetGuildInfo and GetGuildInfo("player") end
+local function relayoutGuild()
+    local items, free, size = guildItems()
+    local name = guildName()
+    if name and #items > 0 then store:SnapshotShared("guild:" .. name, items, size) end
+    drawPlain(items, {merge = false, free = free, left = (name or VIEW_NAMES.guild) .. "  " .. Layout.FreeText(size - #items, size),
+        right = GetGuildBankMoney and coinText(GetGuildBankMoney()) or ""})
 end
 
 local function relayout(items, free)
@@ -398,7 +480,8 @@ local function relayout(items, free)
     if free and query == "" then
         sections[#sections + 1] = {category = "free", items = {{id = 0, bag = free.bag, slot = free.slot}}}
     end
-    local tiles, headerRows, rows = Layout.Grid(sections, COLUMNS)
+    local columns = pickColumns(sections)
+    local tiles, headerRows, rows = Layout.Grid(sections, columns)
     local isHeader = {}
     for _, h in ipairs(headerRows) do isHeader[h.row] = true end
     local y, rowY = 0, {}
@@ -426,14 +509,14 @@ local function relayout(items, free)
         paint(b, item.bag, item.slot)
         signature[#signature + 1] = item.bag .. ":" .. item.slot
     end
-    local width = COLUMNS * (TILE + GAP) - GAP + PAD * 2
+    local width = columns * (TILE + GAP) - GAP + PAD * 2
     win:SetSize(width, TOP + math.max(y, TILE) + BOTTOM)
     laidOut = true
     return table.concat(signature, ",")
 end
 
 local function repaint()
-    if view:sub(1, 5) == "char:" then return end
+    if view:sub(1, 5) == "char:" or view == "guild" then return end
     for key, b in pairs(buttons) do
         if b:IsShown() then paint(b, math.floor(key / 1000), key % 1000) end
     end
@@ -446,6 +529,10 @@ local function refreshNow()
     updateTabs()
     if view:sub(1, 5) == "char:" then
         relayoutOffline(view:sub(6))
+        return
+    end
+    if view == "guild" then
+        relayoutGuild()
         return
     end
     updateFooter()
@@ -464,6 +551,7 @@ end
 local requestRefresh
 function setView(name)
     if (name == "bank" or name == "warband") and not bankOpen then name = "bags" end
+    if name == "guild" and not guildOpen then name = "bags" end
     view = name
     lastSignature = nil
     laidOut = false
@@ -488,7 +576,7 @@ local function silence(frame)
     end)
 end
 local function silenceAll()
-    local list = {_G.ContainerFrameCombinedBags}
+    local list = {_G.ContainerFrameCombinedBags, _G.BankFrame, _G.GuildBankFrame}
     for i = 1, 13 do list[#list + 1] = _G["ContainerFrame" .. i] end
     for _, frame in ipairs(list) do
         if not quietFrames[frame] then
@@ -511,11 +599,11 @@ local function create()
     win:SetScript("OnDragStart", win.StartMoving)
     win:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
-        local x, y = self:GetCenter()
-        db.x, db.y = x, y
+        -- The bottom right corner is the anchor, so the window grows to the left and upwards.
+        db.rx, db.ry = self:GetRight(), self:GetBottom()
     end)
-    if db.x and db.y then
-        win:SetPoint("CENTER", UIParent, "BOTTOMLEFT", db.x, db.y)
+    if db.rx and db.ry then
+        win:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", db.rx, db.ry)
     else
         win:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -60, 110)
     end
@@ -544,9 +632,9 @@ local function create()
 
     tabs = {}
     local x = PAD
-    for _, name in ipairs({"bags", "bank", "warband", "chars"}) do
+    for _, name in ipairs({"bags", "bank", "warband", "guild", "chars"}) do
         local tab = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
-        tab:SetSize((name == "warband" or name == "chars") and 92 or 70, 20)
+        tab:SetSize((name == "warband" or name == "chars" or name == "guild") and 92 or 70, 20)
         tab:SetPoint("TOPLEFT", win, "TOPLEFT", x, -32)
         tab:SetText(VIEW_NAMES[name])
         Style.Button(tab)
@@ -564,7 +652,7 @@ local function create()
             end
             setView("char:" .. nextKey)
         end)
-        x = x + ((name == "warband" or name == "chars") and 96 or 74)
+        x = x + ((name == "warband" or name == "chars" or name == "guild") and 96 or 74)
         tabs[name] = tab
     end
     content = CreateFrame("Frame", nil, win)
@@ -679,8 +767,12 @@ hookButton(_G.CharacterReagentBag0Slot)
 
 -- Item tooltips list the stored counts of all characters, the bank and the warband bank.
 local function locationNames()
-    return {bags = VIEW_NAMES.bags, bank = VIEW_NAMES.bank, warband = VIEW_NAMES.warband,
-        reagents = de and "Materialbank" or "Reagents", mail = de and "Post" or "Mail"}
+    return setmetatable({bags = VIEW_NAMES.bags, bank = VIEW_NAMES.bank, warband = VIEW_NAMES.warband,
+        reagents = de and "Materialbank" or "Reagents", mail = de and "Post" or "Mail"},
+        {__index = function(_, location)
+            local guild = type(location) == "string" and location:match("^guild:(.+)$")
+            return guild and ((de and "Gildenbank " or "Guild bank ") .. guild) or nil
+        end})
 end
 local function addTooltipCounts(tooltip)
     if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
@@ -702,10 +794,47 @@ end
 
 local events = CreateFrame("Frame")
 for _, event in ipairs({"PLAYER_LOGIN", "BAG_UPDATE_DELAYED", "BAG_NEW_ITEMS_UPDATED", "ITEM_LOCK_CHANGED",
-    "PLAYER_MONEY", "PLAYER_REGEN_ENABLED", "GET_ITEM_INFO_RECEIVED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED"}) do
+    "PLAYER_MONEY", "PLAYER_REGEN_ENABLED", "GET_ITEM_INFO_RECEIVED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
+    "PLAYER_INTERACTION_MANAGER_FRAME_SHOW", "PLAYER_INTERACTION_MANAGER_FRAME_HIDE",
+    "GUILDBANKBAGSLOTS_CHANGED", "GUILDBANK_UPDATE_MONEY"}) do
     events:RegisterEvent(event)
 end
-events:SetScript("OnEvent", guard(function(_, event)
+events:SetScript("OnEvent", guard(function(_, event, arg1)
+    local types = Enum and Enum.PlayerInteractionType or {}
+    if event == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" or event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
+        local shown = event == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW"
+        if arg1 and arg1 == types.GuildBanker then
+            if shown then
+                guildOpen = true
+                open()
+                for tab = 1, GetNumGuildBankTabs and GetNumGuildBankTabs() or 0 do QueryGuildBankTab(tab) end
+                setView("guild")
+                -- Blizzard's guild bank frame appears a moment later: keep it out of sight.
+                C_Timer.After(0.2, function() if win and win:IsShown() then silenceAll() end end)
+            else
+                guildOpen = false
+                if view == "guild" then setView("bags") end
+            end
+        elseif arg1 and (arg1 == types.Banker or arg1 == types.AccountBanker) then
+            -- Retail 12 reports the banker through this event; BANKFRAME_OPENED may not come.
+            if shown then
+                bankOpen = true
+                snapshotCharacter()
+                open()
+                setView("bank")
+                if win and win:IsShown() then silenceAll() end
+                C_Timer.After(0.2, function() if win and win:IsShown() then silenceAll() end end)
+            else
+                bankOpen = false
+                setView("bags")
+            end
+        end
+        return
+    end
+    if event == "GUILDBANKBAGSLOTS_CHANGED" or event == "GUILDBANK_UPDATE_MONEY" then
+        if view == "guild" then requestRefresh() end
+        return
+    end
     if event == "PLAYER_REGEN_ENABLED" then
         if dirty then requestRefresh() end
         return
@@ -715,6 +844,7 @@ events:SetScript("OnEvent", guard(function(_, event)
         snapshotCharacter()
         open()
         setView("bank")
+        C_Timer.After(0.2, function() if win and win:IsShown() then silenceAll() end end)
         return
     elseif event == "BANKFRAME_CLOSED" then
         bankOpen = false

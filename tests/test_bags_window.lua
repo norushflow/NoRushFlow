@@ -25,7 +25,7 @@ local items = {
 local classes = {[10] = 0, [11] = 2, [12] = 15}
 local env = setmetatable({
     C_Bank = {FetchPurchasedBankTabData = function() return {{}, {}} end, FetchBankLockedReason = function() return nil end},
-    Enum = {BankType = {Character = 1, Account = 2}, BagIndex = {CharacterBankTab_1 = 6, CharacterBankTab_2 = 7,
+    Enum = {PlayerInteractionType = {GuildBanker = 10}, BankType = {Character = 1, Account = 2}, BagIndex = {CharacterBankTab_1 = 6, CharacterBankTab_2 = 7,
         AccountBankTab_1 = 12, AccountBankTab_2 = 13, Backpack = 0, Bag_1 = 1, Bag_2 = 2, Bag_3 = 3, Bag_4 = 4, ReagentBag = 5}},
     GetLocale = function() return "enUS" end,
     C_AddOns = {IsAddOnLoaded = function() return false end},
@@ -49,6 +49,11 @@ local env = setmetatable({
     C_CurrencyInfo = {GetCoinTextureString = function() return "1s" end}, time = os.time, tinsert = table.insert, UISpecialFrames = {},
     SetItemButtonTexture = function() end, SetItemButtonCount = function() end, SetItemButtonQuality = function() end,
     SetItemButtonDesaturated = function() end, SlashCmdList = {},
+    GetNumGuildBankTabs = function() return 1 end, GetGuildBankTabInfo = function() return "T", 1, true end,
+    GetGuildBankItemInfo = function(_, slot) if slot == 1 then return 1234, 4, false, false, 1 end end,
+    GetGuildBankItemLink = function(_, slot) return slot == 1 and "b" or nil end,
+    QueryGuildBankTab = function() end, GetGuildBankMoney = function() return 77 end, GetGuildInfo = function() return "Gilde" end,
+    PickupGuildBankItem = function(t, s) _G_PICKED = t .. ":" .. s end, AutoStoreGuildBankItem = function() end,
     ToggleAllBags = function() end, OpenAllBags = function() end, CloseAllBags = function() end,
     ContainerFrameCombinedBags = stub(),
 }, {__index = _G})
@@ -121,6 +126,15 @@ assert(plainShown == 2, plainShown)
 -- Tooltip counts come from the store across characters.
 local total = nrf.BagStoreInstance:Count(10)
 assert(total >= 4)
+-- Guild bank: opens in the window, one tile per item plus a free slot, clicks go to the real slot.
+for _, f in ipairs(created) do if rawget(f, "scripts") and f.scripts.OnEvent then f.scripts.OnEvent(f, "PLAYER_INTERACTION_MANAGER_FRAME_SHOW", 10) end end
+flush()
+local guildTiles = {}
+for _, f in ipairs(created) do if f.kind == "Button" and f.gtab and f.shown then guildTiles[#guildTiles + 1] = f end end
+assert(#guildTiles == 2, #guildTiles)
+guildTiles[1].scripts.OnClick(guildTiles[1], "LeftButton")
+assert(_G_PICKED == "1:1")
+assert(config.account.bags.shared["guild:Gilde"], "guild bank stored")
 -- Dormant while Baganator is loaded.
 env.C_AddOns.IsAddOnLoaded = function(n) return n == "Baganator" end
 hooks = {}
