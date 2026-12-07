@@ -97,6 +97,22 @@ SlashCmdList.NRFBAGS = function(input)
         local list = {}
         for k, v in pairs(db.skip) do if v then list[#list + 1] = k end end
         UI.Message("skip: " .. (#list > 0 and table.concat(list, ",") or "-") .. " (nach /reload)")
+    elseif word == "mog" then
+        -- Prints what the game says about the item under the mouse (for the transmog mark).
+        local _, link = GameTooltip:GetItem()
+        if not link then UI.Message("mog: kein Item unter der Maus") return end
+        local appearance, source = C_TransmogCollection.GetItemInfo(link)
+        UI.Message("mog: appearance=" .. tostring(appearance) .. " source=" .. tostring(source))
+        if source then
+            local info = C_TransmogCollection.GetAppearanceInfoBySource(source)
+            for k, v in pairs(info or {}) do UI.Message("  " .. k .. "=" .. tostring(v)) end
+            if C_TransmogCollection.PlayerCanCollectSource then
+                UI.Message("  PlayerCanCollectSource=" .. tostring(select(1, C_TransmogCollection.PlayerCanCollectSource(source))) .. "," .. tostring(select(2, C_TransmogCollection.PlayerCanCollectSource(source))))
+            end
+        end
+    elseif word == "transmog" then
+        db.transmog = db.transmog == false
+        UI.Message("Transmog-Markierung " .. (db.transmog == false and "aus" or "an") .. " (Fenster neu öffnen)")
     elseif word == "debug" then
         db.debug = not db.debug
         if db.debug then db.debugLog = {} end
@@ -264,7 +280,7 @@ local function updateTabs()
     for name, tab in pairs(tabs) do
         tab:SetShown(name == "bags" or name == "chars" or (name == "guild" and guildOpen)
             or ((name == "bank" or name == "warband") and bankOpen))
-        if tab.SetEnabled then tab:SetEnabled(name ~= view and not (name == "chars" and view:sub(1, 5) == "char:")) end
+        if tab.SetEnabled then tab:SetEnabled(name ~= view) end
     end
 end
 
@@ -291,6 +307,54 @@ local function button(bag, slot)
         buttons[key] = b
     end
     return b
+end
+
+-- A small purple mark on gear whose look is not in the transmog collection yet. Same lookup as the
+-- transmog module (appearance of the item's source); nothing is shown while the answer is unknown.
+local function setTransmog(b, link)
+    local mark = b.nrfMog
+    if not mark then
+        -- A diamond (gem) in bright magenta with a black edge, bottom left: a shape no other tile mark uses.
+        mark = CreateFrame("Frame", nil, b)
+        mark:SetSize(22, 22)
+        mark:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 0)
+        local edge = mark:CreateTexture(nil, "OVERLAY", nil, 1)
+        edge:SetSize(15, 15)
+        edge:SetPoint("CENTER")
+        edge:SetColorTexture(0, 0, 0, 1)
+        edge:SetRotation(math.pi / 4)
+        local centre = mark:CreateTexture(nil, "OVERLAY", nil, 2)
+        centre:SetSize(11, 11)
+        centre:SetPoint("CENTER")
+        centre:SetColorTexture(1, 0.2, 1, 1)
+        centre:SetRotation(math.pi / 4)
+        b.nrfMog = mark
+    end
+    local missing = false
+    if link and type(link) == "string" and db.transmog ~= false and C_TransmogCollection and C_TransmogCollection.GetItemInfo then
+        local ok, appearance, source = pcall(C_TransmogCollection.GetItemInfo, link)
+        appearance, source = plain(appearance), plain(source)
+        if ok and type(appearance) == "number" and appearance > 0 and type(source) == "number" and source > 0
+            and C_TransmogCollection.GetAppearanceInfoBySource then
+            local okInfo, info = pcall(C_TransmogCollection.GetAppearanceInfoBySource, source)
+            if okInfo and type(info) == "table" and plain(info.appearanceIsCollected) == false then
+                -- Blizzard's tooltip names an unknown look only when this character can learn it
+                -- (a bow for a class that cannot use bows is not marked).
+                missing = true
+                -- Fields of the appearance record that say the look is no use for this character.
+                if plain(info.canDisplayOnPlayer) == false or plain(info.isAnySourceValidForPlayer) == false
+                    or plain(info.meetsTransmogPlayerCondition) == false then
+                    missing = false
+                end
+                if missing and C_TransmogCollection.PlayerCanCollectSource then
+                    local okCan, hasData, canCollect = pcall(C_TransmogCollection.PlayerCanCollectSource, source)
+                    hasData, canCollect = plain(hasData), plain(canCollect)
+                    if okCan and hasData == true and canCollect ~= true then missing = false end
+                end
+            end
+        end
+    end
+    mark:SetShown(missing)
 end
 
 -- Item level of gear (weapons and armor) in the quality colour, empty for everything else.
@@ -323,6 +387,7 @@ local function setItemLevel(b, link, quality)
     else
         text:SetText("")
     end
+    setTransmog(b, level and link or nil)
 end
 
 -- Blizzard's item button highlights new items with a blue glow; the layout has its own "New"
@@ -731,15 +796,28 @@ local function create()
         Style.Button(tab)
         tab:SetScript("OnClick", function()
             if name ~= "chars" then return setView(name) end
-            -- Cycles through the stored characters (the current one is skipped).
+            -- A menu lists the other stored characters; without Blizzard's menu the button cycles through them.
             local list, current = {}, characterKey()
             for _, c in ipairs(store:Characters()) do
-                if c.key ~= current then list[#list + 1] = c.key end
+                if c.key ~= current then list[#list + 1] = c end
             end
             if #list == 0 then return end
-            local nextKey = list[1]
-            for i, k in ipairs(list) do
-                if view == "char:" .. k then nextKey = list[i % #list + 1] end
+            if _G.MenuUtil and MenuUtil.CreateContextMenu then
+                MenuUtil.CreateContextMenu(tab, function(_, root)
+                    for _, c in ipairs(list) do
+                        local label = c.name or c.key
+                        local color = c.class and C_ClassColor and C_ClassColor.GetClassColor(c.class)
+                        if color and color.WrapTextInColorCode then label = color:WrapTextInColorCode(label) end
+                        if c.realm and c.realm ~= "" then label = label .. " |cff999999" .. c.realm .. "|r" end
+                        root:CreateRadio(label, function() return view == "char:" .. c.key end,
+                            function() setView("char:" .. c.key) end)
+                    end
+                end)
+                return
+            end
+            local nextKey = list[1].key
+            for i, c in ipairs(list) do
+                if view == "char:" .. c.key then nextKey = list[i % #list].key end
             end
             setView("char:" .. nextKey)
         end)
@@ -929,7 +1007,15 @@ events:SetScript("OnEvent", guard(function(_, event, arg1, arg2)
     local types = Enum and Enum.PlayerInteractionType or {}
     if event == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" or event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
         local shown = event == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW"
-        if arg1 and arg1 == types.GuildBanker then
+        if shown then interactionAt = GetTime() end -- Blizzard shuffles its bags for any NPC window
+        if arg1 and arg1 == types.Merchant then
+            -- A vendor opens the bags (Blizzard's call is observed) and must not close the window again.
+            if shown and not InCombatLockdown() then
+                C_Timer.After(0.1, function()
+                    if not (win and win:IsShown()) then open() end
+                end)
+            end
+        elseif arg1 and arg1 == types.GuildBanker then
             if shown then
                 interactionAt = GetTime()
                 guildOpen = true
