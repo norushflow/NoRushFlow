@@ -7,6 +7,8 @@ local Style = NRF.Style
 local Color = Style.Color
 local T = {}
 NRF.Transmog = T
+-- The Retail HUD (UI component) reaches the badge through the addon table.
+Project.Transmog = T
 local foreign, hideItemTooltip = adapter.foreign, adapter.hideTooltip
 local function public(v) return not (issecretvalue and issecretvalue(v)) end
 local function number(v) return public(v) and type(v)=="number" end
@@ -227,6 +229,8 @@ function T.CreateBadge()
     -- Eigener Bildschirmanker: keine Abhängigkeit oder Änderung am UI-Addon.
     T.badge=b;b:SetSize(230,28);b:SetPoint("BOTTOMLEFT",UIParent,"BOTTOM",62,5)
     b:SetFrameStrata("HIGH");b:SetClampedToScreen(true)
+    -- Retail with Aurora Kompakt moves the badge under the minimap (nil on Forever and without the preset).
+    if Project.PlaceTransmogBadge then Project.PlaceTransmogBadge() end
     b:SetScript("OnClick",function() T.Toggle() end)
 end
 function T.BuildLines()

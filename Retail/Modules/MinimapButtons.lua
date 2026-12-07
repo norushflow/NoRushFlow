@@ -188,7 +188,11 @@ function M.Anchor()
         end
         bar:SetScale(Minimap:GetEffectiveScale() / UIParent:GetEffectiveScale())
         bar:ClearAllPoints()
-        if anchor == Minimap then bar:SetPoint("TOPRIGHT", Minimap, "BOTTOMRIGHT", 0, -5)
+        if UI.Kompakt and UI.Kompakt.active then
+            -- Aurora Kompakt: above the map (the Dungeon Transmog badge takes the place below it).
+            bar:SetPoint("BOTTOMRIGHT", Minimap, "TOPRIGHT", 0, 5)
+            if UI.Kompakt.PlaceTransmog then UI.Kompakt.PlaceTransmog() end
+        elseif anchor == Minimap then bar:SetPoint("TOPRIGHT", Minimap, "BOTTOMRIGHT", 0, -5)
         else bar:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -GAP) end
     end)
 end
@@ -249,6 +253,62 @@ function M.Scan()
     M.Layout()
 end
 
+-- Aurora Kompakt: the Omnium button. It replaces Blizzard's expansion landing page orb (hidden by the
+-- preset) and opens the NoRushFlow Omniumfoliant window.
+local function createOmnium()
+    if not (UI.Kompakt and UI.Kompakt.active) or collected.omnium or not bar then return end
+    collected.omnium = true
+    local button = CreateFrame("Button", "NoRushFlowOmniumButton", bar)
+    button:SetSize(SIZE, SIZE)
+    button.icon = button:CreateTexture(nil, "ARTWORK")
+    local icon = "Interface\\Icons\\INV_Misc_Book_09"
+    -- Same picture as the Blizzard orb where it can be read.
+    pcall(function()
+        local source = _G.ExpansionLandingPageMinimapButton
+        local normal = source and source.GetNormalTexture and source:GetNormalTexture()
+        local atlas = normal and normal.GetAtlas and normal:GetAtlas()
+        if UI.Public(atlas) and type(atlas) == "string" and atlas ~= "" then button.icon:SetAtlas(atlas) icon = nil end
+    end)
+    if icon then button.icon:SetTexture(icon) end
+    button:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    button:SetScript("OnClick", function(_, mouse)
+        if InCombatLockdown() then return end
+        if mouse == "RightButton" or IsShiftKeyDown() then
+            -- NoRushFlow's own window.
+            local open = SlashCmdList and (SlashCmdList.NRFOMNIUM or SlashCmdList.NORUSHFLOW)
+            if open then open(SlashCmdList.NRFOMNIUM and "" or "omnium") end
+        else
+            -- The original: what Blizzard's orb does (its own function, or its own click handler).
+            pcall(function()
+                if type(_G.ToggleExpansionLandingPage) == "function" then
+                    _G.ToggleExpansionLandingPage()
+                else
+                    local orb = _G.ExpansionLandingPageMinimapButton
+                    local click = orb and orb.GetScript and orb:GetScript("OnClick")
+                    if click then click(orb, "LeftButton")
+                    elseif orb and type(orb.OnClick) == "function" then orb:OnClick("LeftButton") end
+                end
+            end)
+        end
+    end)
+    local de = GetLocale() == "deDE"
+    local function tr(german, english) return de and german or NRF.Inline(german, english) end
+    button:SetScript("OnEnter", function(self)
+        local tip = Style.Tooltip(self, "ANCHOR_LEFT")
+        tip:SetText("NoRushFlow · " .. tr("Omniumfoliant", "Omnium Tome"))
+        tip:AddLine(tr("Linksklick: Original (Blizzard-Landing-Page)", "Left click: original (Blizzard landing page)"), .8, .8, .8, true)
+        tip:AddLine(tr("Rechtsklick oder Umschalt+Linksklick: NoRushFlow-Omniumfoliant", "Right click or Shift+left click: NoRushFlow Omnium Tome"), .8, .8, .8, true)
+        tip:Show()
+    end)
+    button:SetScript("OnLeave", function(self) Style.HideTooltip(self) end)
+    order[#order + 1] = button
+    pcall(function()
+        skin(button)
+        button:HookScript("OnShow", queue)
+        button:HookScript("OnHide", queue)
+    end)
+end
+
 local function create()
     if bar or not M.IsEnabled() then return end
     bar = CreateFrame("Frame", "NoRushFlowMinimapBar", UIParent)
@@ -262,6 +322,7 @@ local function create()
     if lib and lib.RegisterCallback then
         pcall(lib.RegisterCallback, M, "LibDBIcon_IconCreated", function() C_Timer.After(0.2, M.Scan) end)
     end
+    createOmnium()
 end
 
 local scanQueued

@@ -63,9 +63,9 @@ Download the ZIP from [Releases](https://github.com/norushflow/NoRushFlow/releas
 `/nrf help` lists the commands for your client.
 
 - Both clients: `/nrf setup`, `/nrf ui`, `/nrf chars`, `/nrf bars`, `/nrf meter`, `/nrf transmog`, `/nrf rotation`
-- Retail: `/nrf delves`, `/nrf omnium`
+- Retail: `/nrf delves`, `/nrf omnium`, `/nrf ui kompakt on|off` (optional flat HUD preset "Aurora Compact", applies after `/reload`)
 - Forever: `/nrf mail`, `/nrf consumables`
 
 ## Fonts
 
-The package ships Inter SemiBold (SIL Open Font License 1.1, see `Shared/Media/OFL-Inter.txt`) for both clients.
+The package ships Inter SemiBold (SIL Open Font License 1.1, see `Shared/Media/OFL-Inter.txt`) for both clients and, for the optional Retail preset Aurora Kompakt, Fira Sans Condensed Medium (SIL Open Font License 1.1, see `Retail/Media/OFL-FiraSansCondensed.txt`).

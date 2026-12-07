@@ -74,11 +74,17 @@ function UI.PlaceQueueEye()
         local menu = _G.MicroMenuContainer
         if not menu then return end
         eye:SetFrameStrata("HIGH")
-        place(eye, "LEFT", menu, "RIGHT", 8, 0)
+        local tracker = _G.ObjectiveTrackerFrame
+        if UI.Kompakt.active and tracker then
+            -- Kompakt: next to the tracker headings ("All objectives", "Dungeon"), slightly indented.
+            place(eye, "TOPRIGHT", tracker, "TOPLEFT", -6, -4)
+        else
+            place(eye, "LEFT", menu, "RIGHT", 8, 0)
+        end
         local eyeShown = eye:IsShown()
         if fps then
             UI.Foreign(fps, function(text)
-                if eyeShown then place(text, "LEFT", eye, "RIGHT", 6, 0) else place(text, "LEFT", menu, "RIGHT", 8, 0) end
+                if eyeShown and not UI.Kompakt.active then place(text, "LEFT", eye, "RIGHT", 6, 0) else place(text, "LEFT", menu, "RIGHT", 8, 0) end
             end)
         end
         if not UI.queueEyeHooked then
@@ -134,6 +140,13 @@ local function hideNative(frame, vehicle, raid)
 end
 
 local function positionPlayerCast()
+    if UI.Kompakt.active then
+        -- Kompakt: centred below the unit frames, 22 % above the screen bottom, 400 wide.
+        place(UI.playerCastAnchor, "TOP", UIParent, "BOTTOM", 0, UIParent:GetHeight() * .218 + 14)
+        place(UI.playerCast, "TOP", UI.playerCastAnchor, "TOP", 0, 0)
+        UI.playerCast:NRFResize(math.max(300, math.min(480, math.floor(UIParent:GetWidth() * .16 + .5))))
+        return
+    end
     local anchor, width, offset = UI.combatAnchor, 264, -10
     UI.Foreign(MainActionBar, function(main)
         local scale, parentScale = main:GetEffectiveScale(), UIParent:GetEffectiveScale()
@@ -160,8 +173,12 @@ local function positionPlayerCast()
     end)
     place(UI.playerCastAnchor, "TOP", anchor, "BOTTOM", 0, offset)
     place(UI.playerCast, "TOP", UI.playerCastAnchor, "TOP", 0, 0)
-    UI.playerCast:SetWidth(width)
-    UI.playerCast.label:SetWidth(width - 10)
+    if UI.playerCast.NRFResize then
+        UI.playerCast:NRFResize(width)
+    else
+        UI.playerCast:SetWidth(width)
+        UI.playerCast.label:SetWidth(width - 10)
+    end
 end
 -- Observe Blizzard's public exit event without writing to the manager or
 -- running our frame mutations inside its OnHide/reset call stack.
@@ -230,7 +247,9 @@ function UI.CreateLayout()
     UI.timer = C_Timer.NewTicker(1, tickClock)
     refreshInfo()
     UI.mapAnchor = CreateFrame("Frame", nil, UIParent)
-    UI.mapAnchor:SetSize(240, 240)
+    -- Kompakt: the minimap moves to the bottom right corner (room below it for the XP bars and the button bar).
+    UI.mapSize = 240
+    UI.mapAnchor:SetSize(UI.mapSize, UI.mapSize)
     pcall(function()
         if not Minimap or Minimap:IsForbidden() then return end
         Minimap:SetMaskTexture(Style.WHITE)
@@ -241,7 +260,7 @@ function UI.CreateLayout()
         UI.mapBorder.borders = Style.Border(UI.mapBorder)
     end)
     -- Class resources are drawn by our own widgets; native hierarchy stays intact.
-    UI.targetCast = UI.CreateCastBar(UI.target, "target", 260)
+    UI.targetCast = UI.CreateCastBar(UI.target, "target", UI.Kompakt.active and 300 or 260)
     UI.playerCast = UI.CreateCastBar(UIParent, "player", 264)
     UI.focusCast = UI.CreateCastBar(UI.focus, "focus", 220)
     for _, boss in ipairs(UI.bosses) do boss.cast = UI.CreateCastBar(boss, boss.unit, 220) end
@@ -269,6 +288,7 @@ function UI.CreateLayout()
     -- rendering and mouse input, outside combat.
     UI.MaskNativeGroupFrames()
     UI.WatchEditMode()
+    if UI.Kompakt.active then UI.Kompakt.StyleLayout() end
 end
 function UI.ApplyLayout()
     if InCombatLockdown() then return end
@@ -276,7 +296,11 @@ function UI.ApplyLayout()
     UI.MaskNativeGroupFrames()
     UI.PositionUnits()
     skinActionBars()
-    UI.Anchor(UI.mapAnchor, "minimap", "TOPRIGHT", -4, -10)
+    if UI.Kompakt.active then
+        UI.Anchor(UI.mapAnchor, "minimap", "BOTTOMRIGHT", -16, 100)
+    else
+        UI.Anchor(UI.mapAnchor, "minimap", "TOPRIGHT", -4, -10)
+    end
     if MinimapCluster then
         pcall(function()
             if MinimapCluster:IsForbidden() then return end
@@ -287,7 +311,7 @@ function UI.ApplyLayout()
     pcall(function()
         if not Minimap or Minimap:IsForbidden() then return end
         place(Minimap, "TOPRIGHT", UI.mapAnchor, "TOPRIGHT", 0, 0)
-        Minimap:SetSize(240, 240)
+        Minimap:SetSize(UI.mapSize, UI.mapSize)
         Minimap:SetMaskTexture(Style.WHITE)
         -- Originales Blizzard-Tracking an der Minimap positionieren.
         if not (InCombatLockdown and InCombatLockdown()) then
@@ -331,7 +355,10 @@ function UI.ApplyLayout()
         if MinimapCompassTexture and not MinimapCompassTexture:IsForbidden() then MinimapCompassTexture:SetAlpha(0) end
     end)
     UI.Foreign(Minimap, function(map)
-        UI.Foreign(BuffFrame, function(frame) place(frame, "TOPRIGHT", map, "TOPLEFT", -12, 0) end)
+        -- Kompakt: the buffs stay where the Aurora Kompakt layout put them (top left).
+        if not UI.Kompakt.active then
+            UI.Foreign(BuffFrame, function(frame) place(frame, "TOPRIGHT", map, "TOPLEFT", -12, 0) end)
+        end
     end)
     layoutClockAndCalendar()
     UI.PositionProgress()
@@ -341,6 +368,11 @@ function UI.ApplyLayout()
     place(UI.targetCast, "BOTTOM", UI.target, "TOP", 0, 5)
     place(UI.focusCast, "TOP", UI.focus, "BOTTOM", 0, -24)
     for _, boss in ipairs(UI.bosses) do place(boss.cast, "TOP", boss, "BOTTOM", 0, -22) end
+    if UI.Kompakt.active then
+        UI.Kompakt.ApplySkin()
+        UI.Kompakt.PlaceTransmog()
+        UI.Kompakt.PlaceMeters()
+    end
 end
 
 function UI.MaskNativeGroupFrames()

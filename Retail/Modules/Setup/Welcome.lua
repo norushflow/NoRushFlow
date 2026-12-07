@@ -506,7 +506,7 @@ function UI.ShowWelcome(force)
     if InCombatLockdown() then return end
     if not UI.welcome then
         local panel = CreateFrame("Frame", nil, UIParent)
-        panel:SetSize(480, 592)
+        panel:SetSize(480, 630)
         Style.Window(panel, 56)
         panel:SetPoint("CENTER", UIParent, "CENTER", 0, 70)
         panel:SetFrameStrata("DIALOG")
@@ -601,22 +601,34 @@ function UI.ShowWelcome(force)
         preview("aurora", -146)
         preview("dark", 0)
         preview("gold", 146)
+        -- Three looks, one truth: Model.Look(uiDB) (preset switch + colour variant). A stored variant
+        -- that is no longer offered ("dark") keeps rendering as saved and is shown as the nearest look.
+        local Model = NRF.KompaktModel
+        local de = GetLocale() == "deDE"
+        local labels = {
+            aurora = "Aurora",
+            kompakt = de and "Aurora Kompakt" or NRF.Inline("Aurora Kompakt", "Aurora Compact"),
+            gold = de and "Gold" or NRF.Inline("Gold", "Gold"),
+        }
         local function refreshVariants()
-            local current = uiDB.auroraVariant == "dark" and "dark" or uiDB.auroraVariant == "gold" and "gold" or "aurora"
+            local current = Model.Look(uiDB)
             for key, button in pairs(variantButtons) do Style.Select(button, key == current) end
         end
-        for index, entry in ipairs({{"aurora", "Aurora"}, {"dark", L["Aurora Dark"]}, {"gold", L["Aurora Gold"]}}) do
-            local key = entry[1]
+        UI.RefreshLooks = refreshVariants
+        panel:HookScript("OnShow", refreshVariants)
+        for index, key in ipairs(Model.LOOKS) do
             local button = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
             button:SetSize(136, 28)
             button:SetPoint("BOTTOM", panel, "BOTTOM", (index - 2) * 146, 142)
-            button:SetText(entry[2])
+            button:SetText(labels[key])
             Style.Button(button)
             button:SetScript("OnClick", function()
-                if (uiDB.auroraVariant or "aurora") == key then return end
-                uiDB.auroraVariant = key
+                local choose = (UI.Kompakt and UI.Kompakt.ChooseLook) or NRF.KompaktChooseLook
+                if not choose then return end
+                if choose(key, refreshVariants) then
+                    UI.Message(L["Design gespeichert. Mit /reload anwenden."])
+                end
                 refreshVariants()
-                UI.Message(L["Design gespeichert. Mit /reload anwenden."])
             end)
             variantButtons[key] = button
         end

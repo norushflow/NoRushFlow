@@ -103,6 +103,7 @@ function M.Create()
         w:SetPoint("BOTTOMRIGHT",UIParent,"BOTTOMRIGHT",index==1 and -272 or -2,47)
         w:SetClampedToScreen(true);w:SetFrameStrata("MEDIUM")
         Style.Window(w,headerHeight)
+        if index==2 and Project.PlaceMeters then Project.PlaceMeters() end
         w.title=Style.Text(w,"hud",Color.gold);w.title:SetPoint("TOPLEFT",10,-5);w.title:SetText(title)
         local switch=Style.Button(CreateFrame("Button",nil,w,"UIPanelButtonTemplate"))
         switch:SetSize(78,16);switch:SetPoint("TOPRIGHT",-6,-4);w.segment=switch

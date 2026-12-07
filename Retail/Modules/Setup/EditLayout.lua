@@ -14,9 +14,14 @@ local layoutString = [=[2 52 0 0 0 4 4 UIParent 0.0 -243.7 -1 ##$$%*&''%)$+#,$ 0
 -- Supported 16:9 screens use the supplied common Blizzard Edit Mode export.
 local layoutString16x9 = [=[2 52 0 0 0 4 4 UIParent 0.0 -243.7 -1 ##$$%*&''%)$+#,$ 0 1 0 0 6 MainActionBar 0.0 -4.0 -1 ##$$%*&''%(#,$ 0 2 0 4 4 UIParent 0.0 -200.0 -1 ##$$%*&''%(#,$ 0 3 0 7 7 UIParent 1195.0 2.0 -1 ##$$%/&%'%(#,$ 0 4 1 5 5 UIParent -5.0 -77.0 -1 #$$$%/&('%(#,$ 0 5 1 1 4 UIParent 0.0 0.0 -1 ##$$%/&('%(#,$ 0 6 1 1 4 UIParent 0.0 -50.0 -1 ##$$%/&('%(#,$ 0 7 1 1 4 UIParent 0.0 -100.0 -1 ##$$%/&('%(#,$ 0 10 0 4 4 UIParent 0.0 -158.8 -1 ##$$&('% 0 11 0 8 6 MultiBarRight -4.0 0.0 -1 ##$$&('%,# 0 12 0 5 3 MinimapCluster -4.0 -44.5 -1 #$$$&('% 1 -1 1 4 4 UIParent 0.0 0.0 -1 ##$#%# 2 -1 1 2 2 UIParent 0.0 0.0 -1 ##$#%(&( 3 0 1 8 7 UIParent -300.0 250.0 -1 $#3# 3 1 1 6 7 UIParent 300.0 250.0 -1 %#3# 3 2 1 6 7 UIParent 520.0 265.0 -1 %#&#3# 3 3 0 0 0 UIParent 1851.0 -940.0 -1 '$(#)#-=.+/#1$3#5#6(7-7$8(9( 3 4 0 0 0 UIParent 1349.3 -928.5 -1 ,%-=.+/#0#1#2(3#5#6(7-7$8(9( 3 5 0 2 2 UIParent -270.0 -293.0 -1 &#*$3# 3 6 1 5 5 UIParent 0.0 0.0 -1 -=.+/#4$5#6(7-7$8(9( 3 7 1 4 4 UIParent 0.0 0.0 -1 3# 4 -1 0 4 4 UIParent 0.0 398.3 -1 # 5 -1 0 4 4 UIParent 473.0 -500.0 -1 # 6 0 1 2 2 UIParent -255.0 -10.0 -1 ##$#%#&.(()( 6 1 0 4 4 UIParent -297.5 -87.5 -1 ##$#%#'+(()(-$ 6 2 1 1 1 UIParent 0.0 -25.0 -1 ##$#%$&.(()(+#,-,$ 7 -1 0 4 4 UIParent 0.0 485.8 -1 # 8 -1 1 6 6 UIParent 35.0 50.0 -1 #'$A%$&i 9 -1 0 5 3 MinimapCluster -4.0 -98.8 -1 # 10 -1 1 0 0 UIParent 16.0 -116.0 -1 # 11 -1 0 5 5 UIParent -2.0 -275.0 -1 # 12 -1 0 3 3 UIParent 32.0 145.6 -1 #K$#%% 13 -1 0 0 0 UIParent 2.0 -0.0 -1 ##$#%/&- 14 -1 0 5 5 UIParent -1.5 -580.8 -1 ##$#%# 15 0 0 5 5 UIParent -39.0 179.7 -1 &- 15 1 0 0 6 Minimap 0.0 -23.0 -1 &- 16 -1 0 2 8 SecondaryStatusTrackingBarContainer 0.0 -4.0 -1 #( 17 -1 1 1 1 UIParent 0.0 -100.0 -1 ## 18 -1 0 2 8 SecondaryStatusTrackingBarContainer 0.0 -4.0 -1 #- 19 -1 1 7 7 UIParent 0.0 0.0 -1 ## 20 0 1 7 7 UIParent 0.0 310.0 -1 ##$/%$&('%(-($)#+$,$-$ 20 1 1 7 7 UIParent 0.0 240.0 -1 ##$*%$&('%(-($)#+$,$-$ 20 2 1 7 7 UIParent 0.0 370.0 -1 ##$$%$&('((-($)#+$,$-$ 20 3 1 7 7 UIParent 420.0 430.0 -1 #$$$%#&('((-($)#*#+$,$-$.-.$ 21 -1 1 7 7 UIParent -410.0 380.0 -1 #$%$&$'((()#*-*$+#,&-$.#/(0#1# 22 0 1 8 7 UIParent -457.0 336.0 -1 #$$$%#&('((#)U*$+%,$-#.#/U0% 22 1 1 1 1 UIParent 0.0 -40.0 -1 &('()U*#+% 22 2 1 1 1 UIParent 0.0 -90.0 -1 &('()U*#+% 22 3 1 1 1 UIParent 0.0 -130.0 -1 &('()U*#+% 23 -1 0 5 5 UIParent -2.0 -480.8 -1 ##$#%$&7&%'7(%)U+$,$-$.(/U 24 -1 1 1 1 UIParent 0.0 -182.0 -1 # 26 -1 1 4 4 UIParent 0.0 0.0 -1 #(]=]
 
-function UI.GetEditLayoutTemplate()
+-- "ultrawide", "16x9" or nil (unknown screen).
+function UI.GetEditLayoutKind()
     if type(GetPhysicalScreenSize) ~= "function" then return nil end
-    local kind = NRF.Display.Kind(NRF.Display.Read(GetPhysicalScreenSize))
+    return NRF.Display.Kind(NRF.Display.Read(GetPhysicalScreenSize))
+end
+
+function UI.GetEditLayoutTemplate()
+    local kind = UI.GetEditLayoutKind()
     if kind == "ultrawide" then return layoutString end
     if kind == "16x9" then return layoutString16x9 end
     return nil -- Unknown screen resolutions never silently overwrite a layout.
@@ -32,9 +37,73 @@ local function reportLayoutError(reason)
     return reason
 end
 
+-- Layout the setup works on. Default: the NoRushFlow layout from the shipped string. Aurora Kompakt passes
+-- its own spec ({name, template(), match(name), remember}) and so only ever touches its own layout.
+local function defaultSpec()
+    return {name = layoutName, match = ours, template = UI.GetEditLayoutTemplate}
+end
+
+local function nameOfActive(info, manager)
+    local presetCount = Enum.EditModePresetLayoutsMeta.NumValues
+    local layout
+    if info.activeLayout > presetCount then
+        layout = info.layouts[info.activeLayout - presetCount]
+    elseif manager and manager.layoutInfo and manager.layoutInfo.layouts then
+        layout = manager.layoutInfo.layouts[info.activeLayout]
+    end
+    return layout and layout.layoutName
+end
+
+-- A layout that belongs to NoRushFlow: the setup layout or the Aurora Kompakt layout.
+local function known(name)
+    local model = NRF.KompaktModel
+    return ours(name) or (model ~= nil and name == model.LAYOUT_NAME)
+end
+
+-- Layout the automatic restore after a specialization switch looks for: with Aurora Kompakt on only
+-- its own layout, otherwise the setup layout (as before).
+local function restoring(name)
+    local kompakt = UI.Kompakt
+    if kompakt and kompakt.active and NRF.KompaktModel then return name == NRF.KompaktModel.LAYOUT_NAME end
+    return ours(name)
+end
+
+function UI.ActiveEditLayoutName()
+    local ok, name = pcall(function() return nameOfActive(C_EditMode.GetLayouts(), EditModeManagerFrame) end)
+    return ok and name or nil
+end
+
+-- Selects an existing layout (preset or saved) by name. Only the selection changes; like every layout
+-- switch from addon code the caller reloads right after it. Returns true when it is active afterwards.
+function UI.SelectEditLayout(name)
+    if InCombatLockdown() or type(name) ~= "string" then return false end
+    local ok, result = pcall(function()
+        local info = C_EditMode.GetLayouts()
+        local presetCount = Enum.EditModePresetLayoutsMeta.NumValues
+        local manager = EditModeManagerFrame
+        local target
+        for slot, layout in ipairs(info.layouts) do
+            if layout.layoutName == name then target = presetCount + slot end
+        end
+        if not target and manager and manager.layoutInfo and manager.layoutInfo.layouts then
+            for index = 1, presetCount do
+                local layout = manager.layoutInfo.layouts[index]
+                if layout and layout.layoutName == name then target = index end
+            end
+        end
+        if not target then return false end
+        if info.activeLayout == target then return true end
+        local activated, failure = xpcall(function() C_EditMode.SetActiveLayout(target) end, reportLayoutError)
+        if not activated then error(failure, 0) end
+        return true
+    end)
+    return ok and result == true
+end
+
 -- Explicit setup confirmation only; never change the selected layout during login.
-function UI.EnableEditLayout()
+function UI.EnableEditLayout(spec)
     if InCombatLockdown() or UI.editLayoutFinalizing then return false end
+    spec = spec or defaultSpec()
     local action = L["bereits vorhanden"]
     local ok, failure = pcall(function()
         local api = C_EditMode
@@ -43,7 +112,7 @@ function UI.EnableEditLayout()
         local manager = EditModeManagerFrame
         assert(manager and not manager:IsForbidden(), L["Bearbeitungsmodus nicht verfügbar"])
         assert(not manager:IsShown(), L["Bitte Bearbeitungsmodus schließen"])
-        local template = UI.GetEditLayoutTemplate()
+        local template = spec.template()
         assert(template, L["Bildschirmauflösung nicht unterstützt"])
         local replacement = api.ConvertStringToLayoutInfo(template)
         assert(type(replacement) == "table" and type(replacement.systems) == "table" and #replacement.systems > 0, L["Vorlage ungültig"])
@@ -81,11 +150,16 @@ function UI.EnableEditLayout()
         local layoutType = Enum.EditModeLayoutType
         local index, accountCount, insertAt = nil, 0, #saved.layouts + 1
         for slot, existing in ipairs(saved.layouts) do
-            if ours(existing.layoutName) then index = slot end
+            if spec.match(existing.layoutName) then index = slot end
             if existing.layoutType == layoutType.Account then accountCount = accountCount + 1 end
             if existing.layoutType == layoutType.Character then insertAt = math.min(insertAt, slot) end
         end
-        replacement.layoutName = layoutName
+        replacement.layoutName = spec.name
+        if spec.remember then
+            -- Name of the layout that was active before, so switching the preset off can go back to it.
+            local before = nameOfActive(saved, manager)
+            if before and not spec.match(before) then spec.remember(before) end
+        end
         if index then
             local kind = saved.layouts[index].layoutType
             assert(kind ~= layoutType.Preset, L["Blizzard-Vorlagen bleiben unverändert"])
@@ -104,7 +178,7 @@ function UI.EnableEditLayout()
         local savedOK, result = xpcall(function() return api.SaveLayouts(saved) end, reportLayoutError)
         if not savedOK then error(result, 0) end
         assert(result ~= false, L["Layout import failed"])
-        UI.editLayoutPending = {action=action}
+        UI.editLayoutPending = {action=action, spec=spec}
     end)
     if not ok then
         UI.Message(L["Layout konnte nicht aktiviert werden: "] .. tostring(failure))
@@ -126,8 +200,9 @@ function UI.CompleteEditLayoutSetup(onReady)
             assert(manager and not manager:IsForbidden() and not manager:IsShown(), L["Bitte Bearbeitungsmodus schließen"])
             local info = C_EditMode.GetLayouts()
             local presetCount = Enum.EditModePresetLayoutsMeta.NumValues
+            local match = pending.spec and pending.spec.match or ours
             for slot, layout in ipairs(info.layouts) do
-                if ours(layout.layoutName) then
+                if match(layout.layoutName) then
                     local index = presetCount + slot
                     if info.activeLayout == index then
                         pending.action = pending.action .. L[requested and ", ausgewählt" or ", bereits aktiv"]
@@ -178,7 +253,7 @@ function UI.ReportEditLayoutResult()
         end
         return layout and layout.layoutName
     end)
-    if ok and ours(activeName) then
+    if ok and known(activeName) then
         UI.Message(L["Layout-Import: "] .. result .. L[". Nach Reload aktiv: "] .. activeName .. ".")
     else
         UI.Message(L["Layout-Import: "] .. result .. L[". Nach Reload nicht bestätigt; aktives Layout: "] .. (ok and tostring(activeName) or L["nicht lesbar"]) .. ".")
@@ -214,7 +289,7 @@ local function layoutState()
     local info = C_EditMode.GetLayouts()
     if type(info) ~= "table" or type(info.layouts) ~= "table" then return end
     for slot, layout in ipairs(info.layouts) do
-        if ours(layout.layoutName) then
+        if restoring(layout.layoutName) then
             local index = Enum.EditModePresetLayoutsMeta.NumValues + slot
             return index, info.activeLayout == index
         end

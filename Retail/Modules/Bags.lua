@@ -733,8 +733,13 @@ end
 local function anchorWindow()
     if not win or InCombatLockdown() then return end
     local meter = _G.AzerothBuddyMeter2 or _G.AzerothBuddyMeter1
+    -- Aurora Kompakt: right side of the damage meter, or where it would be (placed in Kompakt/Skin.lua).
+    local frame, point, x, y
+    if NRF.KompaktBagAnchor then frame, point, x, y = NRF.KompaktBagAnchor() end
     win:ClearAllPoints()
-    if meter then
+    if frame then
+        win:SetPoint("BOTTOMRIGHT", frame, point, x, y)
+    elseif meter then
         win:SetPoint("BOTTOMRIGHT", meter, "TOPRIGHT", 0, 8)
     elseif db.rx and db.ry then
         win:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", db.rx, db.ry)

@@ -34,6 +34,12 @@ local sizes = {title = 20, heading = 15, body = 13, small = 11, button = 13, hud
 local fontFile = "Interface\\AddOns\\NoRushFlow\\Shared\\Media\\Inter-SemiBold.ttf"
 local fontPath
 
+-- Aurora Kompakt swaps the HUD font (and its colours, see Kompakt/Core.lua) before any text exists.
+function Style.SetFontFile(path)
+    fontFile = path
+    fontPath = nil
+end
+
 function Style.Hex(color)
     local r, g, b = unpack(color)
     return ("|cff%02x%02x%02x"):format(math.floor(r * 255 + .5), math.floor(g * 255 + .5), math.floor(b * 255 + .5))

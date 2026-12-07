@@ -297,6 +297,8 @@ SlashCmdList.NRFUI = function(message)
     if InCombatLockdown() then UI.Message(L["Bitte nach dem Kampf erneut versuchen."]); return end
     if command == "layoutstatus" then
         UI.PrintEditLayoutStatus()
+    elseif command == "kompakt" or command:match("^kompakt%s") then
+        UI.Kompakt.Command(command:match("^kompakt%s*(.*)$"))
     elseif command == "presetstatus" then
         UI.PrintPresetStatus()
     elseif command == "blizzard" then
@@ -327,6 +329,7 @@ SlashCmdList.NRFUI = function(message)
         UI.ApplyLayout()
     else
         UI.Message(L["/nrf ui reset · groupframes off/on · raidtest 20 · raidtest off · blizzard · off · on · layoutstatus · presetstatus."])
+        UI.Message("/nrf ui kompakt on · off · status · font 10–20")
     end
 end
 end)
