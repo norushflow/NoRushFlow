@@ -2,11 +2,11 @@
 
 One addon for **World of Warcraft Retail and Forever**. NoRushFlow detects your client at startup. Each client keeps its own interface and layout.
 
-## Retail UI preview
+## The NoRushFlow UI for Retail
 
-The **NoRushFlow UI** in [v1.3.0-beta.5](https://github.com/norushflow/NoRushFlow/releases/tag/v1.3.0-beta.5) is the existing Aurora Compact layout under one name. The beta has one Retail layout rather than a theme picker. WoW Forever keeps its own interface. These screenshots show the **Retail beta**, not the stable download.
+The **NoRushFlow UI** in [v1.3.0](https://github.com/norushflow/NoRushFlow/releases/tag/v1.3.0) is the existing Aurora Compact layout under one name. Retail now has one layout rather than a theme picker. WoW Forever keeps its own interface.
 
-![Retail beta dungeon with the compact HUD and party frames](docs/retail-preview/retail-dungeon-hud.jpg)
+![Retail dungeon with the compact HUD and party frames](docs/retail-preview/retail-dungeon-hud.jpg)
 
 | Radial shortcuts | Raid frames and settings |
 | --- | --- |
