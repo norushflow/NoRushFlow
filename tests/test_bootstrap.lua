@@ -574,6 +574,20 @@ do
     end
 end
 
+-- Aurora Kompakt takes the Aurora Gold colours; the saved colour variant itself is never rewritten.
+do
+    local function variantOf(ui)
+        local env, namespaces, _, _, project = run(120105, { storage = { NoRushFlowDB = { Retail = { ui = ui } }, NoRushFlowCharDB = {} } })
+        return project.auroraVariant, env.NoRushFlowDB.Retail.ui.auroraVariant
+    end
+    local active, saved = variantOf({ auroraVariant = "dark", kompakt = { enabled = true } })
+    assert(active == "gold" and saved == "dark", "preset on: gold colours, saved variant untouched")
+    active, saved = variantOf({ auroraVariant = "dark", kompakt = { enabled = false } })
+    assert(active == "dark" and saved == "dark", "preset off: saved variant")
+    assert(variantOf({ kompakt = { enabled = true } }) == "gold")
+    assert(variantOf({}) == "aurora")
+end
+
 -- Rotations belong to class and specialization: a second character of the same class and spec
 -- sees them, another spec starts empty and the old per-character list is migrated, not deleted.
 do

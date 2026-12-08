@@ -14,9 +14,9 @@ K.active = Model.IsEnabled(uiDB)
 local de = GetLocale() == "deDE"
 local function tr(german, english) return de and german or NRF.Inline(german, english) end
 
-local skinOn = uiDB.blizzardSkin ~= false
-local aurora = skinOn and NRF.AuroraMenu and NRF.AuroraMenu(Style).Palette or nil
-K.pal = Model.Palette(aurora)
+-- One place for the colours: the preset always uses the Aurora Gold palette (independent of the saved
+-- colour variant, which stays as saved and is used again with the preset off).
+K.pal = Model.Palette(NRF.AuroraColors and NRF.AuroraColors("gold") or nil)
 function K.Pal() return K.pal end
 
 -- Size of a kind of text ("name", "value", "cast", "key" ...), derived from the base size.
@@ -131,6 +131,10 @@ if K.active then
     paint("pushed", {.040, .045, .056}, .96)
     paint("border", K.pal.rim)
     paint("bronze", K.pal.rim)
+    paint("selected", K.pal.accent)
+    paint("info", K.pal.channel)
+    paint("text", K.pal.ink)
+    paint("muted", K.pal.muted)
 end
 
 local function message(text)
@@ -177,6 +181,21 @@ local function askReload()
     StaticPopup_Show("NORUSHFLOW_KOMPAKT_RELOAD")
 end
 
+-- Leaving the preset selects the previous layout while the compact HUD still stands in its places (minimap
+-- bottom right). That layout flags the minimap and the right bars as default, so Blizzard measures the room
+-- for the right bar from the minimap's real bottom edge up to the micro menu; with the minimap at the bottom
+-- that room is <= 0 and MultiBarRight:SetScale() fails ("Scale must be > 0"). So the minimap goes to its
+-- default corner first; the reload that follows puts everything where it belongs.
+local function neutralMinimap()
+    if InCombatLockdown() then return end
+    UI.Foreign(_G.MinimapCluster, function(cluster)
+        cluster:SetScale(1)
+        cluster:ClearAllPoints()
+        cluster:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", 0, 0)
+        if type(cluster.ClearFrameSnap) == "function" then cluster:ClearFrameSnap() end
+    end)
+end
+
 -- Switches the preset on or off. On: a new layout is created and selected, then a button reloads the UI.
 -- Off: the layout that was active before is selected again, then the UI reloads. `failed` is called
 -- when nothing was changed (combat, unsupported screen, import error).
@@ -204,6 +223,8 @@ function K.Apply(enabled, failed, fromClick)
         Model.SetEnabled(uiDB, false)
         local previous = Model.Previous(uiDB)
         local active = UI.ActiveEditLayoutName and UI.ActiveEditLayoutName()
+        if previous == Model.LAYOUT_NAME then previous = nil end
+        if previous and active == Model.LAYOUT_NAME then neutralMinimap() end
         if previous and active == Model.LAYOUT_NAME and UI.SelectEditLayout(previous) then
             message(string.format(tr("Layout „%s“ ist wieder aktiv. Die UI wird neu geladen.",
                 "Layout \"%s\" is active again. Reloading the UI."), previous))
@@ -240,6 +261,25 @@ function K.ChooseLook(look, onCancel)
     return variant ~= nil and old ~= variant
 end
 NRF.KompaktChooseLook = K.ChooseLook
+
+-- Preset on, but another Edit Mode layout is active (changed in Edit Mode, restored after a specialization
+-- change ...): the HUD then stands in places the active layout does not know, and Blizzard's own bar placing
+-- can complain. One quiet hint per login; nothing is changed.
+if K.active then
+    local hint = CreateFrame("Frame")
+    hint:RegisterEvent("PLAYER_ENTERING_WORLD")
+    hint:SetScript("OnEvent", function(self)
+        self:UnregisterEvent("PLAYER_ENTERING_WORLD")
+        C_Timer.After(4, function()
+            if InCombatLockdown() then return end
+            local name = UI.ActiveEditLayoutName and UI.ActiveEditLayoutName()
+            if type(name) == "string" and name ~= Model.LAYOUT_NAME then
+                message(string.format(tr("Aurora Kompakt ist an, aber das Layout „Aurora Kompakt“ ist nicht aktiv (aktiv: %s). Mit /nrf ui kompakt on wird es neu angelegt.",
+                    "Aurora Compact is on, but the layout \"Aurora Kompakt\" is not active (active: %s). /nrf ui kompakt on creates it again."), name))
+            end
+        end)
+    end)
+end
 
 -- Asks once, then applies. `onCancel` lets a checkbox go back to its old state.
 function K.Switch(enabled, onCancel)

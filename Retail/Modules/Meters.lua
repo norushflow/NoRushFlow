@@ -157,12 +157,14 @@ function M.SyncVisibility(silent)
     if enable and not wanted then
         M.generation=M.generation+1;M.queued=nil
         for _,w in ipairs(M.windows) do w:Hide() end
+        if Project.RefreshBagAnchor then Project.RefreshBagAnchor() end
     elseif enable then
         M.Create()
         M.windows[1].kind=Enum.DamageMeterType.DamageDone
         M.windows[2].kind=Enum.DamageMeterType.HealingDone
         M.PaintCombatButtons()
         for _,w in ipairs(M.windows) do w:Show() end
+        if Project.RefreshBagAnchor then Project.RefreshBagAnchor() end
         M.Schedule()
     else
         M.generation=M.generation+1;M.queued=nil

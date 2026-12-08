@@ -84,7 +84,11 @@ function UI.PlaceQueueEye()
         local eyeShown = eye:IsShown()
         if fps then
             UI.Foreign(fps, function(text)
-                if eyeShown and not UI.Kompakt.active then place(text, "LEFT", eye, "RIGHT", 6, 0) else place(text, "LEFT", menu, "RIGHT", 8, 0) end
+                if UI.Kompakt.active then
+                    -- Kompakt: the micro menu stands at the bottom right edge, so the text goes above it.
+                    place(text, "BOTTOMRIGHT", menu, "TOPRIGHT", 0, 4)
+                elseif eyeShown then place(text, "LEFT", eye, "RIGHT", 6, 0)
+                else place(text, "LEFT", menu, "RIGHT", 8, 0) end
             end)
         end
         if not UI.queueEyeHooked then

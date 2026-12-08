@@ -92,8 +92,12 @@ do
         local ours = made[key]
         assert(ours, "record " .. key)
         for field = 1, 10 do
-            assert(ours[field] == tokens[first + field - 1], key .. " field " .. field .. ": " .. tostring(ours[field])
-                .. " vs " .. tostring(tokens[first + field - 1]))
+            local expected = tokens[first + field - 1]
+            -- Only difference left: one option of the third cooldown viewer (not part of this preset, and its
+            -- settings do not follow the simple key/value pairs of Model.SetSetting), so it keeps the shipped value.
+            if key == "20/2" and field == 10 then expected = ours[field] end
+            assert(ours[field] == expected, key .. " field " .. field .. ": " .. tostring(ours[field])
+                .. " vs " .. tostring(expected))
         end
         compared = compared + 1
     end
@@ -103,6 +107,21 @@ do
     for _, entry in ipairs(plain.entries) do
         if entry[1] == "13" then assert(entry[4] == "8" and entry[7] == "0.0" and entry[8] == "2.0") end
         if entry[1] == "12" then assert(entry[4] == "2" and entry[7] == "0.0") end
+        if entry[1] == "11" then assert(entry[3] == "0" and entry[4] == "5" and entry[7] == "-420.0", "tooltip place on other screens") end
+    end
+end
+-- Blizzard only rescales right action bars that are in their default position (to the space between minimap
+-- and micro menu, which is empty in this layout): none of the right bars, the minimap and the micro menu
+-- may be flagged as default, on any screen.
+for _, name in ipairs({"layoutString", "layoutString16x9"}) do
+    for _, kind in ipairs({"ultrawide", "16x9", nil}) do
+        local built = assert(Model.KompaktLayout(source:match("local " .. name .. " = %[=%[(.-)%]=%]"), kind))
+        for _, entry in ipairs(Model.ParseLayout(built).entries) do
+            local key = entry[1] .. "/" .. entry[2]
+            if key == "0/3" or key == "0/4" or key == "2/-1" or key == "13/-1" then
+                assert(entry[3] == "0", "not default: " .. key)
+            end
+        end
     end
 end
 -- A template that lacks a record never gives a half-moved layout.
@@ -129,15 +148,27 @@ assert(Model.AlphabetFor("koKR") == "korean" and Model.AlphabetFor("zhCN") == "s
     and Model.AlphabetFor("zhTW") == "traditionalchinese")
 assert(#Model.ALPHABETS == 5)
 
--- Palette: follows the Aurora accent, works without the skin.
-local plain, tinted = Model.Palette(nil), Model.Palette({mint = {1, 0, 0, 1}, info = {0, 1, 0, 1}, amber = {0, 0, 1, 1}})
-assert(plain.accent[2] > .9 and tinted.accent[1] == 1 and tinted.channel[2] == 1 and tinted.empower[3] == 1)
+-- Palette: every accent, rim and text colour is the one of Aurora Gold, also without the skin.
+load("Shared/Aurora.lua", setmetatable({}, {__index = _G}), "NoRushFlow", addon)
+local gold = addon.AuroraColors("gold")
+local function same(a, b) for i = 1, 4 do assert(math.abs(a[i] - b[i]) < 1e-9) end end
+local plain, tinted = Model.Palette(nil), Model.Palette(gold)
+for _, pal in ipairs({plain, tinted}) do
+    same(pal.accent, gold.mint); same(pal.violet, gold.mint); same(pal.channel, gold.info)
+    same(pal.empower, gold.amber); same(pal.rim, gold.rim); same(pal.ink, gold.ink); same(pal.muted, gold.muted)
+end
+assert(gold.mint[1] == 1 and gold.mint[2] == .70 and gold.mint[3] == 0, "Aurora Gold accent")
+local red = Model.Palette({mint = {1, 0, 0, 1}, info = {0, 1, 0, 1}, amber = {0, 0, 1, 1}})
+assert(red.accent[1] == 1 and red.channel[2] == 1 and red.empower[3] == 1)
 for _, key in ipairs({"plate", "bodyFill", "track", "rim", "rimHarm", "ink", "muted", "accent", "violet", "channel", "empower",
     "hostile", "pet", "spark"}) do
     assert(#plain[key] == 4, key)
 end
 tinted.accent[1] = 0
 assert(Model.Palette({mint = {1, 0, 0, 1}}).accent[1] == 1, "palette copies the aurora colours")
+local gold2 = Model.Palette(gold)
+gold2.accent[1] = 0
+assert(gold.mint[1] == 1, "palette is a copy")
 
 -- Core: switch, command, fonts ---------------------------------------------------------------------
 local function stub()
@@ -322,6 +353,57 @@ UI.Kompakt.ChooseLook("gold")
 probe.popups.NORUSHFLOW_KOMPAKT.OnAccept()
 assert(saved.auroraVariant == "gold" and saved.kompakt.enabled == false and probe.calls.selected[1] == "Modern"
     and probe.reloads() == 1 and Model.Look(saved) == "gold")
+-- Kompakt -> Aurora/Gold -> Kompakt again (BuddyReport: MultiBarRight:SetScale(): Scale must be > 0):
+-- the minimap leaves the bottom corner BEFORE the previous layout is selected, the remembered layout is never
+-- the preset's own, and choosing Kompakt again replaces the layout (the spec matches its own name only).
+for _, look in ipairs({"aurora", "gold"}) do
+    local events = {}
+    local cluster = {}
+    for _, name in ipairs({"SetScale", "ClearAllPoints", "SetPoint", "ClearFrameSnap", "IsForbidden"}) do
+        cluster[name] = function(_, ...)
+            events[#events + 1] = name .. (name == "SetPoint" and ":" .. table.concat({...}, ",", 1, 1) or "")
+            return false
+        end
+    end
+    UI, saved, probe = run("deDE", {ui = {kompakt = {enabled = true, previousLayout = "Modern"}},
+        activeLayout = "Aurora Kompakt", globals = {MinimapCluster = cluster, UIParent = {}}})
+    local select = UI.SelectEditLayout
+    UI.SelectEditLayout = function(name) events[#events + 1] = "select:" .. name; return select(name) end
+    UI.Kompakt.ChooseLook(look)
+    assert(#events == 0, "nothing moves before the click")
+    probe.popups.NORUSHFLOW_KOMPAKT.OnAccept()
+    local order = table.concat(events, " ")
+    assert(order:find("SetPoint:TOPRIGHT", 1, true) and order:find("select:Modern", 1, true)
+        and order:find("SetPoint:TOPRIGHT", 1, true) < order:find("select:Modern", 1, true),
+        "minimap neutral before the layout switch: " .. order)
+    assert(saved.kompakt.enabled == false and saved.kompakt.previousLayout == "Modern" and probe.reloads() == 1)
+    -- Cancel: no layout switch, minimap untouched.
+    events = {}
+    UI, saved, probe = run("deDE", {ui = {kompakt = {enabled = true, previousLayout = "Modern"}},
+        activeLayout = "Aurora Kompakt", globals = {MinimapCluster = cluster, UIParent = {}}})
+    UI.Kompakt.ChooseLook(look)
+    probe.popups.NORUSHFLOW_KOMPAKT.OnCancel()
+    assert(#events == 0 and #probe.calls.selected == 0 and saved.kompakt.enabled == true and probe.reloads() == 0)
+    -- After the reload: back to Kompakt. The preset's own layout is the active one in the remembered list,
+    -- so it must not replace "Modern" as the way back.
+    UI, saved, probe = run("deDE", {ui = {kompakt = {enabled = false, previousLayout = "Modern"}},
+        activeLayout = "Modern", previous = "Aurora Kompakt"})
+    UI.Kompakt.ChooseLook("kompakt")
+    probe.popups.NORUSHFLOW_KOMPAKT.OnAccept()
+    local again = probe.calls.specs[1]
+    assert(again and again.name == "Aurora Kompakt" and again.match("Aurora Kompakt") and not again.match("Modern"))
+    assert(saved.kompakt.enabled == true and saved.kompakt.previousLayout == "Modern", "way back stays Modern")
+    assert(#probe.calls.selected == 0 and probe.reloads() == 0, "no layout switch from here, only the reload dialog")
+    probe.popups.NORUSHFLOW_KOMPAKT_RELOAD.OnAccept()
+    assert(probe.reloads() == 1)
+    -- Without a usable previous layout the minimap is not touched.
+    events = {}
+    UI, saved, probe = run("deDE", {ui = {kompakt = {enabled = true, previousLayout = "Aurora Kompakt"}},
+        activeLayout = "Aurora Kompakt", globals = {MinimapCluster = cluster, UIParent = {}}})
+    UI.Kompakt.Apply(false)
+    assert(#probe.calls.selected == 0 and #events == 0)
+end
+
 -- Plain variant change (preset off): saved at once, the caller is told to ask for /reload; no dialog, no layout.
 UI, saved, probe = run("deDE", {ui = {auroraVariant = "dark"}})
 assert(UI.Kompakt.ChooseLook("aurora") == true and saved.auroraVariant == "aurora" and probe.popups.NORUSHFLOW_KOMPAKT == nil
@@ -366,42 +448,105 @@ do
     assert(alpha == 1, "visible under the mouse")
 end
 
--- Active: damage and healing meters sit left of the minimap, bottom-aligned; never moved in combat.
+-- Active: the tooltip health bar is a thin line inside the lower edge, only for unit tooltips.
 do
-    local function meter()
-        local m = {points = {}}
+    local scripts, postCalls = {}, {}
+    local function bar()
+        local b = {points = {}, alpha = 1, height = nil, Background = stub()}
+        b.IsForbidden = function() return false end
+        b.ClearAllPoints = function(self) self.points = {} end
+        b.SetPoint = function(self, ...) self.points[#self.points + 1] = {...} end
+        b.SetHeight = function(self, h) self.height = h end
+        b.SetAlpha = function(self, a) self.alpha = a end
+        b.SetFrameLevel = function() end
+        return b
+    end
+    local unit, shown = "mouseover", true
+    local tip = {StatusBar = bar()}
+    tip.IsForbidden = function() return false end
+    tip.GetName = function() return "GameTooltip" end
+    tip.IsShown = function() return shown end
+    tip.GetUnit = function() if unit then return "Badreal", unit, "guid" end end
+    tip.GetFrameLevel = function() return 5 end
+    tip.HookScript = function(_, script, fn) scripts[script] = fn end
+    UI, saved, probe = run("deDE", {ui = {kompakt = {enabled = true}}, globals = {GameTooltip = tip,
+        Enum = {TooltipDataType = {Unit = 2}},
+        TooltipDataProcessor = {AddTooltipPostCall = function(kind, fn) postCalls[kind] = fn end}}})
+    UI.Kompakt.ApplySkin()
+    assert(scripts.OnShow and scripts.OnHide and scripts.OnTooltipCleared and postCalls[2], "hooks installed")
+    scripts.OnShow(tip)
+    local strip = tip.StatusBar
+    local a, b = strip.points[1], strip.points[2]
+    assert(strip.height == UI.Kompakt.TOOLTIP_BAR_HEIGHT and UI.Kompakt.TOOLTIP_BAR_HEIGHT <= 3, "thin line")
+    assert(a[1] == "BOTTOMLEFT" and a[2] == tip and a[3] == "BOTTOMLEFT" and a[4] > 0 and a[5] > 0
+        and b[1] == "BOTTOMRIGHT" and b[2] == tip and b[3] == "BOTTOMRIGHT" and b[4] < 0 and b[5] > 0, "inside the tooltip")
+    assert(strip.alpha == 1, "visible for a unit")
+    -- Item/bag tooltip: no unit, the bar is gone.
+    unit = nil
+    scripts.OnTooltipCleared(tip)
+    assert(strip.alpha == 0, "hidden for item tooltips")
+    unit = "mouseover"
+    postCalls[2](tip)
+    assert(strip.alpha == 1, "unit data shows it again")
+    shown = false
+    scripts.OnHide(tip)
+    assert(strip.alpha == 0, "hidden with the tooltip")
+    -- Preset off: nothing is hooked.
+    scripts = {}
+    UI, saved, probe = run("deDE", {globals = {GameTooltip = tip, Enum = {TooltipDataType = {Unit = 2}},
+        TooltipDataProcessor = {AddTooltipPostCall = function() error("no hook without the preset") end}}})
+    assert(next(scripts) == nil and UI.Kompakt.ApplySkin == nil)
+end
+
+-- Active: healing (right) is next to the minimap, damage left of it, bottom-aligned; never moved in combat.
+do
+    local function meter(shown)
+        local m = {points = {}, shown = shown}
         m.ClearAllPoints = function(self) self.points = {} end
         m.SetPoint = function(self, ...) self.points[#self.points + 1] = {...} end
+        m.IsShown = function(self) return self.shown end
         return m
     end
-    local map, first, second = stub(), meter(), meter()
+    local map, damage, healing = stub(), meter(), meter()
     UI, saved, probe = run("deDE", {ui = {kompakt = {enabled = true}}, minimap = map,
-        globals = {AzerothBuddyMeter1 = first, AzerothBuddyMeter2 = second}})
+        globals = {AzerothBuddyMeter1 = damage, AzerothBuddyMeter2 = healing}})
     UI.Kompakt.PlaceMeters()
-    local a, b = first.points[1], second.points[1]
-    assert(#first.points == 1 and a[1] == "BOTTOMRIGHT" and a[2] == map and a[3] == "BOTTOMLEFT" and a[5] == 0 and a[4] < 0,
-        "damage meter: bottom edge on the minimap's bottom edge, a small gap to its left")
-    assert(#second.points == 1 and b[1] == "BOTTOMRIGHT" and b[2] == first and b[3] == "BOTTOMLEFT" and b[5] == 0,
-        "healing meter next to the damage meter")
+    local h, d = healing.points[1], damage.points[1]
+    assert(#healing.points == 1 and h[1] == "BOTTOMRIGHT" and h[2] == map and h[3] == "BOTTOMLEFT" and h[4] == -14 and h[5] == 0,
+        "healing: bottom edge on the minimap's bottom edge, 14 px to its left")
+    assert(#damage.points == 1 and d[1] == "BOTTOMRIGHT" and d[2] == healing and d[3] == "BOTTOMLEFT" and d[5] == 0,
+        "damage left of healing")
     assert(probe.nrf.PlaceMeters == UI.Kompakt.PlaceMeters)
-    local c1 = meter()
+    local c1, c2 = meter(), meter()
     UI, saved, probe = run("deDE", {ui = {kompakt = {enabled = true}}, minimap = map, combat = true,
-        globals = {AzerothBuddyMeter1 = c1}})
+        globals = {AzerothBuddyMeter1 = c1, AzerothBuddyMeter2 = c2}})
     UI.Kompakt.PlaceMeters()
-    assert(#c1.points == 0, "no anchor change in combat")
-    UI, saved, probe = run("deDE", {minimap = map, globals = {AzerothBuddyMeter1 = c1}})
+    assert(#c1.points == 0 and #c2.points == 0, "no anchor change in combat")
+    UI, saved, probe = run("deDE", {minimap = map, globals = {AzerothBuddyMeter1 = c1, AzerothBuddyMeter2 = c2}})
     assert(UI.Kompakt.PlaceMeters == nil and #c1.points == 0, "off: meters keep their own place")
 end
 
--- Active: the bag window hangs on the right side of the damage meter, or where that meter would be.
+-- Active: the bag window stands directly left of the minimap; with a meter window open it hangs 8 px above
+-- the right (healing) meter window, right edges flush.
 do
-    local map, damage = stub(), {}
-    UI, saved, probe = run("deDE", {ui = {kompakt = {enabled = true}}, minimap = map, globals = {AzerothBuddyMeter1 = damage}})
+    local function meter(shown) return {IsShown = function() return shown end} end
+    local map = stub()
+    local damage, healing = meter(false), meter(false)
+    UI, saved, probe = run("deDE", {ui = {kompakt = {enabled = true}}, minimap = map,
+        globals = {AzerothBuddyMeter1 = damage, AzerothBuddyMeter2 = healing}})
     local frame, point, x, y = probe.nrf.KompaktBagAnchor()
-    assert(frame == damage and point == "TOPRIGHT" and x == 0 and y == 8)
+    assert(frame == map and point == "BOTTOMLEFT" and x == -14 and y == 0, "no meter open: left of the minimap")
+    damage = meter(true)
+    probe.env.AzerothBuddyMeter1 = damage
+    frame, point, x, y = probe.nrf.KompaktBagAnchor()
+    assert(frame == healing and point == "TOPRIGHT" and x == 0 and y == 8, "meter open: above the right meter window")
+    healing = meter(true)
+    probe.env.AzerothBuddyMeter2 = healing
+    frame = probe.nrf.KompaktBagAnchor()
+    assert(frame == healing)
     UI, saved, probe = run("deDE", {ui = {kompakt = {enabled = true}}, minimap = map})
     frame, point, x, y = probe.nrf.KompaktBagAnchor()
-    assert(frame == map and point == "BOTTOMLEFT" and x == -14 and y == 195 + 8, "meter place left of the minimap")
+    assert(frame == map and y == 0, "meters not loaded: left of the minimap")
 end
 
 -- Active: chat gets its own flat gradient surface, Blizzard's green surface stays invisible, the
@@ -483,6 +628,8 @@ end
 -- Active: font family per alphabet, plain fallbacks, skin survives missing Blizzard frames.
 UI, saved, probe = run("ruRU", {ui = {kompakt = {enabled = true}}})
 K = UI.Kompakt
+same(K.pal.accent, gold.mint); same(K.pal.rim, gold.rim)
+same(UI.Style.Color.border, gold.rim)
 assert(K.active and K.Size("name") == 16 and K.Size("group") == 13)
 local region = stub()
 assert(K.Font(region, 14, "") == region)

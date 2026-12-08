@@ -748,6 +748,11 @@ local function anchorWindow()
     end
 end
 
+-- Meter windows opening or closing outside combat: the window follows (Aurora Kompakt).
+NRF.RefreshBagAnchor = function()
+    if win and win:IsShown() then anchorWindow() end
+end
+
 local function create()
     if win then return win end
     win = CreateFrame("Frame", "NRFBagWindow", UIParent)

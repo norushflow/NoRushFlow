@@ -50,7 +50,8 @@ function Model.Previous(ui)
 end
 
 function Model.SetPrevious(ui, name)
-    if type(ui) ~= "table" or type(name) ~= "string" then return end
+    -- Never the preset's own layout: going back to it would leave Kompakt without a way out.
+    if type(ui) ~= "table" or type(name) ~= "string" or name == Model.LAYOUT_NAME then return end
     if type(ui.kompakt) ~= "table" then ui.kompakt = {} end
     ui.kompakt.previousLayout = name
 end
@@ -92,22 +93,28 @@ local function copy(color, alpha)
     return {color[1], color[2], color[3], alpha or color[4] or 1}
 end
 
--- Colours: dark, calm surfaces; mint (from the active Aurora variant) and violet as the only accents.
--- `aurora` is the Aurora palette table, or nil when the skin is off (neutral fallbacks).
+-- Colours: dark, calm surfaces of the preset; every accent, rim and text colour comes from the Aurora Gold
+-- palette (`aurora` = NRF.AuroraColors("gold")). Without it the same gold values are the fallback, so the
+-- preset never shows another accent colour. Class colours (player, group strips) and red (enemies) are
+-- applied where the units are drawn.
+local GOLD = {1, .70, 0, 1}
 function Model.Palette(aurora)
-    local mint = aurora and aurora.mint or {148 / 255, 237 / 255, 205 / 255, 1}
-    local info = aurora and aurora.info or {.56, .83, .94, 1}
-    local amber = aurora and aurora.amber or {248 / 255, 217 / 255, 149 / 255, 1}
+    local mint = aurora and aurora.mint or GOLD
+    local info = aurora and aurora.info or {.86, .78, .55, 1}
+    local amber = aurora and aurora.amber or GOLD
+    local rim = aurora and aurora.rim or {.27, .25, .21, .9}
+    local ink = aurora and aurora.ink or {.95, .93, .87, 1}
+    local muted = aurora and aurora.muted or {.72, .70, .64, 1}
     return {
         plate = {.028, .032, .040, .72},     -- soft plate behind text rows
         bodyFill = {.105, .115, .135, 1},    -- neutral dark fill of the group card body (health level)
         track = {.012, .014, .018, .86},     -- empty part of a bar
-        rim = {.34, .40, .42, .55},          -- thin frame (slots, icons)
+        rim = copy(rim),                     -- thin frame (slots, icons)
         rimHarm = {.82, .36, .34, .75},      -- harmful auras
-        ink = {.93, .95, .94, 1},            -- names, values
-        muted = {.64, .70, .70, 1},          -- level, secondary text
-        accent = copy(mint),                 -- own health, friendly units
-        violet = {.66, .55, .95, 1},         -- casts
+        ink = copy(ink),                     -- names, values
+        muted = copy(muted),                 -- level, secondary text
+        accent = copy(mint),                 -- gold: own health fallback, friendly units, lines, marks
+        violet = copy(mint),                 -- casts (gold as well, the name is historic)
         channel = copy(info),
         empower = copy(amber),
         hostile = {.86, .34, .32, 1},        -- attackable targets
@@ -161,11 +168,18 @@ Model.Rules = {
     {0, 1, settings = {[2] = Model.BAR_ICONS}},
     {0, 2, anchor = {6, 0, "MainActionBar", 0, 4}, settings = {[2] = Model.BAR_ICONS}}, -- bar 3 above the main bar
     {0, 3, anchor = {8, 6, "MicroMenuContainer", -4, 0}},        -- bar 4 left of the micro menu (mouseover)
+    -- Bar 5 keeps its place at the right edge but is stored as placed by hand: Blizzard rescales the right
+    -- bars to the space between minimap and micro menu only while they are in their default position, and a
+    -- layout with the minimap and micro menu at the bottom leaves no such space ("Scale must be > 0").
+    {0, 4, anchor = {5, 5, "UIParent", -5, -77}},
     {0, 10, anchor = {6, 0, "MultiBarBottomRight", 0, 4}},       -- stance bar above bar 3
     {0, 11, anchor = {8, 2, "MultiBarBottomRight", 0, 4}},       -- pet bar above bar 3, right side
     {2, -1, anchor = {8, 8, "UIParent", -16, 56}},               -- minimap bottom right
     {6, 0, anchor = {0, 0, "UIParent", 24, -28}},                -- buffs top left
     {6, 1, anchor = {2, 8, "BuffFrame", -15, -4}},               -- debuffs right-aligned under the buffs
+    -- Default tooltip place (Edit Mode system "Tooltip"): where the player put it by hand, to the left of the
+    -- minimap column; other screens get the same distance from the right edge.
+    {11, -1, anchor = {5, 5, "UIParent", -420, -144.2}, wide = {4, 4, "UIParent", 1300, -144.2}},
     {12, -1, anchor = {2, 2, "UIParent", 0, -2}, wide = {1, 1, "UIParent", 1301.3, -2}}, -- quest tracker top right
     {13, -1, anchor = {8, 8, "UIParent", 0, 2}, wide = {7, 7, "UIParent", 1266.8, 2},    -- micro menu bottom right, smaller
         settings = {[2] = 6}},

@@ -170,7 +170,11 @@ events:SetScript("OnEvent", function(self, event, name)
     if flavor == "Retail" and NRF.SetAuroraVariant then
         -- Read only: a created table would block the deferred legacy import.
         local ui = config.account.ui
-        NRF.SetAuroraVariant(type(ui) == "table" and ui.auroraVariant or nil)
+        local variant = type(ui) == "table" and ui.auroraVariant or nil
+        -- Aurora Kompakt takes the colours of Aurora Gold (the saved variant itself is not changed).
+        local kompakt = NRF.KompaktModel
+        if kompakt and kompakt.IsEnabled(ui) then variant = "gold" end
+        NRF.SetAuroraVariant(variant)
     end
     local legacyTools = isLoaded(previous.NRF[1])
     local oldUI = isLoaded(previous.UI[1])

@@ -397,31 +397,33 @@ local function replaceNative()
 end
 
 ---------------------------------------------------------------------------------------------------
--- Damage and healing meters: bottom-aligned with the minimap, slightly indented to its left, the
--- healing window beside the damage window. Plain frames, set at load (never in combat).
+-- Damage and healing meters: bottom-aligned with the minimap, slightly indented to its left. Healing
+-- (window 2) is the right one, next to the minimap; damage (window 1) stands left of it. The chain only
+-- runs one way (damage -> healing -> minimap), so no anchor can depend on the frame it hangs from.
+-- Plain frames, set at load (never in combat).
 ---------------------------------------------------------------------------------------------------
 function K.PlaceMeters()
-    local first, second = _G.AzerothBuddyMeter1, _G.AzerothBuddyMeter2
-    if not first or not Minimap or InCombatLockdown() then return end
-    first:ClearAllPoints()
-    first:SetPoint("BOTTOMRIGHT", Minimap, "BOTTOMLEFT", -14, 0)
-    if second then
-        second:ClearAllPoints()
-        second:SetPoint("BOTTOMRIGHT", first, "BOTTOMLEFT", -8, 0)
-    end
+    local damage, healing = _G.AzerothBuddyMeter1, _G.AzerothBuddyMeter2
+    if not damage or not healing or not Minimap or InCombatLockdown() then return end
+    healing:ClearAllPoints()
+    healing:SetPoint("BOTTOMRIGHT", Minimap, "BOTTOMLEFT", -14, 0)
+    damage:ClearAllPoints()
+    damage:SetPoint("BOTTOMRIGHT", healing, "BOTTOMLEFT", -8, 0)
 end
 -- The Meters module calls this when it creates its windows.
 NRF.PlaceMeters = K.PlaceMeters
 
--- The bag window sits on the right side of the damage meter (its top right corner, 8 px above). Without
--- the meter it takes the place where that corner would be: left of the minimap, one meter high.
--- Returns the frame, its point and the offsets for the bag window's BOTTOMRIGHT, or nil without a minimap.
-local METER_HEIGHT = 195 -- window height of the meters (Meters.lua: header 27 + 5 rows of 31 + 13)
+-- The bag window's BOTTOMRIGHT: with a meter window open it hangs 8 px above the right meter window (the
+-- one next to the minimap, right edges flush; that also clears the left one, the bag grows leftwards).
+-- With no meter window open it stands directly left of the minimap, bottom edges flush, 14 px apart.
+-- Returns the frame, its point and the offsets, or nil without a minimap.
 function K.BagAnchor()
-    local damage = _G.AzerothBuddyMeter1
-    if damage then return damage, "TOPRIGHT", 0, 8 end
+    local damage, healing = _G.AzerothBuddyMeter1, _G.AzerothBuddyMeter2
+    local open = (damage and damage:IsShown()) or (healing and healing:IsShown())
+    if open and healing then return healing, "TOPRIGHT", 0, 8 end
+    if open and damage then return damage, "TOPRIGHT", 0, 8 end
     if not Minimap then return nil end
-    return Minimap, "BOTTOMLEFT", -14, METER_HEIGHT + 8
+    return Minimap, "BOTTOMLEFT", -14, 0
 end
 NRF.KompaktBagAnchor = K.BagAnchor
 
@@ -479,6 +481,59 @@ hoverFrame:SetScript("OnUpdate", function(_, elapsed)
     end
 end)
 
+---------------------------------------------------------------------------------------------------
+-- Tooltip health bar: Blizzard hangs the unit health bar below the tooltip as a thick green strip. In the
+-- preset it is a thin line inside the lower edge of the frame, and it is only visible while a unit
+-- tooltip is shown (item, bag and spell tooltips and a hidden tooltip never leave it behind). Only the
+-- drawing of the bar changes (anchor, height, alpha); health values and colours stay Blizzard's.
+---------------------------------------------------------------------------------------------------
+K.TOOLTIP_BAR_HEIGHT = 3
+local tooltipHooked = weak()
+local function tooltipBar(tooltip)
+    local name = tooltip.GetName and tooltip:GetName()
+    return tooltip.StatusBar or (type(name) == "string" and _G[name .. "StatusBar"]) or nil
+end
+local function showsUnit(tooltip)
+    local shown = tooltip:IsShown()
+    if not UI.Public(shown) or not shown then return false end
+    local _, unit = tooltip:GetUnit()
+    return UI.Public(unit) and type(unit) == "string" and unit ~= ""
+end
+local function styleTooltipBar(tooltip)
+    UI.Foreign(tooltip, function(native)
+        local bar = tooltipBar(native)
+        if not bar or type(bar) == "function" then return end
+        UI.Foreign(bar, function(strip)
+            local visible = showsUnit(native)
+            strip:SetAlpha(visible and 1 or 0)
+            if not visible then return end
+            strip:ClearAllPoints()
+            strip:SetPoint("BOTTOMLEFT", native, "BOTTOMLEFT", 5, 4)
+            strip:SetPoint("BOTTOMRIGHT", native, "BOTTOMRIGHT", -5, 4)
+            strip:SetHeight(K.TOOLTIP_BAR_HEIGHT)
+            strip:SetFrameLevel(native:GetFrameLevel() + 2)
+            for _, key in ipairs({"Background", "BG", "bg", "TextString", "LeftText", "RightText", "Border"}) do fade(strip[key]) end
+        end)
+    end)
+end
+local function hookTooltipBars()
+    for _, name in ipairs({"GameTooltip", "ItemRefTooltip", UI.TooltipName or "NoRushFlowUIDesignTooltip"}) do
+        UI.Foreign(_G[name], function(tooltip)
+            if tooltipHooked[tooltip] then return end
+            tooltipHooked[tooltip] = true
+            for _, script in ipairs({"OnShow", "OnHide", "OnTooltipCleared"}) do
+                pcall(tooltip.HookScript, tooltip, script, styleTooltipBar)
+            end
+        end)
+    end
+    local unitType = Enum and Enum.TooltipDataType and Enum.TooltipDataType.Unit
+    if not K.tooltipDataHooked and unitType and TooltipDataProcessor
+        and type(TooltipDataProcessor.AddTooltipPostCall) == "function" then
+        K.tooltipDataHooked = true
+        TooltipDataProcessor.AddTooltipPostCall(unitType, styleTooltipBar)
+    end
+end
+
 local function run(fn)
     local ok = pcall(fn)
     return ok
@@ -490,6 +545,7 @@ function K.ApplySkin()
     run(styleChat)
     run(styleTracker)
     run(replaceNative)
+    run(hookTooltipBars)
 end
 
 -- Bars change with stances, vehicles and specialisations; auras change all the time (one pass per
