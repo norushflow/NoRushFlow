@@ -13,7 +13,7 @@ local Beacon = {}
 NRF.Beacon = Beacon
 
 local MEDIA = "Interface\\AddOns\\" .. addonName .. "\\Shared\\Media\\"
-local FONT = MEDIA .. "Inter-SemiBold.ttf"
+local FONT = Project.PresetFontFile or (MEDIA .. "Inter-SemiBold.ttf")
 local THEMES = {auto = true, aurora = true, dark = true, gold = true, forever = true}
 -- Forever look: the Forever HUD and Blizzard menus there. Gold light, bronze rim, warm dark brown,
 -- Blizzard's own font. Same keys as the Aurora colours.

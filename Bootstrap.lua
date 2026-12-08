@@ -174,6 +174,8 @@ events:SetScript("OnEvent", function(self, event, name)
         -- Aurora Kompakt takes the colours of Aurora Gold (the saved variant itself is not changed).
         local kompakt = NRF.KompaktModel
         if kompakt and kompakt.IsEnabled(ui) then variant = "gold" end
+        -- ... and its font (Fira Sans Condensed) everywhere NoRushFlow sets a font (Latin and Cyrillic only).
+        NRF.PresetFontFile = kompakt and kompakt.UIFont(ui, GetLocale()) or nil
         NRF.SetAuroraVariant(variant)
     end
     local legacyTools = isLoaded(previous.NRF[1])

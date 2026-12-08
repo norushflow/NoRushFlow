@@ -31,7 +31,7 @@ local ROCK = "Interface\\FrameGeneral\\UI-Background-Rock"
 local MARBLE = "Interface\\FrameGeneral\\UI-Background-Marble"
 local NAMEPLATE_BAR = "UI-HUD-CoolDownManager-Bar"
 local sizes = {title = 20, heading = 15, body = 13, small = 11, button = 13, hud = 12, tooltip = 13}
-local fontFile = "Interface\\AddOns\\NoRushFlow\\Shared\\Media\\Inter-SemiBold.ttf"
+local fontFile = Project.PresetFontFile or "Interface\\AddOns\\NoRushFlow\\Shared\\Media\\Inter-SemiBold.ttf"
 local fontPath
 
 function Style.Hex(color)

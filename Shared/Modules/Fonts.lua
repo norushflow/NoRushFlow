@@ -10,7 +10,7 @@ local locale = GetLocale and GetLocale()
 -- Inter covers Latin and Cyrillic; Asian clients keep their own fonts.
 if locale == "koKR" or locale == "zhCN" or locale == "zhTW" then return end
 
-local fontFile = "Interface\\AddOns\\NoRushFlow\\Shared\\Media\\Inter-SemiBold.ttf"
+local fontFile = NRF.PresetFontFile or "Interface\\AddOns\\NoRushFlow\\Shared\\Media\\Inter-SemiBold.ttf"
 local replace = {"frizqt__", "arialn", "morpheus", "skurri", "2002"}
 local done = setmetatable({}, {__mode = "k"})
 -- Tooltip font objects carry no "Font" in their name. They are replaced whatever file they use.
