@@ -20,7 +20,9 @@ OUT = Path("Retail/Media")
 SS = 4
 GLYPH_PX = 128
 GLYPH_UNITS = 24.0
-GLYPH_WIDTH = 1.7   # line width in units of the 24 unit button
+GLYPH_WIDTH = 2.1   # line width in units of the 24 unit button
+GLYPH_SCALE = 1.35  # the drawing lists are small; the texture draws them larger
+SMOOTH = {"bubble", "contacts", "headset", "mic"}  # rounded corners (Chaikin), the rest stays sharp
 
 
 def tga(path, size, alpha_at):
@@ -81,8 +83,31 @@ def read_glyphs():
     return glyphs
 
 
-def draw_glyph(path, lines):
+def chains(lines):
+    """Joins consecutive segments that share an end point into polylines."""
+    result = []
+    for x1, y1, x2, y2 in lines:
+        if result and result[-1][-1] == (x1, y1):
+            result[-1].append((x2, y2))
+        else:
+            result.append([(x1, y1), (x2, y2)])
+    return result
+
+
+def chaikin(points, rounds=3):
+    closed = points[0] == points[-1]
+    for _ in range(rounds):
+        cut = []
+        for (ax, ay), (bx, by) in zip(points, points[1:]):
+            cut += [(.75 * ax + .25 * bx, .75 * ay + .25 * by), (.25 * ax + .75 * bx, .25 * ay + .75 * by)]
+        points = cut + [cut[0]] if closed else [points[0]] + cut + [points[-1]]
+    return points
+
+
+def draw_glyph(path, lines, smooth=False):
     from PIL import Image, ImageDraw
+    if smooth:
+        lines = [(a[0], a[1], b[0], b[1]) for chain in chains(lines) for a, b in zip(*(lambda c: (c, c[1:]))(chaikin(chain)))]
     big = 8
     side = GLYPH_PX * big
     unit = side / GLYPH_UNITS
@@ -92,7 +117,7 @@ def draw_glyph(path, lines):
     radius = width / 2
 
     def point(x, y):
-        return side / 2 + x * unit, side / 2 - y * unit
+        return side / 2 + x * GLYPH_SCALE * unit, side / 2 - y * GLYPH_SCALE * unit
 
     for x1, y1, x2, y2 in lines:
         a, b = point(x1, y1), point(x2, y2)
@@ -126,7 +151,7 @@ def main():
     thick = 0.03
     tga(OUT / "Octagon-Ring.tga", 128, lambda u, v: inside(u, v) and not inside(u, v, thick))
     for name, lines in read_glyphs().items():
-        draw_glyph(OUT / f"Glyph-{name}.tga", lines)
+        draw_glyph(OUT / f"Glyph-{name}.tga", lines, name in SMOOTH)
 
 
 if __name__ == "__main__":
