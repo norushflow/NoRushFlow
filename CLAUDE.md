@@ -29,4 +29,4 @@ WoW Retail und Forever in einem Addon. `NoRushFlow.toc` und `Bootstrap.lua` best
 
 ## Arbeitsweise
 
-Gilt wie im Projektstamm (`/mnt/UserData/NoRushFlow/CLAUDE.md`): Zustimmung in beliebigen Worten ist Freigabe; bestätigter Spieltest = lokaler Commit (ein Commit je Thema); Push, Tag und Release nur nach Release-Freigabe, Beta bei großflächigen oder ungetesteten Änderungen; Zauber-IDs und -namen gegen den Client prüfen (`C_Spell`); Testanweisungen kurz (ein Schritt, eine Frage); Ergebnis zuerst.
+Gilt wie im Projektstamm (`/mnt/UserData/NoRushFlow/CLAUDE.md`): Zustimmung in beliebigen Worten ist Freigabe; bestätigter Spieltest (ReproSignal-Bericht oder Zustimmung des Nutzers) = lokaler Commit (ein Commit je Thema); Push, Tag und Release nur nach Release-Freigabe, Beta bei großflächigen oder ungetesteten Änderungen; Zauber-IDs und -namen gegen den Client prüfen (`C_Spell`); Spieltests als ReproSignal-Plan laden (Abschnitt „Spieltests mit ReproSignal“ im Projektstamm), bestandener Bericht = lokaler Commit; Ergebnis zuerst.
