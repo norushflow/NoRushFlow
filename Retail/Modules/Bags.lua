@@ -71,7 +71,7 @@ local look
 local function preset()
     if look ~= nil then return look or nil end
     local K, Shape = UI.Kompakt, NRF.KompaktShape
-    if K and K.active and Shape and NRF.AuroraMenu then
+    if K and Shape and NRF.AuroraMenu then
         look = {Shape = Shape, P = NRF.AuroraMenu(Style).Palette}
     else
         look = false

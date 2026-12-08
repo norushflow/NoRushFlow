@@ -7,7 +7,7 @@ local K = UI.Kompakt
 -- drawn: no frame is moved, resized, hidden or re-parented, no setting or binding is written. All work
 -- on foreign frames runs through UI.Foreign (pcall), so a changed template in a new patch skips that
 -- piece instead of raising an error. Our own bookkeeping lives in weak tables, never on Blizzard frames.
-if not K.active then return end
+-- The compact UI is always on (K.active is a constant true).
 local Style = UI.Style
 local pal = K.pal
 local unpack = unpack or table.unpack

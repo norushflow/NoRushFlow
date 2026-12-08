@@ -188,25 +188,15 @@ function M.Layout()
     M.Anchor()
 end
 
--- Hangs the strip under the lowest visible XP/reputation bar, or directly under the minimap.
+-- Hangs the strip above the minimap.
 function M.Anchor()
     if not bar or InCombatLockdown() or not Minimap then return end
     pcall(function()
-        local anchor = Minimap
-        local manager = StatusTrackingBarManager
-        if manager and manager.barContainers then
-            for _, container in ipairs(manager.barContainers) do
-                if container:IsShown() and UI.Public(container:IsShown()) then anchor = container end
-            end
-        end
         bar:SetScale(Minimap:GetEffectiveScale() / UIParent:GetEffectiveScale())
         bar:ClearAllPoints()
-        if UI.Kompakt and UI.Kompakt.active then
-            -- Aurora Kompakt: above the map (the Dungeon Transmog badge takes the place below it).
-            bar:SetPoint("BOTTOMRIGHT", Minimap, "TOPRIGHT", 0, 5)
-            if UI.Kompakt.PlaceTransmog then UI.Kompakt.PlaceTransmog() end
-        elseif anchor == Minimap then bar:SetPoint("TOPRIGHT", Minimap, "BOTTOMRIGHT", 0, -5)
-        else bar:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -GAP) end
+        -- Above the map (the Dungeon Transmog badge takes the place below it).
+        bar:SetPoint("BOTTOMRIGHT", Minimap, "TOPRIGHT", 0, 5)
+        if UI.Kompakt and UI.Kompakt.PlaceTransmog then UI.Kompakt.PlaceTransmog() end
     end)
 end
 
@@ -269,7 +259,7 @@ end
 -- Aurora Kompakt: the Omnium button. It replaces Blizzard's expansion landing page orb (hidden by the
 -- preset) and opens the NoRushFlow Omniumfoliant window.
 local function createOmnium()
-    if not (UI.Kompakt and UI.Kompakt.active) or collected.omnium or not bar then return end
+    if collected.omnium or not bar then return end
     collected.omnium = true
     local button = CreateFrame("Button", "NoRushFlowOmniumButton", bar)
     button:SetSize(SIZE, SIZE)

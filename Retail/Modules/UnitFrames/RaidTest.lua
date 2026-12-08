@@ -23,9 +23,8 @@ function UI.RaidTest(argument)
         -- Bare preview cells at the live raid anchor; no window decoration.
         panel = CreateFrame("Frame", nil, UIParent)
         UI.raidPreview = panel
-        -- Same corner as the live grid: top-right with Aurora Kompakt, top-centre otherwise.
-        if UI.Kompakt and UI.Kompakt.active then panel:SetPoint("TOPRIGHT", UI.raidAnchor, "TOPRIGHT", 0, 0)
-        else panel:SetPoint("TOP", UI.raidAnchor, "TOP", 0, 0) end
+        -- Same corner as the live grid: top-right.
+        panel:SetPoint("TOPRIGHT", UI.raidAnchor, "TOPRIGHT", 0, 0)
         panel:SetFrameStrata("DIALOG")
         panel.cells = {}
         for i=1,40 do
@@ -47,22 +46,16 @@ function UI.RaidTest(argument)
             local overlay = CreateFrame("Frame", nil, cell)
             overlay:SetAllPoints(cell)
             overlay:SetFrameLevel(health:GetFrameLevel()+1)
-            if UI.Kompakt and UI.Kompakt.active then
-                local size = UI.Kompakt.Size("group")
-                local name = UI.UnitText(overlay, size, "TOPLEFT", 4, -9)
-                name:SetPoint("RIGHT", overlay, "RIGHT", -3, 0)
-                name:SetJustifyH("LEFT")
-                name:SetWordWrap(false)
-                name:SetFormattedText(i == 1 and "Crennhildur" or "Raid %02d", i)
-                -- Like the live cards: the percentage only below full health.
-                local label = UI.UnitText(overlay, size, "BOTTOMRIGHT", -3, 6, .86, .93, .88)
-                label:SetFormattedText("%d%%", percent)
-                label:SetShown(percent < 100)
-            else
-                UI.UnitText(overlay, 10, "CENTER", 0, 6):SetFormattedText("Raid %02d", i)
-                local label = UI.UnitText(overlay, 11, "BOTTOM", 0, 17, .2, 1, .05)
-                label:SetFormattedText("%d%%", percent)
-            end
+            local size = UI.Kompakt.Size("group")
+            local name = UI.UnitText(overlay, size, "TOPLEFT", 4, -9)
+            name:SetPoint("RIGHT", overlay, "RIGHT", -3, 0)
+            name:SetJustifyH("LEFT")
+            name:SetWordWrap(false)
+            name:SetFormattedText(i == 1 and "Crennhildur" or "Raid %02d", i)
+            -- Like the live cards: the percentage only below full health.
+            local label = UI.UnitText(overlay, size, "BOTTOMRIGHT", -3, 6, .86, .93, .88)
+            label:SetFormattedText("%d%%", percent)
+            label:SetShown(percent < 100)
             power:SetStatusBarColor(.15, .55, 1)
             power:SetValue(1)
             -- Static sample debuffs only; preview never registers live unit auras.
@@ -81,22 +74,15 @@ function UI.RaidTest(argument)
         panel:SetScript("OnEvent", function(self) self:Hide() end)
     end
     local scale, rows, _, columns, vertical = UI.RaidLayout(count)
-    local kompakt = UI.Kompakt and UI.Kompakt.active
-    if kompakt then
-        -- Like the live grid: five cards per column, more columns grow to the left.
-        scale, columns, rows, vertical = 1, math.ceil(count / 5), math.min(5, count), true
-    end
+    -- Like the live grid: five cards per column, more columns grow to the left.
+    scale, columns, rows, vertical = 1, math.ceil(count / 5), math.min(5, count), true
     local step = UI.GroupCell
     panel:SetSize((columns*step.stepX-3)*scale, (rows*step.stepY-2)*scale)
     for i, cell in ipairs(panel.cells) do
         cell:SetScale(scale)
         cell:ClearAllPoints()
         local column, row = UI.RaidCell(i, vertical, columns, rows)
-        if kompakt then
-            cell:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -column*step.stepX, -row*step.stepY)
-        else
-            cell:SetPoint("TOPLEFT", panel, "TOPLEFT", column*step.stepX, -row*step.stepY)
-        end
+        cell:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -column*step.stepX, -row*step.stepY)
         if i <= count then cell:Show() else cell:Hide() end
     end
     panel:Show()

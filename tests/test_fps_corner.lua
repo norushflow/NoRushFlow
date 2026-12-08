@@ -38,7 +38,4 @@ combat = true
 UI.PlaceQueueEye()
 assert(#env.FramerateFrame.points == 0, "nothing moves in combat")
 combat = false
-UI.Kompakt.active = false
-UI.PlaceQueueEye()
-assert(env.FramerateFrame.points[1][2] == env.MicroMenuContainer, "without the preset: beside the micro menu")
 print("test_fps_corner: ok")

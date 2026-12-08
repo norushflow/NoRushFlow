@@ -75,21 +75,17 @@ function UI.PlaceQueueEye()
         if not menu then return end
         eye:SetFrameStrata("HIGH")
         local tracker = _G.ObjectiveTrackerFrame
-        if UI.Kompakt.active and tracker then
-            -- Kompakt: next to the tracker headings ("All objectives", "Dungeon"), slightly indented.
+        if tracker then
+            -- Next to the tracker headings ("All objectives", "Dungeon"), slightly indented.
             place(eye, "TOPRIGHT", tracker, "TOPLEFT", -6, -4)
         else
             place(eye, "LEFT", menu, "RIGHT", 8, 0)
         end
-        local eyeShown = eye:IsShown()
         if fps then
             UI.Foreign(fps, function(text)
-                if UI.Kompakt.active then
-                    -- Kompakt: in the top left corner, above the player's buffs (they start 28 px from the top,
-                    -- the text is about 12 px high at 8 px: nothing overlaps).
-                    place(text, "TOPLEFT", UIParent, "TOPLEFT", 8, -8)
-                elseif eyeShown then place(text, "LEFT", eye, "RIGHT", 6, 0)
-                else place(text, "LEFT", menu, "RIGHT", 8, 0) end
+                -- In the top left corner, above the player's buffs (they start 28 px from the top,
+                -- the text is about 12 px high at 8 px: nothing overlaps).
+                place(text, "TOPLEFT", UIParent, "TOPLEFT", 8, -8)
             end)
         end
         if not UI.queueEyeHooked then
@@ -145,45 +141,10 @@ local function hideNative(frame, vehicle, raid)
 end
 
 local function positionPlayerCast()
-    if UI.Kompakt.active then
-        -- Kompakt: centred below the unit frames, 22 % above the screen bottom, 400 wide.
-        place(UI.playerCastAnchor, "TOP", UIParent, "BOTTOM", 0, UIParent:GetHeight() * .218 + 14)
-        place(UI.playerCast, "TOP", UI.playerCastAnchor, "TOP", 0, 0)
-        UI.playerCast:NRFResize(math.max(300, math.min(480, math.floor(UIParent:GetWidth() * .16 + .5))))
-        return
-    end
-    local anchor, width, offset = UI.combatAnchor, 264, -10
-    UI.Foreign(MainActionBar, function(main)
-        local scale, parentScale = main:GetEffectiveScale(), UIParent:GetEffectiveScale()
-        local barWidth, center, bottom = main:GetWidth(), main:GetCenter(), main:GetBottom()
-        local function numeric(value)
-            return UI.Public(value) and type(value) == "number"
-        end
-        if not (numeric(scale) and numeric(parentScale) and numeric(barWidth)
-            and numeric(center) and numeric(bottom)) or scale <= 0 or parentScale <= 0 or barWidth <= 10 then return end
-        local centerX = center * scale
-        anchor, width, offset = main, barWidth * scale / parentScale, -12
-        local lowest = bottom * scale
-        for _, name in ipairs({"MultiBarBottomLeft", "MultiBarBottomRight"}) do
-            UI.Foreign(_G[name], function(bar)
-                local shown = bar:IsVisible()
-                if not UI.Public(shown) or not shown then return end
-                local x, y, barScale = bar:GetCenter(), bar:GetBottom(), bar:GetEffectiveScale()
-                if numeric(x) and numeric(y) and numeric(barScale) and barScale > 0
-                    and math.abs(x * barScale - centerX) <= barWidth * scale / 4 and y * barScale < lowest then
-                    anchor, lowest = bar, y * barScale
-                end
-            end)
-        end
-    end)
-    place(UI.playerCastAnchor, "TOP", anchor, "BOTTOM", 0, offset)
+    -- Centred below the unit frames, 22 % above the screen bottom, 400 wide.
+    place(UI.playerCastAnchor, "TOP", UIParent, "BOTTOM", 0, UIParent:GetHeight() * .218 + 14)
     place(UI.playerCast, "TOP", UI.playerCastAnchor, "TOP", 0, 0)
-    if UI.playerCast.NRFResize then
-        UI.playerCast:NRFResize(width)
-    else
-        UI.playerCast:SetWidth(width)
-        UI.playerCast.label:SetWidth(width - 10)
-    end
+    UI.playerCast:NRFResize(math.max(300, math.min(480, math.floor(UIParent:GetWidth() * .16 + .5))))
 end
 -- Observe Blizzard's public exit event without writing to the manager or
 -- running our frame mutations inside its OnHide/reset call stack.
@@ -265,7 +226,7 @@ function UI.CreateLayout()
         UI.mapBorder.borders = Style.Border(UI.mapBorder)
     end)
     -- Class resources are drawn by our own widgets; native hierarchy stays intact.
-    UI.targetCast = UI.CreateCastBar(UI.target, "target", UI.Kompakt.active and 300 or 260)
+    UI.targetCast = UI.CreateCastBar(UI.target, "target", 300)
     UI.playerCast = UI.CreateCastBar(UIParent, "player", 264)
     UI.focusCast = UI.CreateCastBar(UI.focus, "focus", 220)
     for _, boss in ipairs(UI.bosses) do boss.cast = UI.CreateCastBar(boss, boss.unit, 220) end
@@ -293,7 +254,7 @@ function UI.CreateLayout()
     -- rendering and mouse input, outside combat.
     UI.MaskNativeGroupFrames()
     UI.WatchEditMode()
-    if UI.Kompakt.active then UI.Kompakt.StyleLayout() end
+    UI.Kompakt.StyleLayout()
 end
 function UI.ApplyLayout()
     if InCombatLockdown() then return end
@@ -301,11 +262,7 @@ function UI.ApplyLayout()
     UI.MaskNativeGroupFrames()
     UI.PositionUnits()
     skinActionBars()
-    if UI.Kompakt.active then
-        UI.Anchor(UI.mapAnchor, "minimap", "BOTTOMRIGHT", -16, 100)
-    else
-        UI.Anchor(UI.mapAnchor, "minimap", "TOPRIGHT", -4, -10)
-    end
+    UI.Anchor(UI.mapAnchor, "minimap", "BOTTOMRIGHT", -16, 100)
     if MinimapCluster then
         pcall(function()
             if MinimapCluster:IsForbidden() then return end
@@ -359,12 +316,7 @@ function UI.ApplyLayout()
         end
         if MinimapCompassTexture and not MinimapCompassTexture:IsForbidden() then MinimapCompassTexture:SetAlpha(0) end
     end)
-    UI.Foreign(Minimap, function(map)
-        -- Kompakt: the buffs stay where the Aurora Kompakt layout put them (top left).
-        if not UI.Kompakt.active then
-            UI.Foreign(BuffFrame, function(frame) place(frame, "TOPRIGHT", map, "TOPLEFT", -12, 0) end)
-        end
-    end)
+    -- The buffs stay where the NoRushFlow layout put them (top left).
     layoutClockAndCalendar()
     UI.PositionProgress()
     UI.PlaceQueueEye()
@@ -373,11 +325,9 @@ function UI.ApplyLayout()
     place(UI.targetCast, "BOTTOM", UI.target, "TOP", 0, 5)
     place(UI.focusCast, "TOP", UI.focus, "BOTTOM", 0, -24)
     for _, boss in ipairs(UI.bosses) do place(boss.cast, "TOP", boss, "BOTTOM", 0, -22) end
-    if UI.Kompakt.active then
-        UI.Kompakt.ApplySkin()
-        UI.Kompakt.PlaceTransmog()
-        UI.Kompakt.PlaceMeters()
-    end
+    UI.Kompakt.ApplySkin()
+    UI.Kompakt.PlaceTransmog()
+    UI.Kompakt.PlaceMeters()
 end
 
 function UI.MaskNativeGroupFrames()
