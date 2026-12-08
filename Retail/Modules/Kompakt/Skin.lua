@@ -19,6 +19,28 @@ local function fade(region)
     if region.SetVertexColor then region:SetVertexColor(0, 0, 0, 0) end
 end
 
+-- One element of the skin must never stop the rest: every step runs under pcall, the first error of a
+-- step is kept in K.skinErrors (for /nrf ui kompakt status and tests), the others carry on.
+K.skinErrors = K.skinErrors or {}
+local function try(label, fn, ...)
+    local ok, err = pcall(fn, ...)
+    if not ok and #K.skinErrors < 20 then
+        local line = label .. ": " .. tostring(err)
+        for _, known in ipairs(K.skinErrors) do if known == line then return ok end end
+        K.skinErrors[#K.skinErrors + 1] = line
+    end
+    return ok
+end
+-- A plate is built once per frame: the slot is claimed (false) before the build, so a failing build is
+-- not retried at every skin pass (no half plates piling up) and a second pass never adds a duplicate.
+local function plateOnce(store, key, label, build)
+    if store[key] ~= nil then return store[key] or nil end
+    store[key] = false
+    local ok, plate = pcall(build)
+    if ok then store[key] = plate
+    elseif #K.skinErrors < 20 then K.skinErrors[#K.skinErrors + 1] = label .. ": " .. tostring(plate) end
+    return ok and plate or nil
+end
 -- Plain SetFont (colour, shadow and flags stay) for Blizzard texts; only where Fira has the glyphs.
 local function plainFont(region, size, flags)
     local file = K.FontFile()
@@ -39,6 +61,7 @@ local buttons = {
     {"StanceButton", NUM_STANCE_SLOTS or 10}, {"PetActionButton", NUM_PET_ACTION_SLOTS or 10},
 }
 local slotStyled = weak()
+local SLOT_EDGE = {0, 0, 0, .62}
 local WHITE = "Interface\\Buttons\\WHITE8X8"
 local function inCombat() return InCombatLockdown and InCombatLockdown() end
 
@@ -93,14 +116,14 @@ local function holdHidden(region)
     end
 end
 
-local function styleSlot(button)
-    UI.Foreign(button, function(slot)
+local function styleSlotBody(slot)
         if not slotStyled[slot] then
             slotStyled[slot] = true
             local back = slot:CreateTexture(nil, "BACKGROUND", nil, -7)
             back:SetAllPoints(slot)
             back:SetColorTexture(unpack(pal.track))
-            K.Rim(slot, pal.rim, "OVERLAY", 6)
+            -- Hairline in a neutral dark tone (no gold: the gold rim of the palette is for panels, not for slots).
+            K.Rim(slot, SLOT_EDGE, "OVERLAY", 6)
             -- Square icon: take the rounded mask off once.
             local icon = slot.icon or slot.Icon
             if icon and slot.IconMask and icon.RemoveMaskTexture then pcall(icon.RemoveMaskTexture, icon, slot.IconMask) end
@@ -141,35 +164,68 @@ local function styleSlot(button)
             end
         end
         fitSlot(slot)
+end
+local function styleSlot(button)
+    UI.Foreign(button, function(slot)
+        local name = slot.GetName and slot:GetName()
+        try("slot " .. tostring(UI.Public(name) and name or "?"), styleSlotBody, slot)
     end)
 end
 
 -- Extra action button and the zone ability buttons (the pool of ZoneAbilityFrame's container) get the same look.
 -- Only textures; changed outside combat, afterwards when the game re-sets them.
 local zoneHooked
+-- Textures of the game that belong to the riveted frame / banner of these buttons (the file name tells).
+local FRAME_PICTURES = {"extrabutton", "spellpush", "unitpoweralt", "quickslot"}
+local function holdFramePictures(slot)
+    if type(slot) ~= "table" or not slot.GetRegions then return end
+    for _, region in ipairs({slot:GetRegions()}) do
+        if type(region) == "table" and region.GetObjectType and region:GetObjectType() == "Texture" and region.GetTexture then
+            local file = region:GetTexture()
+            if type(file) == "string" then
+                file = file:lower()
+                for _, word in ipairs(FRAME_PICTURES) do
+                    if file:find(word, 1, true) then holdHidden(region) break end
+                end
+            end
+        end
+    end
+end
 local function styleSpecialButtons()
     if inCombat() then return end
-    styleSlot(_G.ExtraActionButton1)
-    local zone = _G.ZoneAbilityFrame
-    UI.Foreign(zone, function(frame)
-        local container = frame.SpellButtonContainer
-        if type(container) == "table" and container.EnumerateActive then
-            for spell in container:EnumerateActive() do styleSlot(spell) end
-        end
-        if not zoneHooked and hooksecurefunc and type(frame.UpdateDisplayedZoneAbilities) == "function" then
-            zoneHooked = true
-            pcall(hooksecurefunc, frame, "UpdateDisplayedZoneAbilities", function()
-                if not inCombat() then pcall(styleSpecialButtons) end
-            end)
-        end
+    try("extra button", function()
+        local extra = _G.ExtraActionButton1
+        styleSlot(extra)
+        UI.Foreign(extra, holdFramePictures)
+    end)
+    try("zone ability", function()
+        UI.Foreign(_G.ZoneAbilityFrame, function(frame)
+            -- The banner / riveted frame of the whole frame (not of a button): Blizzard sets it again at each update.
+            holdHidden(frame.Style)
+            local container = frame.SpellButtonContainer
+            if type(container) == "table" and container.EnumerateActive then
+                for spell in container:EnumerateActive() do
+                    styleSlot(spell)
+                    UI.Foreign(spell, holdFramePictures)
+                end
+            end
+            if not zoneHooked and hooksecurefunc and type(frame.UpdateDisplayedZoneAbilities) == "function" then
+                zoneHooked = true
+                pcall(hooksecurefunc, frame, "UpdateDisplayedZoneAbilities", function()
+                    if not inCombat() then try("zone ability update", styleSpecialButtons) end
+                end)
+            end
+        end)
     end)
 end
 
 local function styleActionButtons()
     for _, entry in ipairs(buttons) do
-        for index = 1, entry[2] do styleSlot(_G[entry[1] .. index]) end
+        try("bar " .. entry[1], function()
+            for index = 1, entry[2] do styleSlot(_G[entry[1] .. index]) end
+        end)
     end
-    styleSpecialButtons()
+    try("special buttons", styleSpecialButtons)
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -213,24 +269,6 @@ end
 local Shape = NRF.KompaktShape
 local chatButtons = weak()
 local function dim(color, alpha) return {color[1], color[2], color[3], alpha} end
--- One element of the skin must never stop the rest: every step runs under pcall, the first error of a
--- step is kept in K.skinErrors (for /nrf ui kompakt status and tests), the others carry on.
-K.skinErrors = K.skinErrors or {}
-local function try(label, fn, ...)
-    local ok, err = pcall(fn, ...)
-    if not ok and #K.skinErrors < 20 then K.skinErrors[#K.skinErrors + 1] = label .. ": " .. tostring(err) end
-    return ok
-end
--- A plate is built once per frame: the slot is claimed (false) before the build, so a failing build is
--- not retried at every skin pass (no half plates piling up) and a second pass never adds a duplicate.
-local function plateOnce(store, key, label, build)
-    if store[key] ~= nil then return store[key] or nil end
-    store[key] = false
-    local ok, plate = pcall(build)
-    if ok then store[key] = plate
-    elseif #K.skinErrors < 20 then K.skinErrors[#K.skinErrors + 1] = label .. ": " .. tostring(plate) end
-    return ok and plate or nil
-end
 -- Every chat button gets a drawn glyph, all on the same 24 px plate (the clickable area stays as the game made it).
 local BUTTON_GLYPH = {ChatFrameMenuButton = "bubble", ChatFrameChannelButton = "channels",
     QuickJoinToastButton = "contacts", FriendsMicroButton = "contacts",
@@ -296,7 +334,8 @@ local function styleChatButton(name)
         local count = button.FriendCount
         if glyphKind and type(count) == "table" and count.SetPoint and count.ClearAllPoints then
             count:ClearAllPoints()
-            count:SetPoint("CENTER", button, "CENTER", 9, -7)
+            count:SetPoint("CENTER", button, "CENTER", 8, -6)
+            plainFont(count, 13, "OUTLINE")
             if count.SetTextColor then count:SetTextColor(pal.ink[1], pal.ink[2], pal.ink[3], 1) end
             if count.SetShadowOffset then count:SetShadowColor(0, 0, 0, 1); count:SetShadowOffset(1, -1) end
             if count.SetDrawLayer then count:SetDrawLayer("OVERLAY", 7) end
@@ -820,12 +859,64 @@ local function run(fn)
 end
 
 function K.ApplySkin()
-    run(styleActionButtons)
-    run(styleAuras)
-    run(styleChat)
-    run(styleTracker)
-    run(replaceNative)
-    run(hookTooltipBars)
+    try("action buttons", styleActionButtons)
+    try("auras", styleAuras)
+    try("chat", styleChat)
+    try("tracker", styleTracker)
+    try("native frames", replaceNative)
+    try("tooltip bars", hookTooltipBars)
+end
+
+-- Diagnosis for `/nrf ui kompakt debug buttons`: per bar how many buttons exist and carry our skin, then the
+-- extra / zone buttons with every picture of the game that is still visible, and the errors the skin kept.
+-- Reads only; `say` gets one line at a time.
+local function visibleParts(slot)
+    local list = {}
+    if type(slot) ~= "table" or not slot.GetRegions then return list end
+    for _, region in ipairs({slot:GetRegions()}) do
+        if type(region) == "table" and region.GetObjectType and region:GetObjectType() == "Texture" then
+            local alpha = region.GetAlpha and region:GetAlpha() or 1
+            local shown = not region.IsShown or region:IsShown()
+            if shown and type(alpha) == "number" and alpha > 0.01 then
+                local file = region.GetAtlas and region:GetAtlas() or (region.GetTexture and region:GetTexture())
+                list[#list + 1] = (region.GetParentKey and region:GetParentKey() or "?") .. "=" .. tostring(type(file) == "string" and file or "(farbe)")
+            end
+        end
+    end
+    return list
+end
+function K.DebugButtons(say)
+    say = say or print
+    for _, entry in ipairs(buttons) do
+        local found, styled = 0, 0
+        for index = 1, entry[2] do
+            local slot = _G[entry[1] .. index]
+            if type(slot) == "table" then
+                found = found + 1
+                if slotStyled[slot] then styled = styled + 1 end
+            end
+        end
+        if found > 0 then say(entry[1] .. ": " .. found .. " gefunden, " .. styled .. " mit Skin") end
+    end
+    local function describe(label, slot)
+        if type(slot) ~= "table" then say(label .. ": nicht vorhanden") return end
+        local parts = visibleParts(slot)
+        say(label .. ": Skin " .. (slotStyled[slot] and "ja" or "NEIN") .. ", sichtbar: " .. (#parts > 0 and table.concat(parts, ", ") or "nichts"))
+    end
+    describe("ExtraActionButton1", _G.ExtraActionButton1)
+    describe("ActionButton1", _G.ActionButton1)
+    local zone = _G.ZoneAbilityFrame
+    if type(zone) == "table" and type(zone.SpellButtonContainer) == "table" and zone.SpellButtonContainer.EnumerateActive then
+        local count = 0
+        for spell in zone.SpellButtonContainer:EnumerateActive() do
+            count = count + 1
+            describe("Zonenfähigkeit " .. count, spell)
+        end
+        local style = zone.Style
+        say("ZoneAbilityFrame.Style: Alpha " .. tostring(type(style) == "table" and style.GetAlpha and style:GetAlpha()))
+    end
+    say(#K.skinErrors == 0 and "Skin-Fehler: keine" or ("Skin-Fehler: " .. #K.skinErrors))
+    for _, line in ipairs(K.skinErrors) do say("  " .. line) end
 end
 
 -- Bars change with stances, vehicles and specialisations; auras change all the time (one pass per
@@ -841,7 +932,7 @@ local function later(key, fn, delay)
 end
 local events = CreateFrame("Frame")
 for _, event in ipairs({"UPDATE_SHAPESHIFT_FORMS", "UPDATE_BONUS_ACTIONBAR", "ACTIONBAR_PAGE_CHANGED",
-    "UPDATE_VEHICLE_ACTIONBAR", "PLAYER_SPECIALIZATION_CHANGED", "QUEST_LOG_UPDATE"}) do
+    "UPDATE_VEHICLE_ACTIONBAR", "UPDATE_EXTRA_ACTIONBAR", "PLAYER_SPECIALIZATION_CHANGED", "QUEST_LOG_UPDATE"}) do
     pcall(events.RegisterEvent, events, event)
 end
 pcall(events.RegisterUnitEvent, events, "UNIT_AURA", "player")

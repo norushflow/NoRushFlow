@@ -59,7 +59,7 @@ local function createKompaktGroupMeters(frame, width, height)
     local plate = frame:CreateTexture(nil, "BACKGROUND", nil, -2)
     plate:SetAllPoints(frame)
     plate:SetColorTexture(unpack(pal.plate))
-    Style.Border(frame, pal.rim, "BORDER")
+    -- No frame line: the plate alone separates the card (the gold rim of the palette is not for cards).
     -- The card body is a second health bar: it fills from the left in a neutral dark grey (the class colour
     -- only wears the thin strip on top), against the darker plate.
     frame.bodyFill = bar(frame, 1, -6, width-2, height-9)

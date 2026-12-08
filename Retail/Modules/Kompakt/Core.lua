@@ -374,6 +374,8 @@ function K.Command(argument)
         status()
     elseif word == "test" or word == "vorschau" then
         preview()
+    elseif word == "debug" and K.DebugButtons then
+        K.DebugButtons(message)
     else
         message(HELP)
     end

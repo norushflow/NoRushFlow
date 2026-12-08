@@ -756,9 +756,34 @@ do
     end
     local slot, combatSlot, extra = slotFrame(), slotFrame(), slotFrame()
     extra.style = texture("style")
+    -- The riveted frame can also be a plain picture of the button whose file name tells (override skins of the game).
+    local rivets = texture()
+    rivets.GetObjectType = function() return "Texture" end
+    rivets.GetTexture = function() return "Interface\\ExtraButton\\Default" end
+    extra.GetRegions = function() return rivets end
+    local zoneButton = slotFrame()
+    local zone = {Style = texture("style"), IsForbidden = function() return false end}
+    zone.SpellButtonContainer = {EnumerateActive = function()
+        local done
+        return function() if not done then done = true; return zoneButton end end
+    end}
     UI, saved, probe = run("deDE", {ui = {kompakt = {enabled = true}}, globals = {ActionButton1 = slot, ActionButton2 = combatSlot,
-        ExtraActionButton1 = extra}})
+        ExtraActionButton1 = extra, ZoneAbilityFrame = zone}})
     UI.Kompakt.ApplySkin()
+    assert(rivets.alpha == 0, "extra button: a picture with ExtraButton in its file name is hidden")
+    assert(zone.Style.alpha == 0, "zone ability: the banner of the frame is hidden")
+    zone.Style:SetAlpha(1)
+    assert(zone.Style.alpha == 0, "zone banner stays hidden")
+    assert(zoneButton.icon.points.all == zoneButton and zoneButton.checked.points.all == zoneButton, "zone button: icon and selection fill the slot")
+    local lines = {}
+    UI.Kompakt.DebugButtons(function(text) lines[#lines + 1] = text end)
+    local report = table.concat(lines, "\n")
+    assert(report:find("ActionButton: 2 gefunden, 2 mit Skin", 1, true) and report:find("ExtraActionButton1: Skin ja", 1, true)
+        and report:find("Skin-Fehler", 1, true), "debug report: " .. report)
+    for _, line in ipairs(UI.Kompakt.skinErrors) do
+        assert(not (line:find("slot ", 1, true) or line:find("bar ", 1, true) or line:find("extra", 1, true) or line:find("zone", 1, true)),
+            "action buttons without skin errors: " .. line)
+    end
     -- Extra action button: the riveted frame picture is gone for good, icon and selection fill the slot.
     assert(extra.style.alpha == 0, "extra button frame picture hidden")
     extra.style:SetAlpha(1)
