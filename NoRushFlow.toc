@@ -80,6 +80,7 @@ Retail\Modules\HUD\Style.lua
 Retail\Modules\HUD\Core.lua
 Retail\Modules\Kompakt\Model.lua
 Retail\Modules\Kompakt\Core.lua
+Retail\Modules\Kompakt\Shape.lua
 Shared\Modules\Display.lua
 Retail\Modules\Setup\EditLayout.lua
 Retail\Modules\Tooltips.lua

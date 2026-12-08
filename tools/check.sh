@@ -16,6 +16,8 @@ lua_bin=${WOW_LUA:-$(command -v luajit || command -v lua5.1 || command -v lua)}
 "$lua_bin" tests/test_campfire.lua
 "$lua_bin" tests/test_kompakt.lua
 "$lua_bin" tests/test_alerts.lua
+"$lua_bin" tests/test_shape.lua
+"$lua_bin" tests/test_fps_corner.lua
 "$lua_bin" tests/test_xpbar.lua
 "$lua_bin" tests/test_xpbar_retail.lua
 "$lua_bin" tests/test_talkinghead.lua
@@ -25,6 +27,8 @@ lua_bin=${WOW_LUA:-$(command -v luajit || command -v lua5.1 || command -v lua)}
 "$lua_bin" tests/test_bagbar.lua
 "$lua_bin" tests/test_baglayout.lua
 "$lua_bin" tests/test_bags_window.lua
+NRF_BAGS_PRESET=1 "$lua_bin" tests/test_bags_window.lua
+NRF_BAGS_PRESET=1 NRF_BAGS_FAIL_SKIN=1 "$lua_bin" tests/test_bags_window.lua
 # GitHub's LuaJIT has no Lua 5.2 compatibility: no table.unpack without a fallback.
 for test in tests/test_*.lua; do "$lua_bin" -e "table.unpack=nil" "$test" >/dev/null; done
 python3 tools/package.py --check
