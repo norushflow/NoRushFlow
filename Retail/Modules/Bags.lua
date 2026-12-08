@@ -65,6 +65,48 @@ local function coinText(money)
     return tostring(money)
 end
 
+-- Aurora Kompakt look of the window (Aurora Gold colours, cut corners, octagon slots). Decided once when the
+-- window is built; nil outside the preset, then everything below keeps the plain look.
+local look
+local function preset()
+    if look ~= nil then return look or nil end
+    local K, Shape = UI.Kompakt, NRF.KompaktShape
+    if K and K.active and Shape and NRF.AuroraMenu then
+        look = {Shape = Shape, P = NRF.AuroraMenu(Style).Palette}
+    else
+        look = false
+    end
+    return look or nil
+end
+local function qualityRing(L, quality)
+    local color = ITEM_QUALITY_COLORS and quality and quality >= 2 and ITEM_QUALITY_COLORS[quality]
+    if color then return {color.r, color.g, color.b, .95} end
+    return L.P.rim
+end
+-- Octagon slot: icon, highlight and pushed texture clipped by the mask, dark octagon behind, thin ring in the
+-- item colour. Only textures; the (secure) button, its clicks and its tooltip are untouched.
+local shapeSlotNow
+local function shapeSlot(b)
+    local L = preset()
+    if not L or b.nrfOct ~= nil then return end
+    b.nrfOct = false -- claimed: a failing build is not retried and never doubled
+    if _G.NRF_BAGS_FAIL_SKIN then return end
+    pcall(shapeSlotNow, b, L)
+end
+function shapeSlotNow(b, L)
+    local icon = b.icon or b.Icon
+    if type(icon) ~= "table" then icon = nil end
+    local parts = {icon}
+    for _, getter in ipairs({"GetPushedTexture", "GetHighlightTexture"}) do
+        local texture = b[getter] and b[getter](b)
+        if texture then parts[#parts + 1] = texture end
+    end
+    local normal = b.GetNormalTexture and b:GetNormalTexture()
+    if type(normal) == "table" and normal.SetAlpha then normal:SetAlpha(0) end
+    if type(b.IconBorder) == "table" then b.IconBorder:SetAlpha(0) end
+    b.nrfOct = L.Shape.Octagon(b, {icon = icon, parts = parts, backColor = L.P.inset, ringColor = L.P.rim})
+end
+
 local function plain(value)
     if issecretvalue and issecretvalue(value) then return nil end
     return value
@@ -277,10 +319,25 @@ local setView
 
 local function updateTabs()
     if not tabs then return end
-    for name, tab in pairs(tabs) do
-        tab:SetShown(name == "bags" or name == "chars" or (name == "guild" and guildOpen)
-            or ((name == "bank" or name == "warband") and bankOpen))
-        if tab.SetEnabled then tab:SetEnabled(name ~= view) end
+    -- The visible tabs follow each other from the left (hidden ones leave no gap).
+    local x = PAD
+    for _, name in ipairs({"bags", "bank", "warband", "guild", "chars"}) do
+        local tab = tabs and tabs[name]
+        if tab then
+            local shown = name == "bags" or name == "chars" or (name == "guild" and guildOpen)
+                or ((name == "bank" or name == "warband") and bankOpen)
+            tab:SetShown(shown)
+            if tab.SetEnabled then tab:SetEnabled(name ~= view) end
+            if shown and tab.GetWidth and tab.SetPoint then
+                local width = tab:GetWidth()
+                if type(width) == "number" and width > 0 then
+                    local _, _, _, _, y = tab:GetPoint()
+                    tab:ClearAllPoints()
+                    tab:SetPoint("TOPLEFT", win, "TOPLEFT", x, type(y) == "number" and y or -44)
+                    x = x + width + 6
+                end
+            end
+        end
     end
 end
 
@@ -304,6 +361,7 @@ local function button(bag, slot)
         b:SetSize(TILE, TILE)
         b.nrfBag = true
         b:HookScript("OnShow", function(self) calm(self) end)
+        shapeSlot(b)
         buttons[key] = b
     end
     return b
@@ -317,7 +375,7 @@ local function setTransmog(b, link)
         -- A diamond (gem) in bright magenta with a black edge, bottom left: a shape no other tile mark uses.
         mark = CreateFrame("Frame", nil, b)
         mark:SetSize(22, 22)
-        mark:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 0)
+        mark:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", b.nrfOct and 4 or 0, b.nrfOct and 4 or 0)
         local edge = mark:CreateTexture(nil, "OVERLAY", nil, 1)
         edge:SetSize(15, 15)
         edge:SetPoint("CENTER")
@@ -362,7 +420,7 @@ local function setItemLevel(b, link, quality)
     local text = b.nrfLevel
     if not text then
         text = b:CreateFontString(nil, "OVERLAY", "NumberFontNormalLarge")
-        text:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -2)
+        if b.nrfOct then text:SetPoint("TOP", b, "TOP", 0, -3) else text:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -2) end
         -- Outline and shadow keep the number readable on bright icons.
         local face, size = text:GetFont()
         if face and size then text:SetFont(face, size, "OUTLINE") end
@@ -413,6 +471,10 @@ local function paint(b, bag, slot)
     SetItemButtonTexture(b, icon)
     SetItemButtonCount(b, count or 0)
     SetItemButtonQuality(b, quality, link)
+    if b.nrfOct then
+        if type(b.IconBorder) == "table" then b.IconBorder:SetAlpha(0) end
+        b.nrfOct.SetRing(qualityRing(preset(), icon and quality))
+    end
     SetItemButtonDesaturated(b, locked and true or false)
     setItemLevel(b, link, quality)
     calm(b)
@@ -421,8 +483,18 @@ end
 local function header(i)
     local h = headers[i]
     if not h then
-        h = UI.Text(content, "small", "TOPLEFT", content, 0, 0, Style.Color.gold)
+        local L = preset()
+        h = UI.Text(content, "small", "TOPLEFT", content, 0, 0, L and L.P.mint or Style.Color.gold)
         headers[i] = h
+        if L then
+            -- Hairline under the category name, as wide as the tile grid (set with the layout).
+            pcall(function()
+                if _G.NRF_BAGS_FAIL_SKIN then error("skin failure (test)", 0) end
+                local line = L.Shape.Line(content, L.P.rimSoft, 1, "ARTWORK", 0)
+                line:SetPoint("TOPLEFT", h, "BOTTOMLEFT", -2, -2)
+                h.nrfLine = line
+            end)
+        end
     end
     return h
 end
@@ -434,8 +506,8 @@ local function updateFooter()
         size = size + n
         free = free + (plain(C_Container.GetContainerNumFreeSlots(bag)) or 0)
     end
-    freeText:SetText(TEXT.free .. " " .. Layout.FreeText(free, size))
-    moneyText:SetText(coinText(GetMoney()))
+    if freeText then freeText:SetText(TEXT.free .. " " .. Layout.FreeText(free, size)) end
+    if moneyText then moneyText:SetText(coinText(GetMoney())) end
 end
 
 -- Stored contents of another character: plain buttons (no secure item code), merged per item.
@@ -448,6 +520,7 @@ local function offlineButton(i)
         b.nrfBag = true
         b.icon = b:CreateTexture(nil, "ARTWORK")
         b.icon:SetAllPoints(b)
+        shapeSlot(b)
         b.count = b:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
         b.count:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
         b:SetScript("OnEnter", function(self)
@@ -480,7 +553,10 @@ end
 local function hideTiles()
     for _, b in pairs(buttons) do b:Hide() end
     for _, b in pairs(offline) do b:Hide() end
-    for _, h in pairs(headers) do h:Hide() end
+    for _, h in pairs(headers) do
+        h:Hide()
+        if h.nrfLine then h.nrfLine:Hide() end
+    end
 end
 
 local guildOpen = false
@@ -508,6 +584,10 @@ local function drawPlain(entries, opts)
         text:SetPoint("TOPLEFT", content, "TOPLEFT", 2, -rowY[h.row] - 2)
         text:SetText(CATEGORY_NAMES[section.category] and (CATEGORY_NAMES[section.category] .. " " .. #section.items) or TEXT.free)
         text:Show()
+        if text.nrfLine then
+            text.nrfLine:SetWidth(columns * (TILE + GAP) - GAP)
+            text.nrfLine:Show()
+        end
     end
     for i, tile in ipairs(tiles) do
         local item = sections[tile.section].items[tile.index]
@@ -528,8 +608,8 @@ local function drawPlain(entries, opts)
     end
     win:SetSize(columns * (TILE + GAP) - GAP + PAD * 2, TOP + math.max(y, TILE) + BOTTOM)
     laidOut = true
-    freeText:SetText(opts.left or "")
-    moneyText:SetText(opts.right or "")
+    if freeText then freeText:SetText(opts.left or "") end
+    if moneyText then moneyText:SetText(opts.right or "") end
 end
 
 local function relayoutOffline(key)
@@ -598,6 +678,10 @@ local function relayout(items, free)
         text:SetText(CATEGORY_NAMES[section.category] and (CATEGORY_NAMES[section.category] .. " " .. #section.items)
             or TEXT.free)
         text:Show()
+        if text.nrfLine then
+            text.nrfLine:SetWidth(columns * (TILE + GAP) - GAP)
+            text.nrfLine:Show()
+        end
     end
     local signature = {}
     for _, tile in ipairs(tiles) do
@@ -753,10 +837,84 @@ NRF.RefreshBagAnchor = function()
     if win and win:IsShown() then anchorWindow() end
 end
 
+local function tr(german, english) return de and german or NRF.Inline(german, english) end
+local function showGoldTooltip(owner)
+    local L = preset()
+    local accent = L and L.P.mint or {1, .82, 0, 1}
+    local summary = Store.GoldSummary(store:Characters(), characterKey(), time(), GetMoney())
+    GameTooltip:SetOwner(owner, "ANCHOR_TOPRIGHT")
+    GameTooltip:AddLine(tr("Gold im Account", "Account gold"), accent[1], accent[2], accent[3])
+    for _, entry in ipairs(summary.entries) do
+        local color = entry.class and C_ClassColor and C_ClassColor.GetClassColor and C_ClassColor.GetClassColor(entry.class)
+        local r, g, b = 1, 1, 1
+        if entry.current then r, g, b = accent[1], accent[2], accent[3]
+        elseif color then r, g, b = color.r, color.g, color.b end
+        local name = tostring(entry.name or "?")
+        if entry.stale then
+            name = name .. " |cff8c8c8c(" .. string.format(tr("Stand vor %d Tagen", "as of %d days ago"), entry.age) .. ")|r"
+        end
+        GameTooltip:AddDoubleLine(name, coinText(entry.money), r, g, b, 1, 1, 1)
+    end
+    GameTooltip:AddLine(" ")
+    GameTooltip:AddDoubleLine(tr("Gesamt", "Total"), coinText(summary.total), accent[1], accent[2], accent[3], 1, 1, 1)
+    -- Gold in the warband bank, where the game offers it.
+    if C_Bank and C_Bank.FetchDepositedMoney and Enum and Enum.BankType then
+        local ok, deposited = pcall(C_Bank.FetchDepositedMoney, Enum.BankType.Account)
+        deposited = ok and plain(deposited) or nil
+        if type(deposited) == "number" and deposited > 0 then
+            GameTooltip:AddDoubleLine(tr("Kriegsmeute-Bank", "Warband bank"), coinText(deposited), .8, .8, .8, 1, 1, 1)
+        end
+    end
+    GameTooltip:Show()
+end
+
+-- Decoration never decides whether the window works: every skin part runs under pcall (the first errors are
+-- kept in NRF.bagSkinErrors for the error report), the functional parts (search, tabs, free slots, gold,
+-- content) are created first and always. `NRF_BAGS_FAIL_SKIN` makes every skin part fail (test hook).
+local skinErrors = {}
+NRF.bagSkinErrors = skinErrors
+local function skin(label, fn, ...)
+    local ok, err = pcall(function(...)
+        if _G.NRF_BAGS_FAIL_SKIN then error("skin failure (test): " .. label, 0) end
+        return fn(...)
+    end, ...)
+    if not ok and #skinErrors < 20 then skinErrors[#skinErrors + 1] = label .. ": " .. tostring(err) end
+    return ok
+end
+
 local function create()
     if win then return win end
     win = CreateFrame("Frame", "NRFBagWindow", UIParent)
-    Style.Panel(win)
+    local L = preset()
+    -- Preset: header 36, an 8 px gap, the tab row (22), an 8 px gap, then the content.
+    if L then TOP = 74 end
+    local flat = not L
+    if L then
+        -- Aurora Gold window: flat charcoal plate with two cut corners, header band, gold line, hairlines.
+        local P, Shape = L.P, L.Shape
+        local drawn = skin("window plate", function()
+            Shape.Plate(win, {cut = 14, corners = "tl,br", fill = P.petrol, border = P.rim, direct = true, sub = -8, borderSub = -6})
+        end)
+        if drawn then
+            skin("header plate", function()
+                Shape.Plate(win, {cut = 14, corners = "tl", fill = P.surface, height = 36, direct = true, sub = -7})
+            end)
+            skin("window lines", function()
+                local accent = Shape.Line(win, P.mint, 2, "BACKGROUND", -5)
+                accent:SetPoint("TOPLEFT", win, "TOPLEFT", 14, -1)
+                accent:SetPoint("TOPRIGHT", win, "TOPRIGHT", -1, -1)
+                local top = Shape.Line(win, P.rimSoft, 1, "BACKGROUND", -5)
+                top:SetPoint("TOPLEFT", win, "TOPLEFT", 1, -36)
+                top:SetPoint("TOPRIGHT", win, "TOPRIGHT", -1, -36)
+                local foot = Shape.Line(win, P.rimSoft, 1, "BACKGROUND", -5)
+                foot:SetPoint("BOTTOMLEFT", win, "BOTTOMLEFT", PAD, 26)
+                foot:SetPoint("BOTTOMRIGHT", win, "BOTTOMRIGHT", -PAD, 26)
+            end)
+        else
+            flat = true -- no plate: the plain panel keeps the window readable
+        end
+    end
+    if flat then pcall(Style.Panel, win) end
     win:SetFrameStrata("HIGH")
     win:SetClampedToScreen(true)
     win:SetMovable(true)
@@ -777,18 +935,42 @@ local function create()
     win:Hide()
     tinsert(UISpecialFrames, "NRFBagWindow")
 
-    UI.Text(win, "heading", "TOPLEFT", win, PAD, -12, Style.Color.gold):SetText(BACKPACK_TOOLTIP or "Bags")
+    UI.Text(win, "heading", "TOPLEFT", win, PAD + (L and 6 or 0), -12, L and L.P.mint or Style.Color.gold):SetText(BACKPACK_TOOLTIP or "Bags")
     local close = CreateFrame("Button", nil, win, "UIPanelCloseButtonNoScripts")
     close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -2, -2)
     close:SetScript("OnClick", function() win:Hide() end)
-    Style.Close(close)
+    if L then
+        close:SetSize(24, 24)
+        close:ClearAllPoints()
+        close:SetPoint("TOPRIGHT", win, "TOPRIGHT", -6, -6)
+        if not skin("close button", function()
+            L.Shape.Button(close, {cut = 5, corners = "tl,br", colors = {fill = L.P.sunken, hover = L.P.raised, down = L.P.inset,
+                border = L.P.rimSoft, hoverBorder = L.P.mint}})
+            local glyph = L.Shape.Glyph(close, "close", L.P.ink, 1.6)
+            if glyph then
+                close:HookScript("OnEnter", function() glyph:SetColor(L.P.mint) end)
+                close:HookScript("OnLeave", function() glyph:SetColor(L.P.ink) end)
+            end
+        end) then pcall(Style.Close, close) end
+    else
+        Style.Close(close)
+    end
 
     local ok
     ok, search = pcall(CreateFrame, "EditBox", nil, win, "SearchBoxTemplate")
     if not ok then search = CreateFrame("EditBox", nil, win, "InputBoxTemplate") end
     search:SetSize(150, 20)
-    search:SetPoint("TOPRIGHT", win, "TOPRIGHT", -34, -10)
+    search:SetPoint("TOPRIGHT", win, "TOPRIGHT", -(L and 40 or 34), L and -8 or -10)
     search:SetAutoFocus(false)
+    if L then
+        skin("search plate", function()
+            L.Shape.Plate(search, {cut = 5, corners = "tl,br", fill = L.P.inset, border = L.P.rimSoft, outset = {0, 0, 0, 0}})
+            for _, key in ipairs({"Left", "Middle", "Right"}) do
+                local part = search[key]
+                if type(part) == "table" and part.SetAlpha then part:SetAlpha(0) end
+            end
+        end)
+    end
     search:SetScript("OnTextChanged", function(self, user)
         if self.GetText then query = self:GetText() or "" end
         if SearchBoxTemplate_OnTextChanged then SearchBoxTemplate_OnTextChanged(self) end
@@ -800,10 +982,27 @@ local function create()
     local x = PAD
     for _, name in ipairs({"bags", "bank", "warband", "guild", "chars"}) do
         local tab = CreateFrame("Button", nil, win, "UIPanelButtonTemplate")
-        tab:SetSize((name == "warband" or name == "chars" or name == "guild") and 92 or 70, 20)
-        tab:SetPoint("TOPLEFT", win, "TOPLEFT", x, -32)
+        tab:SetSize((name == "warband" or name == "chars" or name == "guild") and 92 or 70, L and 22 or 20)
+        tab:SetPoint("TOPLEFT", win, "TOPLEFT", x, L and -44 or -32)
         tab:SetText(VIEW_NAMES[name])
-        Style.Button(tab)
+        if L then
+            if not skin("tab " .. name, function()
+                local P = L.P
+                local fonts = {}
+                for state, color in pairs({normal = P.ink, highlight = P.mint, disabled = P.mint}) do
+                    local font = CreateFont("NoRushFlowBagTab" .. state)
+                    Style.Font(font, "button", "", color)
+                    font:SetShadowColor(0, 0, 0, .9)
+                    font:SetShadowOffset(1, -1)
+                    fonts[state] = font
+                end
+                L.Shape.Button(tab, {cut = 6, corners = "tl,br", fonts = fonts, disabledIsSelected = true,
+                    colors = {fill = P.surface, hover = P.raised, down = P.sunken, selectedFill = P.raised,
+                        border = P.rimSoft, hoverBorder = P.rim, selectedBorder = P.mint}})
+            end) then pcall(Style.Button, tab) end
+        else
+            Style.Button(tab)
+        end
         tab:SetScript("OnClick", function()
             if name ~= "chars" then return setView(name) end
             -- A menu lists the other stored characters; without Blizzard's menu the button cycles through them.
@@ -838,8 +1037,16 @@ local function create()
     content:SetPoint("TOPLEFT", win, "TOPLEFT", PAD, -TOP)
     content:SetSize(COLUMNS * (TILE + GAP), 10)
 
-    moneyText = UI.Text(win, "small", "BOTTOMRIGHT", win, -PAD, 8, Style.Color.text)
-    freeText = UI.Text(win, "small", "BOTTOMLEFT", win, PAD, 8, Style.Color.muted)
+    moneyText = UI.Text(win, "small", "BOTTOMRIGHT", win, -PAD, 8, L and L.P.mint or Style.Color.text)
+    freeText = UI.Text(win, "small", "BOTTOMLEFT", win, PAD, 8, L and L.P.muted or Style.Color.muted)
+    -- Hover over the gold: gold of every known character and the sum (the stored amounts of NRFBagStore,
+    -- the current character live). Display only; works in combat too.
+    local goldHit = CreateFrame("Frame", nil, win)
+    goldHit:SetPoint("TOPLEFT", moneyText, "TOPLEFT", -8, 6)
+    goldHit:SetPoint("BOTTOMRIGHT", moneyText, "BOTTOMRIGHT", 8, -6)
+    goldHit:EnableMouse(true)
+    goldHit:SetScript("OnEnter", function(self) pcall(showGoldTooltip, self) end)
+    goldHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
     win:SetScript("OnShow", function()
         anchorWindow()
@@ -870,7 +1077,7 @@ local function create()
             pcall(_G.CloseAllBags)
             closingBlizzard = false
         end
-        search:SetText("")
+        if search then search:SetText("") end
         query = ""
         lastSignature = nil
     end)

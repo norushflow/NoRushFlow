@@ -49,6 +49,33 @@ local bankCount
 for _, it in ipairs(items) do if it.location == "bank" and it.id == 100 then bankCount = it.count end end
 assert(bankCount == 10)
 assert(#store:Characters() == 2 and store:Characters()[1].money == 1234)
+-- Gold summary: richest first, the current character with the live amount, old data flagged, sum over all.
+do
+    local day = 86400
+    local list = {
+        {key = "a-r", name = "Ann", realm = "R", class = "MAGE", money = 500, seen = 1000 * day},
+        {key = "b-r", name = "Bob", realm = "R", class = "ROGUE", money = 9000, seen = 1000 * day - 40 * day},
+        {key = "c-r", name = "Cid", realm = "R", money = 9000, seen = 1000 * day - 3 * day},
+        {key = "d-r", name = "Dan", realm = "R"},
+    }
+    local summary = Store.GoldSummary(list, "a-r", 1000 * day, 12345)
+    assert(summary.total == 12345 + 9000 + 9000 + 0, summary.total)
+    local order = {}
+    for _, e in ipairs(summary.entries) do order[#order + 1] = e.name end
+    assert(table.concat(order, ",") == "Ann,Bob,Cid,Dan", table.concat(order, ","))
+    local ann = summary.entries[1]
+    assert(ann.current and ann.money == 12345 and ann.age == nil and not ann.stale, "live amount for the current one")
+    assert(summary.entries[2].age == 40 and summary.entries[2].stale, "Bob was last seen 40 days ago")
+    assert(summary.entries[3].age == 3 and not summary.entries[3].stale)
+    assert(summary.entries[4].money == 0 and summary.entries[4].age == nil and not summary.entries[4].stale, "no data: zero, no age")
+    -- Custom limit, current character without a record, garbage input.
+    assert(Store.GoldSummary(list, "a-r", 1000 * day, 1, 2).entries[2].stale, "custom limit")
+    local alone = Store.GoldSummary({}, "z-r", 5, 777)
+    assert(#alone.entries == 1 and alone.entries[1].current and alone.total == 777)
+    assert(Store.GoldSummary(nil, nil, nil, nil).total == 0)
+    -- A clock that went backwards gives no age instead of a negative one.
+    assert(Store.GoldSummary({{key = "x", name = "X", money = 1, seen = 100}}, "y", 50).entries[1].age == nil)
+end
 -- Bad records are dropped, secret values are neutralised.
 local secret = {}
 issecretvalue = function(v) return v == secret end

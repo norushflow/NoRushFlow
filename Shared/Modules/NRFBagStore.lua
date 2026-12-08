@@ -124,6 +124,39 @@ function Store:Characters()
     return list
 end
 
+-- Gold overview of the whole account (pure, for the tooltip of the gold display): every stored character
+-- with its gold, the current one with the live amount, richest first, plus the sum. `age` is the number
+-- of whole days since the character was last seen (nil for the current one or without data); entries
+-- older than `staleDays` (default 14) are flagged so the display can say the number may be outdated.
+function Store.GoldSummary(list, currentKey, now, liveMoney, staleDays)
+    staleDays = number(staleDays) or 14
+    local entries, total, seenCurrent = {}, 0, false
+    for _, c in ipairs(type(list) == "table" and list or {}) do
+        local money = number(c.money) or 0
+        local current = c.key ~= nil and c.key == currentKey
+        if current then
+            seenCurrent = true
+            if number(liveMoney) then money = liveMoney end
+        end
+        local age
+        if not current and number(c.seen) and number(now) and now >= c.seen then
+            age = math.floor((now - c.seen) / 86400)
+        end
+        entries[#entries + 1] = {key = c.key, name = c.name or c.key, realm = c.realm, class = c.class,
+            money = money, current = current, age = age, stale = age ~= nil and age >= staleDays}
+        total = total + money
+    end
+    if not seenCurrent and currentKey and number(liveMoney) then
+        entries[#entries + 1] = {key = currentKey, name = currentKey, money = liveMoney, current = true, stale = false}
+        total = total + liveMoney
+    end
+    table.sort(entries, function(a, b)
+        if a.money ~= b.money then return a.money > b.money end
+        return tostring(a.name) < tostring(b.name)
+    end)
+    return {entries = entries, total = total}
+end
+
 -- Items of one location; nil if never stored. key is ignored for shared locations.
 function Store:Items(key, location)
     local shared = self.db.shared[location]

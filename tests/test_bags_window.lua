@@ -12,8 +12,22 @@ local function stub(extra)
         if k == "SetScript" then return function(self, n, f) rawset(self,"scripts", rawget(self,"scripts") or {}) self.scripts[n] = f end end
         if k == "GetText" then return function(self) return rawget(self,"text") or "" end end
         if k == "SetText" then return function(self, v) rawset(self, "text", v) end end
-        if k == "CreateTexture" or k == "CreateFontString" then return function() return stub() end end
+        if k == "CreateTexture" or k == "CreateLine" then
+            -- Like the client: sublevels outside -8..7 raise an error.
+            return function(_, _, _, _, sub)
+                assert(sub == nil or (sub >= -8 and sub <= 7), "sublevel must be between -8 and 7: " .. tostring(sub))
+                return stub()
+            end
+        end
+        if k == "CreateFontString" then return function() return stub() end end
         if k == "GetNumPoints" then return function() return 0 end end
+        -- Geometry for the layout test: anchors and sizes are recorded.
+        if k == "SetPoint" then return function(self, ...) rawset(self, "pts", rawget(self, "pts") or {}); table.insert(self.pts, {...}) end end
+        if k == "ClearAllPoints" then return function(self) rawset(self, "pts", {}) end end
+        if k == "SetSize" then return function(self, w, h) rawset(self, "w", w); rawset(self, "h", h) end end
+        if k == "SetWidth" then return function(self, w) rawset(self, "w", w) end end
+        if k == "SetHeight" then return function(self, h) rawset(self, "h", h) end end
+        if k == "GetWidth" then return function(self) return rawget(self, "w") end end
         return function() return nil end
     end})
 end
@@ -66,8 +80,34 @@ local loader
 nrf.Register = function(_, _, load) loader = load end
 chunk("NoRushFlow", nrf)
 local UI = {Style = {Button = function() end, Panel = function() end, Close = function() end, Color = setmetatable({}, {__index = function() return {1, 1, 1, 1} end})},
-    Text = function() return stub() end, Foreign = function(f, fn) return pcall(fn, f) end, Message = function() end}
+    Text = function() return stub() end, Foreign = function(f, fn) return pcall(fn, f) end, Message = function(m) if os.getenv("NRF_BAGS_DEBUG") then print(m) end end}
 local config = {account = {}}
+-- NRF_BAGS_PRESET=1: the same walk-through with the Aurora Kompakt look (cut-corner window, octagon slots).
+if os.getenv("NRF_BAGS_PRESET") then
+    local color = {.5, .5, .5, 1}
+    local palette = setmetatable({}, {__index = function() return color end})
+    nrf.AuroraMenu = function() return {Palette = palette} end
+    UI.Kompakt = {active = true}
+    UI.Style.Font = function() end
+    env.CreateFont = function() return stub() end
+    env.ITEM_QUALITY_COLORS = {[4] = {r = .6, g = .2, b = .9}}
+    local shape
+    local shapeLoader
+    local shapeEnv = setmetatable({CreateFrame = env.CreateFrame}, {__index = _G})
+    local shapeNrf = {Register = function(_, _, fn) shapeLoader = fn end}
+    assert(loadfile("Retail/Modules/Kompakt/Shape.lua"))
+    local chunkShape = setfenv and setfenv(assert(loadfile("Retail/Modules/Kompakt/Shape.lua")), shapeEnv)
+        or assert(loadfile("Retail/Modules/Kompakt/Shape.lua", "t", shapeEnv))
+    chunkShape("NoRushFlow", shapeNrf)
+    shapeLoader("NoRushFlow", UI)
+    nrf.KompaktShape = assert(shapeNrf.KompaktShape)
+end
+-- NRF_BAGS_FAIL_SKIN=1 (with the preset): every decoration call fails on purpose, the window must work anyway.
+if os.getenv("NRF_BAGS_FAIL_SKIN") then
+    env.NRF_BAGS_FAIL_SKIN = true
+    local shape = nrf.KompaktShape
+    for _, key in ipairs({"Plate", "Button", "Glyph", "Octagon", "Line"}) do shape[key] = function() error("boom " .. key) end end
+end
 loader("NoRushFlow", UI, config)
 assert(nrf.ToggleBags and hooks.ToggleAllBags and hooks.OpenAllBags and hooks.CloseAllBags)
 local function flush() local list = timers timers = {} for _, f in ipairs(list) do f() end end
@@ -76,6 +116,36 @@ hooks.ToggleAllBags()
 flush()
 local win = _G_NAMED
 assert(win and win:IsShown(), "window opens")
+-- Window geometry (preset): header row, tab row and content never overlap and everything lies inside the window.
+if os.getenv("NRF_BAGS_PRESET") then
+    local W = rawget(win, "w")
+    assert(type(W) == "number" and W >= 400, "window width " .. tostring(W))
+    local function box(f)
+        local pts = rawget(f, "pts")
+        local p = pts and pts[1]
+        assert(p and p[1] == "TOPLEFT" or p[1] == "TOPRIGHT", "anchored from the top")
+        local w, h = rawget(f, "w") or 0, rawget(f, "h") or 0
+        local x = p[1] == "TOPLEFT" and p[4] or W + p[4] - w
+        return {l = x, r = x + w, t = p[5], b = p[5] - h}
+    end
+    local search, close, content, tabsBox = nil, nil, nil, {}
+    for _, f in ipairs(created) do
+        if f.kind == "EditBox" then search = box(f) end
+        if f.kind == "Button" and rawget(f, "w") == 24 then close = box(f) end
+        if f.kind == "Frame" and rawget(f, "pts") and rawget(f, "pts")[1] and rawget(f, "pts")[1][5] and rawget(f, "pts")[1][5] < -60 and rawget(f, "pts")[1][1] == "TOPLEFT" then content = rawget(f, "pts")[1][5] end
+        if f.kind == "Button" and (rawget(f, "text") == "Bags" or rawget(f, "text") == "Characters") and rawget(f, "w") and rawget(f, "w") >= 70 and rawget(f, "h") == 22 then tabsBox[#tabsBox + 1] = box(f) end
+    end
+    assert(search and close and content and #tabsBox >= 2, "header elements found: " .. tostring(search) .. tostring(close) .. tostring(content) .. #tabsBox)
+    local titleRight = 12 + 6 + 120 -- left edge of the title plus a generous text width
+    assert(search.l > titleRight + 8, "search clear of the title")
+    assert(close.l >= search.r + 6 and close.r <= W - 4 and close.t <= -4, "close button clear of the search and inside")
+    assert(search.t <= -4 and search.b >= -36, "search inside the header band (36 px)")
+    table.sort(tabsBox, function(a, b) return a.l < b.l end)
+    assert(tabsBox[1].l == 12 and tabsBox[1].t <= -40, "first tab at the left padding, below the header")
+    for i = 2, #tabsBox do assert(tabsBox[i].l >= tabsBox[i - 1].r + 4, "tabs do not overlap and leave no gap bigger than the visible ones") end
+    assert(tabsBox[#tabsBox].r <= W - 12, "tabs inside the window")
+    for _, t in ipairs(tabsBox) do assert(t.b >= content + 6, "tab row clear of the content: " .. t.b .. " vs " .. content) end
+end
 -- Three items plus one reachable empty slot become buttons: consumable, equipment, junk sections.
 local shown = 0
 for _, f in ipairs(created) do if f.kind == "ItemButton" and f.shown then shown = shown + 1 end end
@@ -141,4 +211,7 @@ env.C_AddOns.IsAddOnLoaded = function(n) return n == "Baganator" end
 hooks = {}
 loader("NoRushFlow", UI, {account = {}})
 assert(not hooks.ToggleAllBags, "dormant next to Baganator")
+if os.getenv("NRF_BAGS_FAIL_SKIN") then
+    assert(type(nrf.bagSkinErrors) == "table" and #nrf.bagSkinErrors >= 3, "skin errors are recorded, not raised")
+end
 print("test_bags_window: ok")
