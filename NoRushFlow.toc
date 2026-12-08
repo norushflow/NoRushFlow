@@ -13,7 +13,7 @@
 ## Notes-zhCN: 适用于魔兽世界 Retail 和 Forever 的自定义界面、游戏工具和输出循环编辑器。
 ## Notes-zhTW: 適用於魔獸世界 Retail 和 Forever 的自訂介面、遊戲工具和輸出循環編輯器。
 ## Author: norushflow
-## Version: 1.3.0-beta.5
+## Version: 1.3.0
 ## X-Curse-Project-ID: 1836977
 ## X-Wago-ID: O67b2yN3
 ## SavedVariables: NoRushFlowDB
