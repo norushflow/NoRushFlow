@@ -43,7 +43,7 @@ local function defaultSpec()
     return {name = layoutName, match = ours, template = UI.GetEditLayoutTemplate}
 end
 
-local function nameOfActive(info, manager)
+local function activeLayout(info, manager)
     local presetCount = Enum.EditModePresetLayoutsMeta.NumValues
     local layout
     if info.activeLayout > presetCount then
@@ -51,6 +51,10 @@ local function nameOfActive(info, manager)
     elseif manager and manager.layoutInfo and manager.layoutInfo.layouts then
         layout = manager.layoutInfo.layouts[info.activeLayout]
     end
+    return layout
+end
+local function nameOfActive(info, manager)
+    local layout = activeLayout(info, manager)
     return layout and layout.layoutName
 end
 
@@ -66,6 +70,12 @@ local function restoring(name)
     local kompakt = UI.Kompakt
     if kompakt and kompakt.active and NRF.KompaktModel then return name == NRF.KompaktModel.LAYOUT_NAME end
     return ours(name)
+end
+
+-- The active layout's record (name, systems), or nil.
+function UI.ActiveEditLayout()
+    local ok, layout = pcall(function() return activeLayout(C_EditMode.GetLayouts(), EditModeManagerFrame) end)
+    return ok and layout or nil
 end
 
 function UI.ActiveEditLayoutName()
@@ -297,6 +307,13 @@ local function layoutState()
 end
 
 local restorePending
+-- One question and one chat hint per specialization switch (the timers and layout events below look again).
+local promptShown, hintShown, specAt
+local function clock() return GetTime and GetTime() or 0 end
+local function say(german, english)
+    local de = GetLocale and GetLocale() == "deDE"
+    return de and german or (NRF.Inline and NRF.Inline(german, english)) or english
+end
 function UI.RememberEditLayout()
     local ok, _, active = pcall(layoutState)
     if ok and active then UI.GetCharacterSettings().usesLayout = true end
@@ -304,12 +321,24 @@ end
 
 function UI.RestoreEditLayout()
     if not UI.started or uiDB.keepLayout == false or not UI.GetCharacterSettings().usesLayout then return end
-    if InCombatLockdown() then restorePending = true return end
+    if InCombatLockdown() then
+        restorePending = true
+        -- In combat (or a dungeon fight) nothing is asked: a hint now, the question after the fight.
+        local ok, _, active = pcall(layoutState)
+        if ok and active == false and not hintShown then
+            hintShown = true
+            UI.Message(say("Für diese Spezialisierung ist das Layout nicht aktiv. Nach dem Kampf folgt die Frage zum Neuladen.",
+                "The layout is not active for this specialization. The reload prompt follows after combat."))
+        end
+        return
+    end
     restorePending = nil
     local manager = EditModeManagerFrame
     if manager and manager.IsShown and manager:IsShown() then return end
     local ok, index, active = pcall(layoutState)
-    if not ok or not index or active then return end
+    if ok and active then promptShown = false end
+    if not ok or not index or active or promptShown then return end
+    promptShown = true
     -- Selecting a layout from addon code taints the action bars until the next reload; in combat
     -- Blizzard then blocks showing their buttons. So the switch and the reload happen in one click,
     -- and declining leaves Blizzard's layout for this specialization untouched.
@@ -342,13 +371,18 @@ end
 watcher:SetScript("OnEvent", function(_, event, unit)
     if event == "PLAYER_SPECIALIZATION_CHANGED" then
         if unit and unit ~= "player" or not C_Timer then return end
-        specSwitching = true
+        specSwitching, promptShown, hintShown, specAt = true, false, false, clock()
         -- Blizzard switches to the layout of the new specialization first.
         C_Timer.After(1.5, function() specSwitching = nil; UI.RestoreEditLayout() end)
+        -- Entering a dungeon or a loading screen can delay that switch: look again later (one question at most).
+        C_Timer.After(6, function() if not specSwitching then UI.RestoreEditLayout() end end)
+        C_Timer.After(15, function() if not specSwitching then UI.RestoreEditLayout() end end)
     elseif event == "PLAYER_REGEN_ENABLED" then
         if restorePending then UI.RestoreEditLayout() end
     elseif UI.started and not specSwitching then
         UI.RememberEditLayout()
+        -- Layout data that arrives after a switch (instance entry, loading screen) is checked as well.
+        if specAt and clock() - specAt < 30 then UI.RestoreEditLayout() end
     end
 end)
 end)

@@ -586,6 +586,14 @@ do
     assert(active == "dark" and saved == "dark", "preset off: saved variant")
     assert(variantOf({ kompakt = { enabled = true } }) == "gold")
     assert(variantOf({}) == "aurora")
+    -- The compact font goes to every NoRushFlow font setting only while the preset is on.
+    local function fontOf(ui)
+        local _, _, _, _, project = run(120105, { storage = { NoRushFlowDB = { Retail = { ui = ui } }, NoRushFlowCharDB = {} } })
+        return project.PresetFontFile
+    end
+    local file = fontOf({ kompakt = { enabled = true } })
+    assert(file and file:find("FiraSansCondensed", 1, true), "preset on: Fira")
+    assert(fontOf({ kompakt = { enabled = false } }) == nil and fontOf({}) == nil, "preset off: Inter stays")
 end
 
 -- Rotations belong to class and specialization: a second character of the same class and spec
@@ -874,6 +882,7 @@ end
 -- that used it, outside combat, and while the option is on.
 do
     local activated, popups, reloads, combat, active, handler, timers = {}, 0, 0, false, 3, nil, {}
+    local messages = {}
     local character, ui = {}, {}
     local env = setmetatable({
         CreateFrame = function() return { RegisterEvent = function() end, SetScript = function(_, _, fn) handler = fn end } end,
@@ -892,13 +901,13 @@ do
     local loader
     chunk("NoRushFlow", { Register = function(_, _, fn) loader = fn end })
     local UI = { started = true, L = setmetatable({}, { __index = function(_, key) return key end }),
-        GetCharacterSettings = function() return character end, Message = function() end }
+        GetCharacterSettings = function() return character end, Message = function(text) messages[#messages + 1] = text end }
     loader("NoRushFlow", UI, { account = { ui = ui } })
     local function switch()
         handler(nil, "PLAYER_SPECIALIZATION_CHANGED", "player")
         active = 4
         handler(nil, "EDIT_MODE_LAYOUTS_UPDATED")
-        table.remove(timers)()
+        while #timers > 0 do table.remove(timers, 1)() end
     end
     active = 4; switch()
     assert(#activated == 0, "a character that never used the layout stays untouched")
@@ -919,6 +928,26 @@ do
     active = 4
     ui.keepLayout = false; switch(); assert(popups == 2)
     ui.keepLayout = nil; handler(nil, "PLAYER_SPECIALIZATION_CHANGED", "party1"); assert(#timers == 0)
+    -- Late layout data (instance entry): the game applies the other layout only after the first look. One question.
+    active = 3
+    popups = 0
+    handler(nil, "PLAYER_SPECIALIZATION_CHANGED", "player")
+    table.remove(timers, 1)()            -- 1.5 s later the old layout still reads as active: nothing to ask
+    assert(popups == 0)
+    active = 4                           -- the game's switch arrives
+    handler(nil, "EDIT_MODE_LAYOUTS_UPDATED")
+    assert(popups == 1, "asked as soon as the layout data changes")
+    while #timers > 0 do table.remove(timers, 1)() end
+    assert(popups == 1, "one question per switch")
+    -- Combat: a chat hint at once, the question only after the fight.
+    messages = {}
+    active = 3
+    handler(nil, "PLAYER_SPECIALIZATION_CHANGED", "player")
+    active = 4; combat = true
+    while #timers > 0 do table.remove(timers, 1)() end
+    assert(popups == 1 and #messages == 1, "hint in combat, no question")
+    combat = false; handler(nil, "PLAYER_REGEN_ENABLED")
+    assert(popups == 2, "the question follows after combat")
 end
 
 local _, unsupported = run(11508)
