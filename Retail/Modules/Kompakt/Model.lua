@@ -257,37 +257,40 @@ function Model.RightBarScale(topLimit, bottomLimit, barHeight)
     return barHeight > available and available / barHeight or 1
 end
 
--- Hand-set offset of the group column and the raid grid (they share one anchor), in screen units against the computed
--- anchor: x positive = right, y positive = up. Stored additively in account.ui.kompakt (groupOffsetX / groupOffsetY).
+-- Offset of the group column and the raid grid (they share one anchor), in screen units against the anchor of beta.2
+-- (one card column left of the player bar, 66 above it): x positive = right, y positive = up. The default is the one the
+-- player fine-tuned in the game (50 to the left); a hand-set value is stored additively in account.ui.kompakt
+-- (groupOffsetX / groupOffsetY), a value equal to the default is not stored.
 Model.GROUP_OFFSET_LIMIT = 800
+Model.GROUP_OFFSET_DEFAULT_X, Model.GROUP_OFFSET_DEFAULT_Y = -50, 0
 local function clampOffset(value)
     return math.max(-Model.GROUP_OFFSET_LIMIT, math.min(Model.GROUP_OFFSET_LIMIT, value))
 end
 function Model.GroupOffset(ui)
     local settings = type(ui) == "table" and type(ui.kompakt) == "table" and ui.kompakt or {}
-    return clampOffset(tonumber(settings.groupOffsetX) or 0), clampOffset(tonumber(settings.groupOffsetY) or 0)
+    return clampOffset(tonumber(settings.groupOffsetX) or Model.GROUP_OFFSET_DEFAULT_X),
+        clampOffset(tonumber(settings.groupOffsetY) or Model.GROUP_OFFSET_DEFAULT_Y)
 end
 function Model.SetGroupOffset(ui, x, y)
     if type(ui) ~= "table" then return end
     if type(ui.kompakt) ~= "table" then ui.kompakt = {} end
-    if (x or 0) == 0 and (y or 0) == 0 then
-        ui.kompakt.groupOffsetX, ui.kompakt.groupOffsetY = nil, nil
-    else
-        ui.kompakt.groupOffsetX, ui.kompakt.groupOffsetY = clampOffset(math.floor((x or 0) + .5)), clampOffset(math.floor((y or 0) + .5))
-        ui.kompakt.version = Model.SETTINGS_VERSION
-    end
+    x = clampOffset(math.floor((x or 0) + .5))
+    y = clampOffset(math.floor((y or 0) + .5))
+    ui.kompakt.groupOffsetX = x ~= Model.GROUP_OFFSET_DEFAULT_X and x or nil
+    ui.kompakt.groupOffsetY = y ~= Model.GROUP_OFFSET_DEFAULT_Y and y or nil
+    if ui.kompakt.groupOffsetX ~= nil or ui.kompakt.groupOffsetY ~= nil then ui.kompakt.version = Model.SETTINGS_VERSION end
     return Model.GroupOffset(ui)
 end
 -- Reads the argument of `/nrf ui kompakt gruppe ...` and returns the new offset or an action:
 --   ""                 -> {show = true}
---   "reset"            -> {x = 0, y = 0}
+--   "reset"            -> back to the default offset
 --   "<x> <y>"          -> absolute (plain numbers, "-20" is absolute); a number with a leading "+" is added to the current one
 --   "links|rechts|hoch|runter <n>" (left, right, up, down; also english) -> nudge by n (default 10)
 -- Returns nil when the text is not understood.
 function Model.ParseGroupCommand(text, currentX, currentY)
     text = (text or ""):lower():match("^%s*(.-)%s*$")
     if text == "" then return {show = true} end
-    if text == "reset" or text == "auto" then return {x = 0, y = 0} end
+    if text == "reset" or text == "auto" then return {x = Model.GROUP_OFFSET_DEFAULT_X, y = Model.GROUP_OFFSET_DEFAULT_Y} end
     local word, amount = text:match("^(%a+)%s*(%-?%d*%.?%d*)$")
     local directions = {links = {-1, 0}, left = {-1, 0}, rechts = {1, 0}, right = {1, 0}, hoch = {0, 1}, up = {0, 1},
         runter = {0, -1}, down = {0, -1}}

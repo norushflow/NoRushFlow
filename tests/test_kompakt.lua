@@ -845,7 +845,7 @@ do
     local P = Model.ParseGroupCommand
     local function same(action, x, y) return action and action.x == x and action.y == y end
     assert(P("", 5, 6).show, "no argument shows the numbers")
-    assert(same(P("reset", 5, 6), 0, 0) and same(P("auto", 5, 6), 0, 0), "reset")
+    assert(same(P("reset", 5, 6), -50, 0) and same(P("auto", 5, 6), -50, 0), "reset goes back to the default (50 left)")
     assert(same(P("20 -5", 0, 0), 20, -5), "absolute x y, negative stays absolute")
     assert(same(P("+20 +5", 10, 10), 30, 15) and same(P("+20 0", 10, 10), 30, 0), "+ adds to the current offset, plain numbers set")
     assert(same(P("links 20", 0, 0), -20, 0) and same(P("rechts", 0, 0), 10, 0) and same(P("hoch 7", 3, 3), 3, 10)
@@ -853,20 +853,27 @@ do
     assert(same(P("99999 0", 0, 0), Model.GROUP_OFFSET_LIMIT, 0), "limited")
     assert(P("viel zu viel", 0, 0) == nil and P("links x", 0, 0) == nil, "bad input is not understood")
     local ui = {}
-    assert(select(1, Model.GroupOffset(ui)) == 0, "no offset by default")
+    local dx, dy = Model.GroupOffset(ui)
+    assert(dx == -50 and dy == 0, "default: 50 to the left, as fine-tuned in the game")
+    -- Anchor x of the column = one card step left of the player bar plus the offset: -87 - 50 = -137 by default, and
+    -- the same position for the player's stored -50 (no double effect, no migration needed), shifted exactly for others.
+    local step = Model.CARD_WIDTH + Model.CARD_GAP
+    local function anchorX(settings) return -step + (Model.GroupOffset(settings)) end
+    assert(anchorX({}) == -137 and anchorX({kompakt = {groupOffsetX = -50, groupOffsetY = 0}}) == -137, "stored -50 = default: same place")
+    assert(anchorX({kompakt = {groupOffsetX = -30}}) == -117 and anchorX({kompakt = {groupOffsetX = 0}}) == -87, "other values keep their place")
     Model.SetGroupOffset(ui, 12.4, -3)
     local x, y = Model.GroupOffset(ui)
     assert(x == 12 and y == -3 and ui.kompakt.groupOffsetX == 12, "stored additively")
-    Model.SetGroupOffset(ui, 0, 0)
-    assert(ui.kompakt.groupOffsetX == nil and ui.kompakt.groupOffsetY == nil, "reset removes the keys")
+    Model.SetGroupOffset(ui, -50, 0)
+    assert(ui.kompakt.groupOffsetX == nil and ui.kompakt.groupOffsetY == nil, "the default is not stored")
     -- The command: applied at once outside combat, right after combat otherwise.
     local options = {ui = {kompakt = {enabled = true}}}
     local UI2, saved2, probe2 = run("deDE", options)
     local applied = 0
     UI2.ApplyLayout = function() applied = applied + 1 end
     UI2.started = true
-    UI2.Kompakt.Command("gruppe rechts 20")
-    assert(saved2.kompakt.groupOffsetX == 20 and applied == 1, "right 20, applied")
+    UI2.Kompakt.Command("gruppe rechts 70")
+    assert(saved2.kompakt.groupOffsetX == 20 and applied == 1, "right 70 from the default -50 = 20, applied")
     UI2.Kompakt.Command("gruppe hoch 5")
     assert(saved2.kompakt.groupOffsetX == 20 and saved2.kompakt.groupOffsetY == 5 and applied == 2, "up 5 on top")
     UI2.Kompakt.Command("gruppe +10 +5")
@@ -880,7 +887,7 @@ do
     for _, handler in ipairs(options.eventHandlers or {}) do pcall(handler) end
     assert(applied == 4, "not applied twice")
     UI2.Kompakt.Command("gruppe reset")
-    assert(saved2.kompakt.groupOffsetX == nil and applied == 5, "reset applied")
+    assert(saved2.kompakt.groupOffsetX == nil and saved2.kompakt.groupOffsetY == nil and applied == 5, "reset applied, back to the default")
     -- The raid grid hangs from the group column's corner, so it uses the same offset.
     local file = assert(io.open("Retail/Modules/UnitFrames/Units.lua", "r"))
     local source = file:read("*a")
