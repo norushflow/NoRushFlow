@@ -85,8 +85,9 @@ function UI.PlaceQueueEye()
         if fps then
             UI.Foreign(fps, function(text)
                 if UI.Kompakt.active then
-                    -- Kompakt: the micro menu stands at the bottom right edge, so the text goes above it.
-                    place(text, "BOTTOMRIGHT", menu, "TOPRIGHT", 0, 4)
+                    -- Kompakt: in the top left corner, above the player's buffs (they start 28 px from the top,
+                    -- the text is about 12 px high at 8 px: nothing overlaps).
+                    place(text, "TOPLEFT", UIParent, "TOPLEFT", 8, -8)
                 elseif eyeShown then place(text, "LEFT", eye, "RIGHT", 6, 0)
                 else place(text, "LEFT", menu, "RIGHT", 8, 0) end
             end)
