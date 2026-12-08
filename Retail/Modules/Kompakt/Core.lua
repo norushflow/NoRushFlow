@@ -328,12 +328,18 @@ end
 -- The menu belongs to another component and reaches the switch through the shared addon table.
 NRF.KompaktSwitch = K.Switch
 
-local function status()
-    message(tr("Aurora Kompakt", "Aurora Compact") .. ": "
-        .. (Model.IsEnabled(uiDB) and tr("Aurora Kompakt ist an.", "Aurora Compact is on.")
-            or tr("Aurora Kompakt ist aus.", "Aurora Compact is off."))
-        .. " " .. string.format(tr("Schriftgröße: %d", "Font size: %d"), Model.FontSize(uiDB))
-        .. " · Layout: " .. tostring(UI.ActiveEditLayoutName and UI.ActiveEditLayoutName() or "?"))
+-- Numbers of the group column for the hand fine-tuning (`/nrf ui kompakt gruppe`).
+local function groupInfo()
+    local x, y = Model.GroupOffset(uiDB)
+    local line = string.format(tr("Gruppenspalte: Versatz x %+d, y %+d (rechts/oben positiv)", "Group column: offset x %+d, y %+d (right/up positive)"), x, y)
+    local group = UI.group
+    if group and group.GetLeft then
+        local left, bottom, right = group:GetLeft(), group:GetBottom(), group:GetRight()
+        if UI.Public(left) and type(left) == "number" and type(bottom) == "number" and type(right) == "number" then
+            line = line .. string.format(tr(" · Lage: links %.0f, rechts %.0f, unten %.0f (Einheiten vom Rand)", " · position: left %.0f, right %.0f, bottom %.0f (units from the edge)"), left, right, bottom)
+        end
+    end
+    message(line)
     local strip = UI.bossStrip
     if strip then
         message(tr("Boss-Zeitleiste: ", "Boss timeline: ") .. (strip.measured
@@ -341,8 +347,50 @@ local function status()
             or string.format(tr("nicht messbar, Gruppe pauschal %.0f nach links.", "not measurable, group moved %.0f left."), strip.shift)))
     end
 end
+local function status()
+    message(tr("Aurora Kompakt", "Aurora Compact") .. ": "
+        .. (Model.IsEnabled(uiDB) and tr("Aurora Kompakt ist an.", "Aurora Compact is on.")
+            or tr("Aurora Kompakt ist aus.", "Aurora Compact is off."))
+        .. " " .. string.format(tr("Schriftgröße: %d", "Font size: %d"), Model.FontSize(uiDB))
+        .. " · Layout: " .. tostring(UI.ActiveEditLayoutName and UI.ActiveEditLayoutName() or "?"))
+    groupInfo()
+end
 
-local HELP = "/nrf ui kompakt on · off · status · test · debug buttons · font 10–20"
+-- Offset of the group column: applied at once outside combat, right after combat otherwise.
+local groupPending
+local function applyGroupOffset()
+    if InCombatLockdown and InCombatLockdown() then
+        groupPending = true
+        message(tr("Im Kampf: der Versatz wirkt nach dem Kampf.", "In combat: the offset applies after combat."))
+        return
+    end
+    groupPending = nil
+    if UI.ApplyLayout then UI.ApplyLayout() end
+end
+local groupEvents = CreateFrame("Frame")
+groupEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+groupEvents:SetScript("OnEvent", function()
+    if groupPending then
+        groupPending = nil
+        if UI.started and UI.ApplyLayout then UI.ApplyLayout() end
+        groupInfo()
+    end
+end)
+function K.GroupCommand(rest)
+    local currentX, currentY = Model.GroupOffset(uiDB)
+    local action = Model.ParseGroupCommand(rest, currentX, currentY)
+    if not action then
+        message(tr("Gruppenspalte: /nrf ui kompakt gruppe [<x> <y> | links|rechts|hoch|runter <n> | reset]. x positiv = rechts, y positiv = oben.",
+            "Group column: /nrf ui kompakt group [<x> <y> | left|right|up|down <n> | reset]. x positive = right, y positive = up."))
+        return
+    end
+    if action.show then groupInfo() return end
+    Model.SetGroupOffset(uiDB, action.x, action.y)
+    applyGroupOffset()
+    groupInfo()
+end
+
+local HELP = "/nrf ui kompakt on · off · status · test · debug buttons · gruppe · font 10–20"
 
 -- Placeholder preview: player cast bar and a party of five cards, no group or target needed (10 s).
 local previewRun = 0
@@ -380,6 +428,8 @@ function K.Command(argument)
         status()
     elseif word == "test" or word == "vorschau" then
         preview()
+    elseif word == "gruppe" or word == "group" then
+        K.GroupCommand(rest)
     elseif word == "debug" and K.DebugButtons then
         K.DebugButtons(message)
     else

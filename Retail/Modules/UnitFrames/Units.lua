@@ -541,7 +541,9 @@ function UI.PositionUnits()
             -- The boss timeline strip (left of the player bar) must stay free: the column's right edge ends
             -- 8 units before the strip's left edge (measured when the frame is there, else the default place).
             local shift = UI.BossStripShift(w)
-            UI.Anchor(UI.group, "group", "BOTTOMLEFT", -UI.GroupCell.stepX - shift, 66, UI.player, "TOPLEFT")
+            -- Hand-set offset (/nrf ui kompakt gruppe): x positive = right, y positive = up; raid hangs from the same anchor.
+            local offsetX, offsetY = NRF.KompaktModel.GroupOffset(uiDB)
+            UI.Anchor(UI.group, "group", "BOTTOMLEFT", -UI.GroupCell.stepX - shift + offsetX, 66 + offsetY, UI.player, "TOPLEFT")
             UI.raidAnchor:ClearAllPoints()
             UI.raidAnchor:SetPoint("TOPRIGHT", UI.group, "TOPRIGHT", 0, 0)
             UI.PositionRaid()
