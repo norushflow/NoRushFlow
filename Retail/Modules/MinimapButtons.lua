@@ -93,8 +93,15 @@ local function looksLikeButton(frame, fromGlobals)
     return (lower:find("minimap.*button") or lower:find("minimap.*icon")) and true or false
 end
 
+-- Aurora Kompakt: the strip and its buttons are plates with cut corners (the shape language of the preset).
+local function presetShape()
+    local k = UI.Kompakt
+    return k and k.active and NRF.KompaktShape or nil
+end
+
 local function paint(button, hover)
     local color = hover and P.mint or P.rimSoft
+    if button.nrfPlate then button.nrfPlate:SetBorder(color) end
     for _, edge in ipairs(button.nrfEdges or {}) do edge:SetColorTexture(color[1], color[2], color[3], color[4] or 1) end
 end
 
@@ -128,10 +135,16 @@ local function skin(button)
         local region = button[key]
         if type(region) == "table" and region.SetAlpha and region ~= icon then conceal(region) end
     end
-    local plate = button:CreateTexture(nil, "BACKGROUND", nil, -3)
-    plate:SetAllPoints(button)
-    Aurora.Gradient(plate, "VERTICAL", P.surface, P.sunken)
-    button.nrfEdges = Style.Border(button, P.rimSoft, "BORDER")
+    local shape = presetShape()
+    local drawn = shape and pcall(function()
+        button.nrfPlate = shape.Plate(button, {cut = 4, corners = "tl,br", fill = P.sunken, border = P.rimSoft})
+    end)
+    if not drawn then
+        local plate = button:CreateTexture(nil, "BACKGROUND", nil, -3)
+        plate:SetAllPoints(button)
+        Aurora.Gradient(plate, "VERTICAL", P.surface, P.sunken)
+        button.nrfEdges = Style.Border(button, P.rimSoft, "BORDER")
+    end
     local highlight = button.GetHighlightTexture and button:GetHighlightTexture()
     if highlight and highlight.SetColorTexture then
         highlight:SetColorTexture(P.mint[1], P.mint[2], P.mint[3], .16)
@@ -315,8 +328,13 @@ local function create()
     bar:SetSize(2 * PAD + SIZE, 2 * PAD + SIZE)
     bar:SetFrameStrata("MEDIUM")
     bar:EnableMouse(true)
-    Aurora.Inset(bar)
-    if skinOn then Aurora.AuroraLine(bar, 1) end
+    local shape = presetShape()
+    if not (shape and pcall(function()
+        shape.Plate(bar, {cut = 8, corners = "tl", fill = P.surface, border = P.rimSoft})
+    end)) then
+        Aurora.Inset(bar)
+        if skinOn then Aurora.AuroraLine(bar, 1) end
+    end
     bar:Hide()
     local lib = LibStub and LibStub("LibDBIcon-1.0", true)
     if lib and lib.RegisterCallback then
