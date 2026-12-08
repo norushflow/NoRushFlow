@@ -243,6 +243,13 @@ local function unitFrame(unit, width, height, compact, parent, nameSize, percent
         -- Card: role mark and name left on the top row, percentage right.
         frame.role = UI.UnitText(overlay, K.Size("group"), "TOPLEFT", 4, -9, unpack(K.pal.muted))
         frame.name = UI.UnitText(overlay, nameSize, "TOPLEFT", 4, -9, unpack(K.pal.ink))
+        -- Fixed row height for both texts: an empty role text (damage dealers) has no height of its own, and the
+        -- name, anchored to the middle of it, would sit higher (into the class colour strip) than behind "T" or "+".
+        local row = math.ceil(K.Size("group") * 1.3)
+        for _, text in ipairs({frame.role, frame.name}) do
+            text:SetHeight(row)
+            text:SetJustifyV("MIDDLE")
+        end
         frame.name:ClearAllPoints()
         frame.name:SetPoint("LEFT", frame.role, "RIGHT", 1, 0)
         frame.name:SetPoint("RIGHT", overlay, "RIGHT", -3, 0)
