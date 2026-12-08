@@ -334,9 +334,15 @@ local function status()
             or tr("Aurora Kompakt ist aus.", "Aurora Compact is off."))
         .. " " .. string.format(tr("Schriftgröße: %d", "Font size: %d"), Model.FontSize(uiDB))
         .. " · Layout: " .. tostring(UI.ActiveEditLayoutName and UI.ActiveEditLayoutName() or "?"))
+    local strip = UI.bossStrip
+    if strip then
+        message(tr("Boss-Zeitleiste: ", "Boss timeline: ") .. (strip.measured
+            and string.format(tr("Kante gemessen bei %.0f, Gruppe %.0f nach links.", "edge measured at %.0f, group moved %.0f left."), strip.edge, strip.shift)
+            or string.format(tr("nicht messbar, Gruppe pauschal %.0f nach links.", "not measurable, group moved %.0f left."), strip.shift)))
+    end
 end
 
-local HELP = "/nrf ui kompakt on · off · status · test · font 10–20"
+local HELP = "/nrf ui kompakt on · off · status · test · debug buttons · font 10–20"
 
 -- Placeholder preview: player cast bar and a party of five cards, no group or target needed (10 s).
 local previewRun = 0

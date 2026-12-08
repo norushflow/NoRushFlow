@@ -257,6 +257,15 @@ function Model.RightBarScale(topLimit, bottomLimit, barHeight)
     return barHeight > available and available / barHeight or 1
 end
 
+-- The boss timeline (Edit Mode "boss warnings": EncounterTimeline) is a tall, narrow strip left of the player bar. Where
+-- the frame can be measured, its real left edge decides; otherwise the group column moves left by an estimate
+-- (strip about 60 units wide in the player's layout, plus the gap).
+Model.BOSS_STRIP_GAP, Model.BOSS_STRIP_FALLBACK = 8, 70
+-- How far (units, >= 0) the group column has to move left so that its right edge ends `gap` before the strip's left edge.
+function Model.GroupShift(groupRight, stripLeft, gap)
+    return math.max(0, groupRight - (stripLeft - (gap or Model.BOSS_STRIP_GAP)))
+end
+
 -- Sets one setting of a record (adds it when missing); the pairs stay sorted by id.
 function Model.SetSetting(entry, id, value)
     local settings = entry[10]

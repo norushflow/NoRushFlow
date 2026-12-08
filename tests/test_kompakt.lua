@@ -828,6 +828,89 @@ do
     assert(slot.checked.points.all == nil, "nothing anchored in combat")
 end
 
+-- Group card: role mark and name share a row of fixed height (an empty role text has none of its own, and the name,
+-- anchored to its middle, rose into the class colour strip for damage dealers). A source guard: the real frames need the game.
+do
+    local file = assert(io.open("Retail/Modules/UnitFrames/Units.lua", "r"))
+    local source = file:read("*a")
+    file:close()
+    local block = source:match("Card: role mark and name left on the top row.-elseif kompakt then")
+    assert(block and block:find("SetHeight(row)", 1, true) and block:find('SetJustifyV("MIDDLE")', 1, true)
+        and block:find('SetPoint("LEFT", frame.role, "RIGHT"', 1, true), "group card: name row has a fixed height")
+end
+
+-- Group column and boss timeline strip: the column's right edge ends 8 units before the strip's left edge.
+do
+    local G = Model.GroupShift
+    -- The player's screenshot: group right edge 224, strip from 172 (units) -> 60 to the left, with the gap.
+    assert(G(224, 172) == 60, "shift by overlap plus gap: " .. tostring(G(224, 172)))
+    assert(224 - G(224, 172) <= 172 - Model.BOSS_STRIP_GAP, "afterwards the edge is 8 before the strip")
+    assert(G(100, 400) == 0 and G(164, 172) == 0, "no shift when already clear (the gap counts)")
+    assert(G(165, 172) == 1 and Model.BOSS_STRIP_FALLBACK > 60, "fallback covers the measured overlap")
+    local file = assert(io.open("Retail/Modules/UnitFrames/Units.lua", "r"))
+    local source = file:read("*a")
+    file:close()
+    assert(source:find("UI.BossStripShift(w)", 1, true) and source:find("_G.EncounterTimeline", 1, true), "the layout uses the strip")
+end
+
+-- Active: the fold marks of the quest tracker (container and sections): the game's pictures stay invisible, a drawn
+-- minus/plus takes their place and follows the folded state.
+do
+    local function picture()
+        local t = {alpha = 1}
+        t.SetAlpha = function(self, value) self.alpha = value end
+        t.SetVertexColor = function(self, ...) self.color = {...} end
+        t.SetTexture = function(self, file) self.file = file end
+        t.SetSize, t.SetPoint = function() end, function() end
+        t.GetAtlas = function(self) return self.atlas end
+        t.SetSnapToPixelGrid, t.SetTexelSnappingBias = function() end, function() end
+        return t
+    end
+    local function toggleButton(atlas)
+        local button = {normal = picture(), pushed = picture(), highlight = picture(), made = {}, scripts = {}}
+        button.normal.atlas = atlas
+        button.GetNormalTexture = function(self) return self.normal end
+        button.GetPushedTexture = function(self) return self.pushed end
+        button.GetHighlightTexture = function(self) return self.highlight end
+        button.CreateTexture = function(self) local t = picture(); self.made[#self.made + 1] = t; return t end
+        button.HookScript = function(self, script, fn) self.scripts[script] = fn end
+        button.IsForbidden = function() return false end
+        return button
+    end
+    local function header(button)
+        local head = {MinimizeButton = button, IsForbidden = function() return false end}
+        head.CreateTexture = function() return picture() end
+        head.SetCollapsed = function() end
+        return head
+    end
+    local containerButton, moduleButton = toggleButton("ui-questtrackerbutton-collapse-all"), toggleButton("ui-questtrackerbutton-secondary-expand")
+    local containerHead, moduleHead = header(containerButton), header(moduleButton)
+    local tracker = {Header = containerHead, modules = {{Header = moduleHead}}, IsForbidden = function() return false end}
+    UI, saved, probe = run("deDE", {ui = {kompakt = {enabled = true}}, globals = {ObjectiveTrackerFrame = tracker}})
+    UI.Kompakt.ApplySkin()
+    local function glyphOf(button)
+        for _, t in ipairs(button.made) do if t.file and t.file:find("Glyph-", 1, true) then return t end end
+    end
+    for _, button in ipairs({containerButton, moduleButton}) do
+        assert(button.normal.alpha == 0 and button.pushed.alpha == 0 and button.highlight.alpha == 0, "the game's fold pictures are invisible")
+    end
+    local containerGlyph, moduleGlyph = glyphOf(containerButton), glyphOf(moduleButton)
+    assert(containerGlyph and containerGlyph.file:find("Glyph-minus", 1, true), "container: open -> minus")
+    assert(moduleGlyph and moduleGlyph.file:find("Glyph-plus", 1, true), "section starting folded -> plus")
+    containerHead:SetCollapsed(true)
+    assert(containerGlyph.file:find("Glyph-plus", 1, true), "folding switches to plus")
+    containerHead:SetCollapsed(false)
+    assert(containerGlyph.file:find("Glyph-minus", 1, true), "unfolding switches back to minus")
+    containerButton.scripts.OnEnter()
+    assert(containerGlyph.color[4] == 1, "brighter under the mouse")
+    containerButton.scripts.OnLeave()
+    assert(containerGlyph.color[4] < 1, "back to normal")
+    UI.Kompakt.ApplySkin()
+    local count = 0
+    for _, t in ipairs(containerButton.made) do if t.file then count = count + 1 end end
+    assert(count == 1, "the glyph is built once")
+end
+
 -- Active: every chat button (menu, channels, contacts, voice, scroll) gets a drawn glyph on a plate of the same
 -- size; the contacts button moves to the bottom of the button column and its count stays readable.
 do

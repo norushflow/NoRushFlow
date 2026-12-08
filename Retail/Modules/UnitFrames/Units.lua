@@ -494,6 +494,36 @@ function UI.CreateUnits()
     end
     for _, frame in ipairs(frames) do update(frame) end
 end
+-- Left edge of the boss timeline (screen units from the left), measured from the real frame (the game sizes it from
+-- its view and settings) when it is anchored and big enough; nil when it cannot be measured.
+function UI.BossStripEdge()
+    local scaleOf = UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()
+    local timeline = _G.EncounterTimeline
+    if type(timeline) ~= "table" or type(scaleOf) ~= "number" or scaleOf <= 0 then return end
+    for _, frame in ipairs({timeline, timeline.TrackView, timeline.TimerView}) do
+        local ok, left, right, scale = pcall(function()
+            if type(frame) ~= "table" or frame:IsForbidden() then return end
+            return frame:GetLeft(), frame:GetRight(), frame:GetEffectiveScale()
+        end)
+        if ok and UI.Public(left) and UI.Public(right) and type(left) == "number" and type(right) == "number"
+            and type(scale) == "number" and (right - left) * scale / scaleOf > 20 then
+            return left * scale / scaleOf
+        end
+    end
+end
+-- Extra units the group column moves left (0 when it is clear of the strip). UI.bossStrip keeps what was used.
+function UI.BossStripShift(screenWidth)
+    local model = NRF.KompaktModel
+    local width = UI.player and UI.player.GetWidth and UI.player:GetWidth() or 300
+    local cell = UI.GroupCell
+    -- Group right edge before any shift: the player's left edge, minus one column step, plus one card.
+    local playerLeft = screenWidth / 2 - screenWidth * .04 - width
+    local groupRight = playerLeft - cell.stepX + cell.width * cell.scale
+    local edge = UI.BossStripEdge()
+    local shift = edge and model.GroupShift(groupRight, edge) or model.BOSS_STRIP_FALLBACK
+    UI.bossStrip = {edge = edge, measured = edge ~= nil, shift = shift}
+    return shift
+end
 function UI.PositionUnits()
     local h = UIParent:GetHeight()
     -- Align unit centres with the upper action row (38 above block centre).
@@ -508,7 +538,10 @@ function UI.PositionUnits()
         if UI.group then
             -- One column above the player bar: left edges aligned, the bottom card just above the pet row.
             -- One card column further left (the raid grid hangs from the same corner and grows left).
-            UI.Anchor(UI.group, "group", "BOTTOMLEFT", -UI.GroupCell.stepX, 66, UI.player, "TOPLEFT")
+            -- The boss timeline strip (left of the player bar) must stay free: the column's right edge ends
+            -- 8 units before the strip's left edge (measured when the frame is there, else the default place).
+            local shift = UI.BossStripShift(w)
+            UI.Anchor(UI.group, "group", "BOTTOMLEFT", -UI.GroupCell.stepX - shift, 66, UI.player, "TOPLEFT")
             UI.raidAnchor:ClearAllPoints()
             UI.raidAnchor:SetPoint("TOPRIGHT", UI.group, "TOPRIGHT", 0, 0)
             UI.PositionRaid()
