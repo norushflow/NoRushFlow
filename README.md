@@ -22,7 +22,7 @@ The **NoRushFlow UI** in [v1.3.0](https://github.com/norushflow/NoRushFlow/relea
 
 ## Rotation
 
-![Rotation editor next to the spellbook](docs/rotation-editor.jpg)
+![New NoRushFlow rotation editor alongside the Death Knight spellbook in WoW Retail](docs/retail-preview/retail-rotation-editor.jpg)
 
 - Default sequences for all 40 Retail specializations and 27 Forever talent trees, with cooldown steps and healing sequences.
 - Retail: Blizzard's Single-Button Assistant is its own step in the damage sequence when available.
@@ -32,8 +32,6 @@ The **NoRushFlow UI** in [v1.3.0](https://github.com/norushflow/NoRushFlow/relea
 Open your spellbook and click **Rotation**, or type `/nrf rotation` outside combat. Drag the character macro onto your action bar. Each press advances the sequence. Default sequences are starting points, not verified optimal priorities.
 
 On Retail the default sequences are macro blocks and are cast with the keyboard key of the action bar slot that holds the macro. Clicking the macro with the mouse casts nothing. Blizzard's action bars are supported; Bartender4, Dominos and ElvUI are untested and other bar add-ons are not supported: use them at your own risk.
-
-![Sequence list](docs/rotation-list.jpg)
 
 The editor is also available as the standalone addon [BuddyRotation](https://github.com/norushflow/BuddyRotation) ([CurseForge](https://www.curseforge.com/wow/addons/buddyrotation) · [Wago](https://addons.wago.io/addons/buddyrotation)).
 
