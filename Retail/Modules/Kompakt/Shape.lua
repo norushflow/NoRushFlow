@@ -263,6 +263,9 @@ Shape.GLYPHS = {
     up = {{-5, -2, 0, 3}, {0, 3, 5, -2}},
     down = {{-5, 3, 0, -2}, {0, -2, 5, 3}},
     bottom = {{-5, 5, 0, 0}, {0, 0, 5, 5}, {-5, -3, 5, -3}},
+    -- Fold marks of the quest tracker.
+    minus = {{-5, 0, 5, 0}},
+    plus = {{-5, 0, 5, 0}, {0, -5, 0, 5}},
 }
 
 Shape.GLYPH_SIZE = 24 -- the texture covers a 24 x 24 unit square around the centre of the button
@@ -271,14 +274,14 @@ function Shape.GlyphFile(kind) return MEDIA .. "Glyph-" .. kind .. ".tga" end
 -- A glyph is one smooth texture (Media/Glyph-<kind>.tga, white on transparent, drawn by tools/make-shapes.py from
 -- the lines above) tinted with the vertex colour: linear filtering and no snapping to the pixel grid keep it clean at
 -- any UI scale. Without texture support the lines are drawn instead. Returns {SetColor(c, alpha), texture or lines}.
-function Shape.Glyph(button, kind, color, thickness)
+function Shape.Glyph(button, kind, color, thickness, size)
     local shape = Shape.GLYPHS[kind]
     if not shape then return end
     local glyph = {lines = {}}
     local texture = button.CreateTexture and button:CreateTexture(nil, "OVERLAY", nil, 4)
     if type(texture) == "table" and texture.SetTexture then
         texture:SetTexture(Shape.GlyphFile(kind))
-        texture:SetSize(Shape.GLYPH_SIZE, Shape.GLYPH_SIZE)
+        texture:SetSize(size or Shape.GLYPH_SIZE, size or Shape.GLYPH_SIZE)
         texture:SetPoint("CENTER", button, "CENTER", 0, 0)
         if texture.SetSnapToPixelGrid then texture:SetSnapToPixelGrid(false) end
         if texture.SetTexelSnappingBias then texture:SetTexelSnappingBias(0) end

@@ -567,6 +567,41 @@ end
 -- Quest tracker: no header banners, Fira text, accent coloured headers.
 ---------------------------------------------------------------------------------------------------
 local headerLine = weak()
+-- Fold marks (the red button next to "All objectives", the minus of every section): the game's pictures stay
+-- invisible, a smooth drawn minus / plus in the accent colour takes their place (brighter under the mouse).
+-- The container's button also sits on a small cut-corner plate. Clicks and states stay the game's.
+local toggleStyled = weak()
+local function styleToggle(head, isContainer)
+    UI.Foreign(head and head.MinimizeButton, function(button)
+        if toggleStyled[button] then return end
+        toggleStyled[button] = true
+        local atlas
+        local normal = button.GetNormalTexture and button:GetNormalTexture()
+        if type(normal) == "table" and normal.GetAtlas then atlas = normal:GetAtlas() end
+        for _, getter in ipairs({"GetNormalTexture", "GetPushedTexture", "GetHighlightTexture"}) do
+            if button[getter] then holdHidden(button[getter](button)) end
+        end
+        if isContainer then
+            Shape.Plate(button, {cut = 4, corners = "tl,br", fill = pal.plate, border = dim(pal.accent, .55)})
+        end
+        local collapsed = type(atlas) == "string" and atlas:find("expand", 1, true) ~= nil
+        local glyph = Shape.Glyph(button, collapsed and "plus" or "minus", pal.accent, nil, isContainer and 16 or 13)
+        if not glyph then return end
+        local base, over = .85, 1
+        glyph:SetColor(pal.accent, base)
+        if button.HookScript then
+            button:HookScript("OnEnter", function() glyph:SetColor(pal.ink, over) end)
+            button:HookScript("OnLeave", function() glyph:SetColor(pal.accent, base) end)
+            button:HookScript("OnMouseDown", function() glyph:SetColor(pal.accent, .6) end)
+            button:HookScript("OnMouseUp", function() glyph:SetColor(pal.accent, base) end)
+        end
+        if hooksecurefunc and type(head.SetCollapsed) == "function" and glyph.texture then
+            pcall(hooksecurefunc, head, "SetCollapsed", function(_, folded)
+                glyph.texture:SetTexture(Shape.GlyphFile(folded and "plus" or "minus"))
+            end)
+        end
+    end)
+end
 local function styleTracker()
     local file = K.FontFile()
     if file then
@@ -578,8 +613,9 @@ local function styleTracker()
             end
         end
     end
-    local function header(module)
+    local function header(module, isContainer)
         UI.Foreign(module and module.Header, function(head)
+            try("tracker toggle", styleToggle, head, isContainer)
             fade(head.Background)
             if head.Text and head.Text.SetTextColor then
                 head.Text:SetTextColor(pal.accent[1], pal.accent[2], pal.accent[3])
@@ -602,7 +638,7 @@ local function styleTracker()
         end)
     end)
     UI.Foreign(ObjectiveTrackerFrame, function(tracker)
-        header(tracker)
+        header(tracker, true)
         for _, module in pairs(tracker.modules or {}) do
             if type(module) == "table" then header(module) end
         end
