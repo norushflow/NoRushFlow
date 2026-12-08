@@ -840,20 +840,6 @@ do
         and block:find('SetPoint("LEFT", frame.role, "RIGHT"', 1, true), "group card: name row has a fixed height")
 end
 
--- Group column and boss timeline strip: the column's right edge ends 8 units before the strip's left edge.
-do
-    local G = Model.GroupShift
-    -- The player's screenshot: group right edge 224, strip from 172 (units) -> 60 to the left, with the gap.
-    assert(G(224, 172) == 60, "shift by overlap plus gap: " .. tostring(G(224, 172)))
-    assert(224 - G(224, 172) <= 172 - Model.BOSS_STRIP_GAP, "afterwards the edge is 8 before the strip")
-    assert(G(100, 400) == 0 and G(164, 172) == 0, "no shift when already clear (the gap counts)")
-    assert(G(165, 172) == 1 and Model.BOSS_STRIP_FALLBACK > 60, "fallback covers the measured overlap")
-    local file = assert(io.open("Retail/Modules/UnitFrames/Units.lua", "r"))
-    local source = file:read("*a")
-    file:close()
-    assert(source:find("UI.BossStripShift(w)", 1, true) and source:find("_G.EncounterTimeline", 1, true), "the layout uses the strip")
-end
-
 -- Hand offset of the group column and the raid grid: `/nrf ui kompakt gruppe`. Parsing, storing, combat lock.
 do
     local P = Model.ParseGroupCommand
@@ -901,6 +887,9 @@ do
     file:close()
     assert(source:find("GroupOffset(uiDB)", 1, true) and source:find('UI.raidAnchor:SetPoint("TOPRIGHT", UI.group, "TOPRIGHT", 0, 0)', 1, true),
         "group and raid share the anchor")
+    -- Without an offset the anchor is the one of v1.3.0-beta.2: one card column left of the player bar, 66 above it.
+    assert(source:find('"BOTTOMLEFT", -UI.GroupCell.stepX + offsetX, 66 + offsetY, UI.player, "TOPLEFT"', 1, true), "anchor of beta.2 plus offset")
+    assert(not source:find("BossStrip", 1, true) and not Model.GroupShift, "no boss timeline measurement any more")
 end
 
 -- Active: the fold marks of the quest tracker (container and sections): the game's pictures stay invisible, a drawn

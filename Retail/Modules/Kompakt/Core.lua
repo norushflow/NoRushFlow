@@ -340,12 +340,6 @@ local function groupInfo()
         end
     end
     message(line)
-    local strip = UI.bossStrip
-    if strip then
-        message(tr("Boss-Zeitleiste: ", "Boss timeline: ") .. (strip.measured
-            and string.format(tr("Kante gemessen bei %.0f, Gruppe %.0f nach links.", "edge measured at %.0f, group moved %.0f left."), strip.edge, strip.shift)
-            or string.format(tr("nicht messbar, Gruppe pauschal %.0f nach links.", "not measurable, group moved %.0f left."), strip.shift)))
-    end
 end
 local function status()
     message(tr("Aurora Kompakt", "Aurora Compact") .. ": "
