@@ -27,20 +27,25 @@ end
 -- The look choice of the setup window: exactly three. One truth: the preset switch (kompakt.enabled)
 -- and the colour variant (account.ui.auroraVariant) decide, nothing else is stored for the choice.
 --   kompakt on            -> "kompakt"
---   variant "gold"        -> "gold"
---   "aurora", "dark" (a variant that is no longer offered, it still renders as saved), nil or any
---   unknown value         -> "aurora"
-Model.LOOKS = {"aurora", "kompakt", "gold"}
+--   everything else       -> "aurora": "aurora", "dark" and "gold" (variants that are no longer offered, they
+--   keep rendering as saved until the next choice), nil or any unknown value.
+Model.LOOKS = {"aurora", "kompakt"}
 function Model.Look(ui)
     if Model.IsEnabled(ui) then return "kompakt" end
-    return type(ui) == "table" and ui.auroraVariant == "gold" and "gold" or "aurora"
+    return "aurora"
 end
 
 -- Colour variant a look sets. Kompakt leaves the variant as it is (nil = do not touch).
 function Model.VariantFor(look)
-    if look == "gold" then return "gold" end
     if look == "aurora" then return "aurora" end
     return nil
+end
+
+-- The compact font file. With the preset on it is also the font of the whole NoRushFlow UI (menus, bags,
+-- meters, beacon) and of Blizzard's default font objects; Korean and Chinese clients keep the game font.
+Model.FONT_FILE = "Interface\\AddOns\\NoRushFlow\\Retail\\Media\\FiraSansCondensed-Medium.ttf"
+function Model.UIFont(ui, locale)
+    if Model.IsEnabled(ui) and Model.UsesFira(Model.AlphabetFor(locale)) then return Model.FONT_FILE end
 end
 
 -- Name of the layout that was active before Aurora Kompakt created its own (so switching off goes back).
@@ -161,6 +166,7 @@ local BAR_STEP = 43.7 -- distance between two stacked action bars of the shipped
 -- Setting ids of an action bar: 2 = number of icons. Settings are pairs of characters (id, value), each
 -- written as the code 35 + number.
 Model.BAR_ICONS = 10
+Model.MINIMAP_RIGHT = 16 -- distance of the minimap column (cluster) from the right screen edge in the preset
 Model.Rules = {
     -- Action bars: the main bar (index 0) above bar 2 (index 1, hangs below it as shipped), both 10 icons,
     -- centred at the bottom. Bar 3 is parked quietly to the right of them, nothing is hidden.
@@ -174,13 +180,16 @@ Model.Rules = {
     {0, 4, anchor = {5, 5, "UIParent", -5, -77}},
     {0, 10, anchor = {6, 0, "MultiBarBottomRight", 0, 4}},       -- stance bar above bar 3
     {0, 11, anchor = {8, 2, "MultiBarBottomRight", 0, 4}},       -- pet bar above bar 3, right side
-    {2, -1, anchor = {8, 8, "UIParent", -16, 56}},               -- minimap bottom right
+    {2, -1, anchor = {8, 8, "UIParent", -Model.MINIMAP_RIGHT, 56}},               -- minimap bottom right
     {6, 0, anchor = {0, 0, "UIParent", 24, -28}},                -- buffs top left
     {6, 1, anchor = {2, 8, "BuffFrame", -15, -4}},               -- debuffs right-aligned under the buffs
     -- Default tooltip place (Edit Mode system "Tooltip"): where the player put it by hand, to the left of the
     -- minimap column; other screens get the same distance from the right edge.
     {11, -1, anchor = {5, 5, "UIParent", -420, -144.2}, wide = {4, 4, "UIParent", 1300, -144.2}},
-    {12, -1, anchor = {2, 2, "UIParent", 0, -2}, wide = {1, 1, "UIParent", 1301.3, -2}}, -- quest tracker top right
+    -- Quest tracker top right, its right edge in line with the minimap's: moved in from the screen edge by the
+    -- minimap's own distance plus the space between the minimap and its column (`alignRight`, measured in the
+    -- game when the layout is built). A deliberate difference from the player's own export (x 0 / 1301.3).
+    {12, -1, anchor = {2, 2, "UIParent", 0, -2}, wide = {1, 1, "UIParent", 1301.3, -2}, alignRight = true},
     {13, -1, anchor = {8, 8, "UIParent", 0, 2}, wide = {7, 7, "UIParent", 1266.8, 2},    -- micro menu bottom right, smaller
         settings = {[2] = 6}},
     {16, -1, anchor = {5, 5, "UIParent", -300, 484.2}, wide = {4, 4, "UIParent", 1100, 484.2}}, -- durability, upper right
@@ -221,6 +230,33 @@ local function number(value)
     return text
 end
 
+-- Blizzard rescales the right action bars from the minimap's bottom edge to the micro menu whenever the minimap
+-- (or a right bar) is flagged "default position" (Blizzard_EditMode EditModeManager.lua UpdateRightActionBarPositions:
+-- available = (MinimapCluster default and its bottom - 10 or UIParent top) - (MicroButtonAndBagsBar top + 24),
+-- newScale = available / bar height when the bar is higher, SetScale(newScale) for default bars). With the minimap
+-- and micro menu at the bottom that space is <= 0. These records must therefore never carry the default flag.
+Model.NOT_DEFAULT = {"0/3", "0/4", "2/-1", "13/-1"}
+-- `systems` = the list of an Edit Mode layout ({system, systemIndex, isInDefaultPosition}); returns the keys of
+-- records that are flagged default although they must not be (an old "Aurora Kompakt" layout).
+function Model.StaleDefaults(systems)
+    local stale = {}
+    if type(systems) ~= "table" then return stale end
+    local wanted = {}
+    for _, key in ipairs(Model.NOT_DEFAULT) do wanted[key] = true end
+    for _, record in ipairs(systems) do
+        if type(record) == "table" then
+            local key = tostring(record.system) .. "/" .. tostring(record.systemIndex == nil and -1 or record.systemIndex)
+            if wanted[key] and record.isInDefaultPosition then stale[#stale + 1] = key end
+        end
+    end
+    return stale
+end
+-- Blizzard's scale for the right bars (same formula) for given measures; used by the tests.
+function Model.RightBarScale(topLimit, bottomLimit, barHeight)
+    local available = topLimit - bottomLimit
+    return barHeight > available and available / barHeight or 1
+end
+
 -- Sets one setting of a record (adds it when missing); the pairs stay sorted by id.
 function Model.SetSetting(entry, id, value)
     local settings = entry[10]
@@ -252,7 +288,11 @@ end
 
 -- The Kompakt layout string for a shipped layout string, or nil and a reason. Each rule must find its
 -- record exactly once; a changed template never produces a half-moved layout.
-function Model.KompaktLayout(template, kind)
+-- opts.minimapInset: distance between the minimap's right edge and the right edge of its column (measured in
+-- the game, 0 when unknown), added to the tracker's distance from the screen edge.
+function Model.KompaktLayout(template, kind, opts)
+    local inset = type(opts) == "table" and tonumber(opts.minimapInset) or 0
+    if inset < 0 or inset > 80 then inset = 0 end
     local layout, reason = Model.ParseLayout(template)
     if not layout then return nil, reason end
     for _, rule in ipairs(Model.Rules) do
@@ -265,6 +305,12 @@ function Model.KompaktLayout(template, kind)
         end
         if not found then return nil, "missing record " .. rule[1] .. "/" .. rule[2] end
         local anchor = (kind == "ultrawide" and rule.wide) or rule.anchor
+        if anchor and rule.alignRight then
+            -- Moving the right edge in by `shift`: from the right corner anchor the offset goes down (left),
+            -- from the centre based ultrawide anchor the offset (measured from the centre) goes down as well.
+            local shift = Model.MINIMAP_RIGHT + inset
+            anchor = {anchor[1], anchor[2], anchor[3], anchor[4] - shift, anchor[5]}
+        end
         if anchor then
             found[3], found[4], found[5], found[6] = "0", tostring(anchor[1]), tostring(anchor[2]), anchor[3]
             found[7], found[8] = number(anchor[4]), number(anchor[5])

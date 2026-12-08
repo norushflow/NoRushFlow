@@ -10,6 +10,7 @@ local K = UI.Kompakt
 if not K.active then return end
 local Style = UI.Style
 local pal = K.pal
+local unpack = unpack or table.unpack
 local weak = function() return setmetatable({}, {__mode = "k"}) end
 
 local function fade(region)
@@ -38,6 +39,59 @@ local buttons = {
     {"StanceButton", NUM_STANCE_SLOTS or 10}, {"PetActionButton", NUM_PET_ACTION_SLOTS or 10},
 }
 local slotStyled = weak()
+local WHITE = "Interface\\Buttons\\WHITE8X8"
+local function inCombat() return InCombatLockdown and InCombatLockdown() end
+
+-- A state picture of the slot (selection, mouse over, pressed, attack flash) as a flat colour over exactly the
+-- slot: Blizzard's pictures are frames with their own, larger size and left gaps. Only textures; never in combat
+-- (a texture of a secure button is anchored there), only while Blizzard's atlas is still on it.
+local function flat(texture, slot, color, blend)
+    if type(texture) ~= "table" or not texture.SetTexture then return end
+    if texture.GetAtlas and not texture:GetAtlas() and texture.nrfFlat then return end
+    texture.nrfFlat = true
+    if texture.SetAllPoints then texture:SetAllPoints(slot) end
+    texture:SetTexture(WHITE)
+    if texture.SetTexCoord then texture:SetTexCoord(0, 1, 0, 1) end
+    if texture.SetVertexColor then texture:SetVertexColor(color[1], color[2], color[3], color[4] or 1) end
+    if blend and texture.SetBlendMode then texture:SetBlendMode(blend) end
+end
+local COOLDOWN_KEYS = {"cooldown", "Cooldown", "chargeCooldown"}
+-- Icon, state pictures and cooldowns on exactly the slot area (no gaps between icon and rim).
+local function fitSlot(slot)
+    if inCombat() then return end
+    local icon = slot.icon or slot.Icon
+    if type(icon) == "table" and icon.SetAllPoints then icon:SetAllPoints(slot) end
+    -- Selected / active slot: only a quiet neutral lightening inside the slot, no line and no gold.
+    flat(slot.GetCheckedTexture and slot:GetCheckedTexture(), slot, {1, 1, 1, .14})
+    flat(slot.GetHighlightTexture and slot:GetHighlightTexture(), slot, {1, 1, 1, .16}, "ADD")
+    flat(slot.GetPushedTexture and slot:GetPushedTexture(), slot, {0, 0, 0, .40})
+    flat(slot.Flash, slot, {.85, .15, .12, .38})
+    for _, key in ipairs({"SpellHighlightTexture", "NewActionTexture"}) do
+        local texture = slot[key]
+        if type(texture) == "table" and texture.SetAllPoints then texture:SetAllPoints(slot) end
+    end
+    for _, key in ipairs(COOLDOWN_KEYS) do
+        local cooldown = slot[key]
+        if type(cooldown) == "table" and cooldown.SetAllPoints then cooldown:SetAllPoints(slot) end
+    end
+end
+-- A picture of the game that stays invisible: alpha 0, and 0 again right after any later SetAlpha of the game.
+local heldHidden = weak()
+local function holdHidden(region)
+    if type(region) ~= "table" or not region.SetAlpha then return end
+    fade(region)
+    if heldHidden[region] then return end
+    heldHidden[region] = true
+    if hooksecurefunc then
+        local busy
+        pcall(hooksecurefunc, region, "SetAlpha", function(self, alpha)
+            if busy or alpha == 0 then return end
+            busy = true
+            self:SetAlpha(0)
+            busy = false
+        end)
+    end
+end
 
 local function styleSlot(button)
     UI.Foreign(button, function(slot)
@@ -50,9 +104,22 @@ local function styleSlot(button)
             -- Square icon: take the rounded mask off once.
             local icon = slot.icon or slot.Icon
             if icon and slot.IconMask and icon.RemoveMaskTexture then pcall(icon.RemoveMaskTexture, icon, slot.IconMask) end
+            -- Blizzard re-applies its pictures when the state changes: put ours back (never in combat).
+            if hooksecurefunc then
+                for _, method in ipairs({"UpdateState", "SetChecked"}) do
+                    if type(slot[method]) == "function" then
+                        pcall(hooksecurefunc, slot, method, function(self)
+                            if not inCombat() then fitSlot(self) end
+                        end)
+                    end
+                end
+            end
         end
         fade(slot.SlotArt)
         fade(slot.SlotBackground)
+        -- Extra action / zone ability buttons: the riveted frame and banner picture.
+        holdHidden(slot.style)
+        holdHidden(slot.Style)
         fade(slot.NormalTexture)
         if slot.GetNormalTexture then fade(slot:GetNormalTexture()) end
         local icon = slot.icon or slot.Icon
@@ -60,11 +127,40 @@ local function styleSlot(button)
         if slot.HotKey then K.Font(slot.HotKey, K.Size("key"), "OUTLINE") end
         if slot.Count then K.Font(slot.Count, K.Size("count"), "OUTLINE") end
         if slot.Name then K.Font(slot.Name, K.Size("small"), "OUTLINE") end
-        local cooldown = slot.cooldown or slot.Cooldown
-        if cooldown then
-            local name = K.FontName(K.Size("cooldown"), "OUTLINE")
-            if name and cooldown.SetCountdownFont then cooldown:SetCountdownFont(name) end
-            if cooldown.SetSwipeColor then cooldown:SetSwipeColor(0, 0, 0, .72) end
+        for _, key in ipairs(COOLDOWN_KEYS) do
+            local cooldown = slot[key]
+            if type(cooldown) == "table" then
+                if cooldown.SetUseCircularEdge then cooldown:SetUseCircularEdge(false) end
+                if key ~= "chargeCooldown" then
+                    local name = K.FontName(K.Size("cooldown"), "OUTLINE")
+                    if name and cooldown.SetCountdownFont then cooldown:SetCountdownFont(name) end
+                    -- Square swipe over the whole slot (the game's swipe picture is the rounded icon shape).
+                    if cooldown.SetSwipeTexture then cooldown:SetSwipeTexture(WHITE) end
+                    if cooldown.SetSwipeColor then cooldown:SetSwipeColor(0, 0, 0, .72) end
+                end
+            end
+        end
+        fitSlot(slot)
+    end)
+end
+
+-- Extra action button and the zone ability buttons (the pool of ZoneAbilityFrame's container) get the same look.
+-- Only textures; changed outside combat, afterwards when the game re-sets them.
+local zoneHooked
+local function styleSpecialButtons()
+    if inCombat() then return end
+    styleSlot(_G.ExtraActionButton1)
+    local zone = _G.ZoneAbilityFrame
+    UI.Foreign(zone, function(frame)
+        local container = frame.SpellButtonContainer
+        if type(container) == "table" and container.EnumerateActive then
+            for spell in container:EnumerateActive() do styleSlot(spell) end
+        end
+        if not zoneHooked and hooksecurefunc and type(frame.UpdateDisplayedZoneAbilities) == "function" then
+            zoneHooked = true
+            pcall(hooksecurefunc, frame, "UpdateDisplayedZoneAbilities", function()
+                if not inCombat() then pcall(styleSpecialButtons) end
+            end)
         end
     end)
 end
@@ -73,6 +169,7 @@ local function styleActionButtons()
     for _, entry in ipairs(buttons) do
         for index = 1, entry[2] do styleSlot(_G[entry[1] .. index]) end
     end
+    styleSpecialButtons()
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -109,34 +206,107 @@ end
 ---------------------------------------------------------------------------------------------------
 -- Chat: Fira text, flat input line. The chat settings of the game (size, colours, tabs) stay.
 ---------------------------------------------------------------------------------------------------
--- The small chat buttons (menu, channels, voice, social, scroll): a flat dark plate with a thin rim, the
--- icon tinted in the accent colour. Textures only; clicks, positions and secure behaviour stay.
+-- The small chat buttons (menu, channels, voice, social, scroll): a dark plate with cut corners and a thin rim,
+-- the icon tinted in the accent colour. The two main buttons (chat menu, channels) get a drawn glyph instead
+-- of Blizzard's pictures (a bubble and a hash), made of lines in the shape language of the preset.
+-- Textures only; clicks, positions and secure behaviour stay.
+local Shape = NRF.KompaktShape
 local chatButtons = weak()
+local function dim(color, alpha) return {color[1], color[2], color[3], alpha} end
+-- One element of the skin must never stop the rest: every step runs under pcall, the first error of a
+-- step is kept in K.skinErrors (for /nrf ui kompakt status and tests), the others carry on.
+K.skinErrors = K.skinErrors or {}
+local function try(label, fn, ...)
+    local ok, err = pcall(fn, ...)
+    if not ok and #K.skinErrors < 20 then K.skinErrors[#K.skinErrors + 1] = label .. ": " .. tostring(err) end
+    return ok
+end
+-- A plate is built once per frame: the slot is claimed (false) before the build, so a failing build is
+-- not retried at every skin pass (no half plates piling up) and a second pass never adds a duplicate.
+local function plateOnce(store, key, label, build)
+    if store[key] ~= nil then return store[key] or nil end
+    store[key] = false
+    local ok, plate = pcall(build)
+    if ok then store[key] = plate
+    elseif #K.skinErrors < 20 then K.skinErrors[#K.skinErrors + 1] = label .. ": " .. tostring(plate) end
+    return ok and plate or nil
+end
+-- Every chat button gets a drawn glyph, all on the same 24 px plate (the clickable area stays as the game made it).
+local BUTTON_GLYPH = {ChatFrameMenuButton = "bubble", ChatFrameChannelButton = "channels",
+    QuickJoinToastButton = "contacts", FriendsMicroButton = "contacts",
+    ChatFrameToggleVoiceDeafenButton = "headset", ChatFrameToggleVoiceMuteButton = "mic",
+    ChatFrame1ButtonFrameUpButton = "up", ChatFrame1ButtonFrameDownButton = "down",
+    ChatFrame1ButtonFrameBottomButton = "bottom"}
+local BUTTON_SIZE = 24
 local function styleChatButton(name)
     UI.Foreign(_G[name], function(button)
-        if not chatButtons[button] then
-            chatButtons[button] = true
-            local plate = button:CreateTexture(nil, "BACKGROUND", nil, -7)
-            plate:SetAllPoints(button)
-            plate:SetColorTexture(unpack(pal.plate))
-            K.Rim(button, pal.rim, "BORDER", 2)
+        local glyphKind = BUTTON_GLYPH[name]
+        if chatButtons[button] == nil then
+            local state = {}
+            chatButtons[button] = state
+            -- Same plate size on every glyph button: grow or shrink the game's button box to 24 px.
+            local insetX, insetY = 0, 0
+            if glyphKind then
+                local width, height = button.GetWidth and button:GetWidth(), button.GetHeight and button:GetHeight()
+                if UI.Public(width) and type(width) == "number" and width > 0 then insetX = (width - BUTTON_SIZE) / 2 end
+                if UI.Public(height) and type(height) == "number" and height > 0 then insetY = (height - BUTTON_SIZE) / 2 end
+            end
+            try(name .. " plate", function()
+                state.plate = Shape.Plate(button, {cut = 4, corners = "tl,br", fill = pal.plate, border = dim(pal.rim, .8),
+                    outset = {-insetX, -insetY, -insetX, -insetY}})
+            end)
+            if glyphKind then
+                try(name .. " glyph", function() state.glyph = Shape.Glyph(button, glyphKind, pal.accent, 1.5) end)
+                if button.HookScript then
+                    local function over(on)
+                        if state.plate then state.plate:SetBorder(on and pal.accent or dim(pal.rim, .8)) end
+                        if state.glyph then state.glyph:SetColor(on and pal.ink or pal.accent) end
+                    end
+                    pcall(button.HookScript, button, "OnEnter", function() over(true) end)
+                    pcall(button.HookScript, button, "OnLeave", function() over(false) end)
+                end
+            end
         end
         for _, getter in ipairs({"GetNormalTexture", "GetPushedTexture", "GetDisabledTexture"}) do
             local texture = button[getter] and button[getter](button)
             if texture and texture.SetVertexColor then
-                texture:SetVertexColor(pal.accent[1], pal.accent[2], pal.accent[3])
+                if glyphKind then fade(texture) else texture:SetVertexColor(pal.accent[1], pal.accent[2], pal.accent[3]) end
+            end
+        end
+        if glyphKind then
+            local highlight = button.GetHighlightTexture and button:GetHighlightTexture()
+            if highlight then fade(highlight) end
+            -- Pictures of the social button (friends / queue icon) and any other texture of the button.
+            for _, key in ipairs({"FriendsButton", "QueueButton", "Icon", "icon"}) do
+                local part = button[key]
+                if type(part) == "table" then
+                    if part.IsObjectType and part:IsObjectType("Texture") then fade(part)
+                    elseif part.GetNormalTexture then
+                        for _, getter in ipairs({"GetNormalTexture", "GetPushedTexture", "GetDisabledTexture", "GetHighlightTexture"}) do
+                            fade(part[getter](part))
+                        end
+                    end
+                end
             end
         end
         for _, key in ipairs({"FriendCount", "Count", "Text"}) do
             if type(button[key]) == "table" then plainFont(button[key]) end
+        end
+        -- The friend count: a small number on the lower right of the glyph, readable on the dark plate.
+        local count = button.FriendCount
+        if glyphKind and type(count) == "table" and count.SetPoint and count.ClearAllPoints then
+            count:ClearAllPoints()
+            count:SetPoint("CENTER", button, "CENTER", 9, -7)
+            if count.SetTextColor then count:SetTextColor(pal.ink[1], pal.ink[2], pal.ink[3], 1) end
+            if count.SetShadowOffset then count:SetShadowColor(0, 0, 0, 1); count:SetShadowOffset(1, -1) end
+            if count.SetDrawLayer then count:SetDrawLayer("OVERLAY", 7) end
         end
     end)
 end
 local chatButtonNames = {"ChatFrameMenuButton", "ChatFrameChannelButton", "ChatFrameToggleVoiceDeafenButton",
     "ChatFrameToggleVoiceMuteButton", "QuickJoinToastButton", "FriendsMicroButton", "ChatFrame1ButtonFrameUpButton",
     "ChatFrame1ButtonFrameDownButton", "ChatFrame1ButtonFrameBottomButton"}
-local chatBack = weak()
-local chatPlate, chatLine, chatUnderline, chatBlizzard = weak(), weak(), weak(), weak()
+local chatPlate, chatLine, chatUnderline, chatBlizzard, tabPlate = weak(), weak(), weak(), weak(), weak()
 local MAX_CHAT = NUM_CHAT_WINDOWS or 10
 
 -- Blizzard's green surface behind the text stays invisible: whatever the game sets (colour, opacity of
@@ -156,16 +326,30 @@ local function hideChatSurface(region)
     end
 end
 
--- Own surface: dark, flat, fading out towards the right edge (no box, nothing opaque).
+-- All old Blizzard textures of a chat element (window, tab, input line, button column) stay invisible:
+-- every Texture region except the whisper glow (it flashes on a new whisper, the game drives its alpha)
+-- (and the conversation icon) and the ones given in `keep` is faded and held at alpha 0 against later SetAlpha calls of the game.
+local function hideOldTextures(frame, keep)
+    if not frame or type(frame) == "function" or not frame.GetRegions then return end
+    for _, region in ipairs({frame:GetRegions()}) do
+        if type(region) == "table" and region.IsObjectType and region:IsObjectType("Texture") and not (keep and keep[region]) then
+            local name = region.GetName and region:GetName()
+            local keepName = type(name) == "string" and (name:find("Glow", 1, true) or name:find("Icon", 1, true))
+            if not keepName then
+                fade(region)
+                hideChatSurface(region)
+            end
+        end
+    end
+end
+
+-- Own surface: dark, flat, with two cut corners and a thin rim (no Blizzard box, nothing opaque).
+local CHAT_SIDE, CHAT_BELOW = 6, 4 -- the window plate reaches 6 px left and right and 4 px up and down
 local function paintChatPlate(frame)
-    if chatPlate[frame] then return end
-    local plate = frame:CreateTexture(nil, "BACKGROUND", nil, -8)
-    plate:SetPoint("TOPLEFT", frame, "TOPLEFT", -6, 4)
-    plate:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 6, -4)
-    local ok = CreateColor and pcall(plate.SetGradient, plate, "HORIZONTAL",
-        CreateColor(.028, .032, .040, .66), CreateColor(.028, .032, .040, 0))
-    if not ok then plate:SetColorTexture(.028, .032, .040, .34) end
-    chatPlate[frame] = plate
+    plateOnce(chatPlate, frame, "chat window plate", function()
+        return Shape.Plate(frame, {cut = 10, corners = "tl,br", fill = {.028, .032, .040, .66},
+            border = dim(pal.rim, .55), outset = {CHAT_SIDE, CHAT_BELOW, CHAT_SIDE, CHAT_BELOW}})
+    end)
 end
 
 -- Active tab: a thin accent line under its text. The tab's own alpha (the game dims inactive tabs and
@@ -178,27 +362,49 @@ local function updateChatTabs()
             local selected = _G.SELECTED_CHAT_FRAME
             if selected == nil then selected = frame:IsShown() and frame or nil end
             line:SetShown(selected == frame)
+            local plate = tabPlate[_G["ChatFrame" .. index .. "Tab"]]
+            if plate then
+                if selected == frame then
+                    plate:SetFill({.075, .082, .098, .92}):SetBorder(dim(pal.accent, .85))
+                else
+                    plate:SetFill({.028, .032, .040, .62}):SetBorder(dim(pal.rim, .5))
+                end
+            end
         end
     end
 end
 
 local function styleChatTab(name, index)
     UI.Foreign(_G[name .. "Tab"], function(tab)
-        plainFont(tab.Text or _G[name .. "TabText"])
-        -- No Blizzard artwork on the tabs, only the text.
-        for _, part in ipairs({"Left", "Middle", "Right", "SelectedLeft", "SelectedMiddle", "SelectedRight",
-            "HighlightLeft", "HighlightMiddle", "HighlightRight", "ActiveLeft", "ActiveMiddle", "ActiveRight"}) do
-            fade(_G[name .. "Tab" .. part])
-        end
-        if not chatUnderline[tab] then
-            local line = tab:CreateTexture(nil, "OVERLAY")
-            line:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", 8, 3)
-            line:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -8, 3)
-            line:SetHeight(2)
-            line:SetColorTexture(pal.accent[1], pal.accent[2], pal.accent[3], .95)
-            line:Hide()
-            chatUnderline[tab] = line
-            if tab.HookScript then pcall(tab.HookScript, tab, "OnClick", updateChatTabs) end
+        try(name .. " tab text", plainFont, tab.Text or _G[name .. "TabText"])
+        -- No Blizzard artwork on the tabs, only the text (the whisper glow is left alone).
+        try(name .. " tab textures", function()
+            for _, part in ipairs({"Left", "Middle", "Right", "SelectedLeft", "SelectedMiddle", "SelectedRight",
+                "HighlightLeft", "HighlightMiddle", "HighlightRight", "ActiveLeft", "ActiveMiddle", "ActiveRight"}) do
+                local texture = _G[name .. "Tab" .. part]
+                fade(texture)
+                hideChatSurface(texture)
+            end
+            hideOldTextures(tab, {[chatUnderline[tab] or tab] = true})
+        end)
+        -- Tab shape: top corners cut, flat bottom; colours follow the selection (updateChatTabs).
+        plateOnce(tabPlate, tab, name .. " tab plate", function()
+            -- The first tab starts at the window plate's left edge.
+            return Shape.Plate(tab, {cut = 6, corners = "tl,tr", fill = {.028, .032, .040, .62},
+                border = dim(pal.rim, .5), outset = {index == 1 and CHAT_SIDE or 0, -3, 0, 0}})
+        end)
+        if chatUnderline[tab] == nil then
+            chatUnderline[tab] = false
+            try(name .. " tab line", function()
+                local line = tab:CreateTexture(nil, "OVERLAY")
+                line:SetPoint("BOTTOMLEFT", tab, "BOTTOMLEFT", 8, 3)
+                line:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", -8, 3)
+                line:SetHeight(2)
+                line:SetColorTexture(pal.accent[1], pal.accent[2], pal.accent[3], .95)
+                line:Hide()
+                chatUnderline[tab] = line
+                if tab.HookScript then pcall(tab.HookScript, tab, "OnClick", updateChatTabs) end
+            end)
         end
     end)
 end
@@ -220,63 +426,102 @@ local function hookChat()
     end
 end
 
+-- The contacts button sits at the bottom of the chat window's button column (under the scroll buttons, beside
+-- the input line) instead of floating above the window. Only an anchor, never in combat; the game's own
+-- placement (it re-anchors when windows dock or move) is put back right after, the click is untouched.
+local contactsHooked, contactsBusy
+local function placeContacts()
+    local button = _G.QuickJoinToastButton or _G.FriendsMicroButton
+    local strip = _G.ChatFrame1ButtonFrame
+    if not button or not strip or InCombatLockdown() then return end
+    UI.Foreign(button, function()
+        contactsBusy = true
+        local ok, err = pcall(function()
+            button:ClearAllPoints()
+            button:SetPoint("TOP", strip, "BOTTOM", 0, -2)
+        end)
+        contactsBusy = false
+        if not ok then error(err, 0) end
+    end)
+end
+local function hookContacts()
+    if contactsHooked or not hooksecurefunc then return end
+    local button = _G.QuickJoinToastButton or _G.FriendsMicroButton
+    if not button then return end
+    contactsHooked = true
+    pcall(hooksecurefunc, button, "SetPoint", function() if not contactsBusy then placeContacts() end end)
+    local events = CreateFrame("Frame")
+    events:RegisterEvent("PLAYER_REGEN_ENABLED")
+    events:SetScript("OnEvent", function() try("contacts anchor", placeContacts) end)
+end
+
 local function styleChat()
-    hookChat()
-    for _, name in ipairs(chatButtonNames) do styleChatButton(name) end
+    try("chat hooks", hookChat)
+    try("contacts hook", hookContacts)
+    for _, name in ipairs(chatButtonNames) do try(name, styleChatButton, name) end
     local file = K.FontFile()
     for index = 1, MAX_CHAT do
         local name = "ChatFrame" .. index
         UI.Foreign(_G[name], function(frame)
-            hideChatSurface(_G[name .. "Background"])
-            paintChatPlate(frame)
-            -- The main window gets a thin accent line on its left edge.
-            if index == 1 and not chatBack[frame] then
-                chatBack[frame] = true
-                local edge = frame:CreateTexture(nil, "OVERLAY")
-                edge:SetPoint("TOPLEFT", frame, "TOPLEFT", -6, 0)
-                edge:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", -6, 0)
-                edge:SetWidth(2)
-                edge:SetColorTexture(pal.accent[1], pal.accent[2], pal.accent[3], .7)
-            end
+            try(name .. " surface", function()
+                hideChatSurface(_G[name .. "Background"])
+                hideOldTextures(frame)
+            end)
+            try(name .. " plate", paintChatPlate, frame)
             if file then
-                plainFont(frame)
-                if frame.SetShadowOffset then
-                    -- Shadow on the text lines instead of a box behind them, a little air between lines.
-                    frame:SetShadowColor(0, 0, 0, .95)
-                    frame:SetShadowOffset(1, -1)
-                end
-                if frame.SetSpacing then frame:SetSpacing(3) end
+                try(name .. " font", function()
+                    plainFont(frame)
+                    if frame.SetShadowOffset then
+                        -- Shadow on the text lines instead of a box behind them, a little air between lines.
+                        frame:SetShadowColor(0, 0, 0, .95)
+                        frame:SetShadowOffset(1, -1)
+                    end
+                    if frame.SetSpacing then frame:SetSpacing(3) end
+                end)
             end
             -- Button column of the window: no Blizzard picture behind the buttons.
-            UI.Foreign(_G[name .. "ButtonFrame"], function(strip)
-                for _, region in ipairs({strip:GetRegions()}) do
-                    if region.IsObjectType and region:IsObjectType("Texture") then fade(region) end
-                end
-                fade(strip.Background)
+            try(name .. " button column", function()
+                UI.Foreign(_G[name .. "ButtonFrame"], function(strip)
+                    hideOldTextures(strip)
+                    fade(strip.Background)
+                    hideChatSurface(strip.Background)
+                end)
             end)
-            styleChatTab(name, index)
-            UI.Foreign(_G[name .. "EditBox"], function(box)
-                for _, part in ipairs({"Left", "Mid", "Right", "FocusLeft", "FocusMid", "FocusRight"}) do
-                    fade(_G[name .. "EditBox" .. part])
-                end
-                plainFont(box)
-                plainFont(_G[name .. "EditBoxHeader"])
-                if not chatLine[box] then
-                    chatLine[box] = true
-                    local back = box:CreateTexture(nil, "BACKGROUND", nil, -6)
-                    back:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -2)
-                    back:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", 0, 2)
-                    back:SetColorTexture(unpack(pal.plate))
-                    local line = box:CreateTexture(nil, "BORDER")
-                    line:SetPoint("BOTTOMLEFT", back, "BOTTOMLEFT")
-                    line:SetPoint("BOTTOMRIGHT", back, "BOTTOMRIGHT")
-                    line:SetHeight(1)
-                    line:SetColorTexture(pal.accent[1], pal.accent[2], pal.accent[3], .5)
-                end
+            try(name .. " tab", styleChatTab, name, index)
+            try(name .. " input line", function()
+                UI.Foreign(_G[name .. "EditBox"], function(box)
+                    for _, part in ipairs({"Left", "Mid", "Right", "FocusLeft", "FocusMid", "FocusRight"}) do
+                        local texture = _G[name .. "EditBox" .. part]
+                        fade(texture)
+                        hideChatSurface(texture)
+                    end
+                    hideOldTextures(box)
+                    plainFont(box)
+                    plainFont(_G[name .. "EditBoxHeader"])
+                    -- Input line: cut corners and an accent rim, flat dark surface.
+                    -- Same left and right edge as the window plate (6 px beyond the chat frame), 4 px below it.
+                    plateOnce(chatLine, box, name .. " input plate", function()
+                        local tall = box.GetHeight and box:GetHeight()
+                        if not (UI.Public(tall) and type(tall) == "number" and tall >= 16 and tall <= 60) then tall = 24 end
+                        return Shape.Plate(box, {cut = 6, corners = "tl,br", fill = pal.plate, border = dim(pal.accent, .55),
+                            follow = {frame = frame, outset = CHAT_SIDE, drop = CHAT_BELOW * 2, height = tall}})
+                    end)
+                end)
             end)
         end)
     end
-    updateChatTabs()
+    -- The combat log's quick filter bar above its window: the same shape as the window, no Blizzard texture.
+    try("combat log bar", function()
+        UI.Foreign(_G.CombatLogQuickButtonFrame_Custom, function(bar)
+            hideOldTextures(bar)
+            plateOnce(chatPlate, bar, "combat log plate", function()
+                return Shape.Plate(bar, {cut = 8, corners = "tl", fill = {.028, .032, .040, .66},
+                    border = dim(pal.rim, .55), outset = {6, 0, 6, 0}})
+            end)
+        end)
+    end)
+    try("contacts anchor", placeContacts)
+    try("chat tabs", updateChatTabs)
 end
 
 ---------------------------------------------------------------------------------------------------
@@ -431,10 +676,36 @@ NRF.KompaktBagAnchor = K.BagAnchor
 -- Dungeon Transmog badge: sits under the minimap (below the lowest XP bar), where the minimap button bar
 -- used to hang, right-aligned with the map.
 ---------------------------------------------------------------------------------------------------
+local badgeSkinned = weak()
+-- The badge as a plate in the shape language: cut corners, thin rim, flat dark surface, Fira text centred; the
+-- grey box of the shared module (its border strips and button pictures) is hidden.
+local function skinTransmogBadge(badge)
+    if badgeSkinned[badge] ~= nil then return end
+    badgeSkinned[badge] = false
+    try("transmog badge", function()
+        for _, region in ipairs({badge:GetRegions()}) do
+            if type(region) == "table" and region.IsObjectType and region:IsObjectType("Texture") then fade(region) end
+        end
+        local fonts = {}
+        for state, color in pairs({normal = pal.ink, highlight = pal.accent, disabled = {pal.ink[1], pal.ink[2], pal.ink[3], .5}}) do
+            local font = CreateFont("NoRushFlowTransmog" .. state)
+            Style.Font(font, "button", "", color)
+            font:SetShadowColor(0, 0, 0, .9)
+            font:SetShadowOffset(1, -1)
+            fonts[state] = font
+        end
+        Shape.Button(badge, {cut = 6, corners = "tl,br", fonts = fonts, colors = {fill = pal.plate,
+            hover = {.075, .082, .098, .96}, down = {.016, .018, .024, .96}, border = dim(pal.rim, .8), hoverBorder = pal.accent}})
+        local text = badge.GetFontString and badge:GetFontString()
+        if text and text.SetJustifyH then text:SetJustifyH("CENTER") end
+        badgeSkinned[badge] = true
+    end)
+end
+
 function K.PlaceTransmog()
     local transmog = NRF.Transmog
     local badge = transmog and transmog.badge
-    if not badge or not Minimap then return end
+    if not badge or not Minimap or InCombatLockdown() then return end
     UI.Foreign(Minimap, function(map)
         local anchor = map
         local manager = StatusTrackingBarManager
@@ -444,8 +715,17 @@ function K.PlaceTransmog()
                 if UI.Public(shown) and shown then anchor = container end
             end
         end
+        skinTransmogBadge(badge)
+        -- As wide as the minimap / the bars above it: left and right edges in line, the same gap as the strips.
+        local mine, parent = anchor:GetEffectiveScale(), UIParent:GetEffectiveScale()
+        if UI.Public(mine) and UI.Public(parent) and type(mine) == "number" and type(parent) == "number" and mine > 0 and parent > 0 then
+            badge:SetScale(mine / parent)
+        end
+        local gap = anchor == map and -5 or -4
+        badge:SetHeight(26)
         badge:ClearAllPoints()
-        badge:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, anchor == map and -5 or -4)
+        badge:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, gap)
+        badge:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, gap)
     end)
 end
 -- The shared Transmog module calls this when it creates the badge (addon table, not a component).
@@ -570,4 +850,6 @@ events:SetScript("OnEvent", function(_, event)
     elseif event == "QUEST_LOG_UPDATE" then later("tracker", styleTracker, .5)
     else later("bars", styleActionButtons, .3) end
 end)
+-- Slots could not be fitted during combat: do it right after.
+pcall(events.RegisterEvent, events, "PLAYER_REGEN_ENABLED")
 end)

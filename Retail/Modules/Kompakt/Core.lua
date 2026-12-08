@@ -145,6 +145,23 @@ K.layoutName = Model.LAYOUT_NAME
 
 -- The Edit Mode layout of the preset. Created from the shipped layout of this screen; other layouts are
 -- never touched, an existing "Aurora Kompakt" layout is the only one that gets replaced.
+-- Space between the minimap's right edge and the right edge of its column (the cluster with the zone text and
+-- buttons), read from the game so the tracker's edge lines up with the minimap's, not with the column's.
+local function minimapInset()
+    local inset = 0
+    UI.Foreign(_G.MinimapCluster, function(cluster)
+        local map = _G.Minimap
+        if not map then return end
+        local clusterRight, mapRight = cluster:GetRight(), map:GetRight()
+        local clusterScale, mapScale, parentScale = cluster:GetEffectiveScale(), map:GetEffectiveScale(), UIParent:GetEffectiveScale()
+        if not (UI.Public(clusterRight) and UI.Public(mapRight) and type(clusterRight) == "number" and type(mapRight) == "number"
+            and type(clusterScale) == "number" and type(mapScale) == "number" and type(parentScale) == "number" and parentScale > 0) then return end
+        local value = (clusterRight * clusterScale - mapRight * mapScale) / parentScale
+        if value >= 0 and value <= 80 then inset = math.floor(value * 10 + .5) / 10 end
+    end)
+    return inset
+end
+
 local function layoutSpec()
     return {
         name = Model.LAYOUT_NAME,
@@ -152,7 +169,7 @@ local function layoutSpec()
         template = function()
             local base = UI.GetEditLayoutTemplate and UI.GetEditLayoutTemplate()
             local kind = UI.GetEditLayoutKind and UI.GetEditLayoutKind()
-            return base and (Model.KompaktLayout(base, kind))
+            return base and (Model.KompaktLayout(base, kind, {minimapInset = minimapInset()}))
         end,
         remember = function(name) Model.SetPrevious(uiDB, name) end,
     }
@@ -237,7 +254,7 @@ function K.Apply(enabled, failed, fromClick)
     end
 end
 
--- The setup window offers the look choice (Aurora / Aurora Kompakt / Gold). Same switch as the menu
+-- The setup window offers the look choice (Aurora / Aurora Kompakt). Same switch as the menu
 -- checkbox and /nrf ui kompakt, so there is one truth. Variant keys are only written by the user's click
 -- and restored when the dialog is cancelled; the layout is created or left through K.Apply.
 function K.ChooseLook(look, onCancel)
@@ -276,6 +293,14 @@ if K.active then
             if type(name) == "string" and name ~= Model.LAYOUT_NAME then
                 message(string.format(tr("Aurora Kompakt ist an, aber das Layout „Aurora Kompakt“ ist nicht aktiv (aktiv: %s). Mit /nrf ui kompakt on wird es neu angelegt.",
                     "Aurora Compact is on, but the layout \"Aurora Kompakt\" is not active (active: %s). /nrf ui kompakt on creates it again."), name))
+            elseif name == Model.LAYOUT_NAME and UI.ActiveEditLayout then
+                -- An old copy of the layout can still flag the minimap or right bars as "default position": Blizzard
+                -- then computes a scale from a space that is empty here ("Scale must be > 0").
+                local layout = UI.ActiveEditLayout()
+                if layout and #Model.StaleDefaults(layout.systems) > 0 then
+                    message(tr("Das Layout „Aurora Kompakt“ ist veraltet (Minimap oder Leisten als Standard markiert, das löst „Scale must be > 0“ aus). Mit /nrf ui kompakt on wird es neu aufgebaut.",
+                        "The layout \"Aurora Kompakt\" is outdated (minimap or bars flagged as default, which causes \"Scale must be > 0\"). /nrf ui kompakt on rebuilds it."))
+                end
             end
         end)
     end)
