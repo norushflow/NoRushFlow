@@ -3,7 +3,7 @@
 ## Summary (max. 256 characters)
 
 ```
-One addon for WoW Retail and Forever: Aurora design, smart rotation editor for every class and spec, combo points, cast bars, swing timers, Skyriding bar, minimap button bar and more. Works with BuddyRotation, Zygor and Baganator.
+One addon for WoW Retail and Forever: the NoRushFlow UI, smart rotation editor for every class and spec, combo points, cast bars, swing timers, Skyriding bar, minimap button bar and more. Works with BuddyRotation, Zygor and Baganator.
 ```
 
 ## Categories
@@ -19,7 +19,7 @@ Main: **Unit Frames**. Additional: **Combat**, **Action Bars**, **Map & Minimap*
 
 **One addon. Two clients. Zero fuss.** NoRushFlow brings the interface, the tools and a full rotation editor to **WoW Retail and WoW Forever** in a single download. It detects your client at startup, so the same ZIP works in both.
 
-Each client keeps its own look: Retail gets the clean **Aurora** design, Forever keeps the **classic Blizzard** feel.
+Each client keeps its own look: Retail gets the compact **NoRushFlow UI**, Forever keeps the **classic Blizzard** feel.
 
 ![Rotation editor next to the spellbook](https://raw.githubusercontent.com/norushflow/NoRushFlow/main/docs/rotation-editor.jpg)
 
@@ -34,12 +34,12 @@ Each client keeps its own look: Retail gets the clean **Aurora** design, Forever
 
 ## Retail
 
-- **Aurora and Aurora Dark:** Blizzard windows, spellbook, professions, guild, vendors, game menu, reputation, tooltips, **Baganator** and **Zygor** (with ZygorRetailSkin) share one clean look. Pick the variant in `/nrf setup`. Vendor windows show two pages side by side.
+- **NoRushFlow UI:** one compact HUD with its own Edit Mode layout "NoRushFlow" (flat player, target, group and raid frames, cast bars, chat, quest tracker, minimap area, own bag window). Blizzard windows, menus and tooltips share the same look. `/nrf setup` builds the layout for your screen. Vendor windows show two pages side by side.
 - **Combo points** on the target frame in yellow.
 - **Skyriding bar** with Vigor and speed above your action bars.
 - **Minimap button bar** that collects your addon buttons, including Zygor.
 - **Quests with the space bar:** confirm quest and gossip windows (can be turned off in the setup). The gossip window opens where the quest window was.
-- Experience and reputation bars in Aurora style.
+- Experience and reputation bars in the same style.
 - Character overview, action bar templates, damage and healing meter, transmog, Delves companion and Omnium role presets.
 
 ![HUD in a dungeon with party frames and damage and healing meter](https://raw.githubusercontent.com/norushflow/NoRushFlow/main/docs/retail-hud.jpg)
