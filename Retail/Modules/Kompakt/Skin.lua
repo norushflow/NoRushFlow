@@ -384,16 +384,44 @@ end
 
 -- Own surface: dark, flat, with two cut corners and a thin rim (no Blizzard box, nothing opaque).
 local CHAT_SIDE, CHAT_BELOW = 6, 4 -- the window plate reaches 6 px left and right and 4 px up and down
+local tabHooked
+local CHAT_CUT = 10 -- size of its cut corner; the first tab starts where the slant ends
 local function paintChatPlate(frame)
     plateOnce(chatPlate, frame, "chat window plate", function()
-        return Shape.Plate(frame, {cut = 10, corners = "tl,br", fill = {.028, .032, .040, .66},
+        return Shape.Plate(frame, {cut = CHAT_CUT, corners = "tl,br", fill = {.028, .032, .040, .66},
             border = dim(pal.rim, .55), outset = {CHAT_SIDE, CHAT_BELOW, CHAT_SIDE, CHAT_BELOW}})
     end)
+end
+
+-- The first tab starts where the slanted corner of the window plate ends. Blizzard's first tab does not sit exactly at
+-- the chat frame's left edge, so the offset is measured: our own plate holder is anchored to the tab at
+-- (distance of the frame's left edge to the tab's) + (corner cut - overhang), in the tab's own units. Only our holder moves.
+local function alignFirstTab(tab, frame)
+    local plate = tabPlate[tab]
+    local holder = plate and plate.holder
+    if not (holder and holder.SetPoint and holder.ClearAllPoints) then return end
+    local dx = CHAT_CUT - CHAT_SIDE
+    local frameLeft, tabLeft = frame.GetLeft and frame:GetLeft(), tab.GetLeft and tab:GetLeft()
+    local frameScale, tabScale = frame.GetEffectiveScale and frame:GetEffectiveScale(), tab.GetEffectiveScale and tab:GetEffectiveScale()
+    if type(frameLeft) == "number" and type(tabLeft) == "number" and type(frameScale) == "number" and type(tabScale) == "number"
+        and tabScale > 0 and UI.Public(frameLeft) and UI.Public(tabLeft) then
+        dx = dx + (frameLeft * frameScale - tabLeft * tabScale) / tabScale
+    end
+    if plate.nrfDx and math.abs(plate.nrfDx - dx) < .01 then return end
+    plate.nrfDx = dx
+    holder:ClearAllPoints()
+    holder:SetPoint("TOPLEFT", tab, "TOPLEFT", dx, -3)
+    holder:SetPoint("BOTTOMRIGHT", tab, "BOTTOMRIGHT", 0, 0)
+end
+local function alignTabs()
+    local tab, frame = _G.ChatFrame1Tab, _G.ChatFrame1
+    if tab and frame then UI.Foreign(tab, function(t) UI.Foreign(frame, function(f) try("first tab alignment", alignFirstTab, t, f) end) end) end
 end
 
 -- Active tab: a thin accent line under its text. The tab's own alpha (the game dims inactive tabs and
 -- flashes whisper tabs) and text colours stay as they are.
 local function updateChatTabs()
+    alignTabs()
     for index = 1, MAX_CHAT do
         local line = chatUnderline[_G["ChatFrame" .. index .. "Tab"]]
         local frame = _G["ChatFrame" .. index]
@@ -428,10 +456,23 @@ local function styleChatTab(name, index)
         end)
         -- Tab shape: top corners cut, flat bottom; colours follow the selection (updateChatTabs).
         plateOnce(tabPlate, tab, name .. " tab plate", function()
-            -- The first tab starts at the window plate's left edge.
+            -- The first tab starts where the slanted corner of the window plate ends (the plate reaches CHAT_SIDE
+            -- beyond the chat frame, its cut is CHAT_CUT wide), so tab and window run into each other without a step.
             return Shape.Plate(tab, {cut = 6, corners = "tl,tr", fill = {.028, .032, .040, .62},
-                border = dim(pal.rim, .5), outset = {index == 1 and CHAT_SIDE or 0, -3, 0, 0}})
+                border = dim(pal.rim, .5), outset = {index == 1 and (CHAT_SIDE - CHAT_CUT) or 0, -3, 0, 0}})
         end)
+        if index == 1 then
+            try(name .. " tab alignment", alignFirstTab, tab, _G[name])
+            if hooksecurefunc and not tabHooked then
+                tabHooked = true
+                -- Whenever the game moves the tab or the window, the offset is measured again (a timer lets the layout settle).
+                local function again()
+                    if C_Timer and C_Timer.After then C_Timer.After(0, alignTabs) else alignTabs() end
+                end
+                pcall(hooksecurefunc, tab, "SetPoint", again)
+                if _G[name] then pcall(hooksecurefunc, _G[name], "SetPoint", again) end
+            end
+        end
         if chatUnderline[tab] == nil then
             chatUnderline[tab] = false
             try(name .. " tab line", function()

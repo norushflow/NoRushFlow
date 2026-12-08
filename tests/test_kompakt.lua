@@ -673,6 +673,29 @@ do
         local entry = byFrame[tab] and byFrame[tab][1]
         assert(entry and entry.opts.corners == "tl,tr", "tab plate: top corners cut")
     end
+    -- The first tab starts where the slant of the window plate ends: its left edge lies at least one corner cut
+    -- from the window's left edge (the plate's outset[1] is how far it reaches left of the frame; negative = inside).
+    do
+        local window, tab = byFrame[frame1][1].opts, byFrame[tab1][1].opts
+        local windowLeft, tabLeft = -window.outset[1], -tab.outset[1]
+        assert(tabLeft - windowLeft >= window.cut, "first tab starts after the corner cut: " .. (tabLeft - windowLeft) .. " vs " .. window.cut)
+        assert(byFrame[tab2][1].opts.outset[1] == 0, "the other tabs follow the first one")
+    end
+    -- The game's first tab sits 4 px left of the frame: the measured offset puts the plate at the end of the slant.
+    do
+        local holder = byFrame[tab1][1].plate.holder
+        local set = {}
+        holder.ClearAllPoints = function() set = {} end
+        holder.SetPoint = function(_, ...) set[#set + 1] = {...} end
+        tab1.GetLeft, frame1.GetLeft = function() return 37 end, function() return 41 end
+        tab1.GetEffectiveScale, frame1.GetEffectiveScale = function() return 1 end, function() return 1 end
+        clicks[1]() -- re-measures
+        assert(set[1] and set[1][1] == "TOPLEFT" and set[1][2] == tab1 and set[1][3] == "TOPLEFT" and set[1][4] == 8 and set[1][5] == -3,
+            "first tab plate: tab left + (frame - tab) + (cut - overhang) = 8; got " .. tostring(set[1] and set[1][4]))
+        -- Measured against the window plate: left edge of the tab plate (frame - 4 + 8 = frame + 4) is a corner cut after the window's (frame - 6).
+        assert((41 - 4 + set[1][4]) - (41 - 6) >= byFrame[frame1][1].opts.cut, "tab starts where the slant ends")
+        tab1.GetLeft, frame1.GetLeft = nil, nil
+    end
     assert(byFrame[box1] and byFrame[box1][1].opts.corners == "tl,br", "input line plate")
     assert(line1.shown == true and line2.shown == false, "active tab underlined")
     assert(#clicks == 2)
