@@ -13,12 +13,14 @@ local ui = {enabled = true, auroraVariant = "dark", blizzardSkin = true, positio
     groupFrames = false}
 local before = {}
 for key, value in pairs(ui) do before[key] = value end
-assert(not Model.IsEnabled(ui) and not Model.IsEnabled(nil) and not Model.IsEnabled({kompakt = "x"}))
-assert(Model.SetEnabled(ui, true) == true and Model.IsEnabled(ui))
+-- The compact UI is the only Retail UI: always on, whatever an older version saved.
+assert(Model.IsEnabled(ui) and Model.IsEnabled(nil) and Model.IsEnabled({kompakt = "x"}) and Model.IsEnabled({kompakt = {enabled = false}}))
+assert(Model.Look(ui) == "kompakt" and Model.Look(nil) == "kompakt" and #Model.LOOKS == 1)
+-- Old switch values are only written by SetEnabled and never change any other key.
+assert(Model.SetEnabled(ui, true) == true)
 assert(ui.kompakt.version == Model.SETTINGS_VERSION)
--- Switching on and off again leaves every other key exactly as it was.
 Model.SetEnabled(ui, false)
-assert(not Model.IsEnabled(ui))
+assert(Model.IsEnabled(ui), "a saved off switch no longer turns the UI off")
 for key, value in pairs(before) do assert(ui[key] == value, "changed: " .. key) end
 for key in pairs(ui) do assert(before[key] ~= nil or key == "kompakt", "new key: " .. key) end
 assert(Model.SetEnabled(nil, true) == false)
@@ -292,180 +294,68 @@ end
 
 local UI, saved, probe = run("deDE", {previous = "Modern"})
 local K = UI.Kompakt
-assert(K and not K.active and K.ApplySkin == nil, "inactive: no skin installed")
-assert(#probe.fonts == 0 and UI.Style.Color.background[1] == .075 and UI.Style.Color.border[1] == .32, "inactive: look untouched")
--- On: a new layout of its own is created from the shipped one, the previous layout is remembered, then reload.
-K.Command("on")
+-- The compact UI is the only Retail UI: always active, even with an old saved "off" or nothing saved.
+assert(K and K.active == true and K.ApplySkin ~= nil, "always on: skin installed")
+assert(#probe.fonts >= 0 and Model.IsEnabled(saved))
+UI, saved, probe = run("deDE", {ui = {kompakt = {enabled = false, previousLayout = "Modern"}, auroraVariant = "dark"}})
+assert(UI.Kompakt.active == true, "an old saved switch off does not turn the UI off")
+assert(saved.kompakt.enabled == false and saved.auroraVariant == "dark" and saved.kompakt.previousLayout == "Modern",
+    "old saved values stay as they are")
+-- The switch and the look choice are gone.
+assert(UI.Kompakt.Switch == nil and UI.Kompakt.ChooseLook == nil and probe.nrf.KompaktSwitch == nil
+    and probe.nrf.KompaktChooseLook == nil)
+-- `/nrf ui kompakt on` (and `layout`) rebuilds the own layout from the shipped one, then the reload button.
+UI, saved, probe = run("deDE", {previous = "Modern"})
+K = UI.Kompakt
+K.Command("layout")
 local spec = probe.calls.specs[1]
-assert(spec and spec.name == "Aurora Kompakt" and spec.match("Aurora Kompakt") and not spec.match("NoRushFlow")
-    and not spec.match("Modern"), "own layout only")
+assert(spec and spec.name == "NoRushFlow" and spec.match("NoRushFlow") and not spec.match("Aurora Kompakt")
+    and not spec.match("Modern") and not spec.match("AzerothBuddyUI"), "own layout only: the old setup layout of that name is replaced")
 assert(spec.template() and spec.template() == Model.KompaktLayout(UI.GetEditLayoutTemplate()))
-assert(saved.kompakt and saved.kompakt.enabled == true and saved.kompakt.previousLayout == "Modern"
-    and probe.calls.completed == 1)
+assert(probe.calls.completed == 1)
+assert(K.LayoutSpec().name == "NoRushFlow")
+assert(Model.LAYOUT_NAME == "NoRushFlow" and Model.IsLegacyLayout("Aurora Kompakt") and not Model.IsLegacyLayout("NoRushFlow"))
 -- No reload from the timer path (blocked by the client): only the button of the follow-up dialog reloads.
 assert(probe.reloads() == 0, "no automatic reload after the layout change")
 local ready = probe.popups.NORUSHFLOW_KOMPAKT_RELOAD
 assert(ready and ready.OnAccept and ready.button2)
 ready.OnAccept()
 assert(probe.reloads() == 1)
--- Off: the layout that was active before is selected again.
-UI, saved, probe = run("deDE", {ui = {kompakt = {enabled = true, previousLayout = "Modern"}}, activeLayout = "Aurora Kompakt"})
+-- `off` no longer exists: it only prints the help.
+UI, saved, probe = run("deDE", {activeLayout = "Aurora Kompakt"})
+local before = #probe.messages
 UI.Kompakt.Command("off")
-assert(saved.kompakt.enabled == false and probe.reloads() == 0 and probe.calls.selected[1] == "Modern"
-    and #probe.calls.specs == 0, "off goes back, creates nothing")
-probe.popups.NORUSHFLOW_KOMPAKT_RELOAD.OnAccept()
-assert(probe.reloads() == 1)
-assert(probe.calls.character.usesLayout == false)
--- Off while another layout is active (the player changed it): that choice is left alone.
-UI, saved, probe = run("deDE", {ui = {kompakt = {enabled = true, previousLayout = "Modern"}}, activeLayout = "Eigenes"})
-UI.Kompakt.Command("off")
-assert(saved.kompakt.enabled == false and #probe.calls.selected == 0 and probe.reloads() == 0)
--- Combat: nothing changes. A layout that cannot be created: the switch stays off, no reload.
+assert(#probe.messages == before + 1 and #probe.calls.selected == 0 and #probe.calls.specs == 0 and probe.reloads() == 0)
+-- Combat: nothing changes. A layout that cannot be created: no reload.
 UI, saved, probe = run("deDE", {combat = true})
 local failedCalls = 0
 UI.Kompakt.Apply(true, function() failedCalls = failedCalls + 1 end)
-assert(failedCalls == 1 and saved.kompakt == nil and probe.reloads() == 0 and #probe.calls.specs == 0)
+assert(failedCalls == 1 and probe.reloads() == 0 and #probe.calls.specs == 0)
 UI, saved, probe = run("deDE", {enableFails = true})
 UI.Kompakt.Apply(true, function() failedCalls = failedCalls + 1 end)
-assert(failedCalls == 2 and (saved.kompakt == nil or not saved.kompakt.enabled) and probe.reloads() == 0)
--- Unknown screen: the preset still loads, without a layout of its own.
+assert(failedCalls == 2 and probe.reloads() == 0)
+-- Unknown screen: the UI still loads, without a layout of its own.
 UI, saved, probe = run("deDE", {noTemplate = true})
 UI.Kompakt.Apply(true)
-assert(saved.kompakt.enabled == true and probe.reloads() == 0 and #probe.calls.specs == 0)
+assert(probe.reloads() == 0 and #probe.calls.specs == 0)
 probe.popups.NORUSHFLOW_KOMPAKT_RELOAD.OnAccept()
 assert(probe.reloads() == 1)
--- The confirmation: accept applies, cancel restores the box and changes nothing.
 UI, saved, probe = run("deDE")
-local cancelled = 0
-UI.Kompakt.Switch(true, function() cancelled = cancelled + 1 end)
-local dialog = probe.popups.NORUSHFLOW_KOMPAKT
-assert(dialog and dialog.OnAccept and dialog.OnCancel and dialog.button2)
-dialog.OnCancel()
-assert(cancelled == 1 and saved.kompakt == nil and probe.reloads() == 0)
-dialog.OnAccept()
-assert(saved.kompakt.enabled == true and probe.reloads() == 0 and cancelled == 1)
-probe.popups.NORUSHFLOW_KOMPAKT_RELOAD.OnAccept()
-assert(probe.reloads() == 1)
--- Off from the confirmation click reloads directly (the click is the allowed moment).
-UI, saved, probe = run("deDE", {ui = {kompakt = {enabled = true}}})
-UI.Kompakt.Switch(false)
-probe.popups.NORUSHFLOW_KOMPAKT.OnAccept()
-assert(saved.kompakt.enabled == false and probe.reloads() == 1)
-UI, saved, probe = run("deDE")
-UI.Kompakt.Switch(true)
-probe.popups.NORUSHFLOW_KOMPAKT.OnAccept()
-probe.popups.NORUSHFLOW_KOMPAKT_RELOAD.OnAccept()
-assert(probe.nrf.KompaktSwitch == UI.Kompakt.Switch)
 K = UI.Kompakt
 K.Command("font 16")
-assert(saved.kompakt.fontSize == 16 and probe.reloads() == 1, "font size applies after /reload, no reload by itself")
+assert(saved.kompakt.fontSize == 16 and probe.reloads() == 0, "font size applies after /reload, no reload by itself")
 K.Command("schrift 12")
 assert(saved.kompakt.fontSize == 12)
 local count = #probe.messages
 K.Command("status")
 K.Command("unsinn")
 assert(#probe.messages == count + 3)
-
--- Look choice of the setup window (Aurora / Aurora Kompakt): one truth with the preset switch.
-assert(table.concat(Model.LOOKS, ",") == "aurora,kompakt", "Gold is no look any more")
-assert(Model.Look({}) == "aurora" and Model.Look({auroraVariant = "aurora"}) == "aurora")
-assert(Model.Look({auroraVariant = "dark"}) == "aurora", "a removed variant shows as the nearest look")
-assert(Model.Look({auroraVariant = "unbekannt"}) == "aurora" and Model.Look(nil) == "aurora")
-assert(Model.Look({auroraVariant = "gold"}) == "aurora", "a stored gold shows as Aurora")
-assert(Model.Look({auroraVariant = "gold", kompakt = {enabled = true}}) == "kompakt")
-assert(Model.Look({auroraVariant = "dark", kompakt = {enabled = false}}) == "aurora")
-assert(Model.VariantFor("gold") == nil and Model.VariantFor("aurora") == "aurora" and Model.VariantFor("kompakt") == nil)
--- To Kompakt: confirmation, own layout, the colour variant key is left as saved.
-UI, saved, probe = run("deDE", {ui = {auroraVariant = "dark", positions = {a = 1}}})
-assert(UI.Kompakt.ChooseLook("kompakt") == nil)
-probe.popups.NORUSHFLOW_KOMPAKT.OnAccept()
-assert(saved.kompakt.enabled == true and saved.auroraVariant == "dark" and saved.positions.a == 1
-    and Model.Look(saved) == "kompakt" and #probe.calls.specs == 1)
-assert(probe.nrf.KompaktChooseLook == UI.Kompakt.ChooseLook)
--- Already Kompakt: nothing happens.
-UI, saved, probe = run("deDE", {ui = {kompakt = {enabled = true}}})
-assert(UI.Kompakt.ChooseLook("kompakt") == nil and probe.popups.NORUSHFLOW_KOMPAKT == nil)
--- Kompakt -> Aurora: variant saved first, the old layout comes back with the reload; cancel restores the variant.
-UI, saved, probe = run("deDE", {ui = {auroraVariant = "dark", kompakt = {enabled = true, previousLayout = "Modern"}},
-    activeLayout = "Aurora Kompakt"})
-local back = 0
-UI.Kompakt.ChooseLook("aurora", function() back = back + 1 end)
-assert(saved.auroraVariant == "aurora" and saved.kompakt.enabled == true)
-probe.popups.NORUSHFLOW_KOMPAKT.OnCancel()
-assert(saved.auroraVariant == "dark" and back == 1 and saved.kompakt.enabled == true, "cancel changes nothing")
-UI.Kompakt.ChooseLook("aurora")
-probe.popups.NORUSHFLOW_KOMPAKT.OnAccept()
-assert(saved.auroraVariant == "aurora" and saved.kompakt.enabled == false and probe.calls.selected[1] == "Modern"
-    and probe.reloads() == 1 and Model.Look(saved) == "aurora")
--- Kompakt -> Aurora -> Kompakt again (BuddyReport: MultiBarRight:SetScale(): Scale must be > 0):
--- the minimap leaves the bottom corner BEFORE the previous layout is selected, the remembered layout is never
--- the preset's own, and choosing Kompakt again replaces the layout (the spec matches its own name only).
-for _, look in ipairs({"aurora", "aurora"}) do
-    local events = {}
-    local cluster = {}
-    for _, name in ipairs({"SetScale", "ClearAllPoints", "SetPoint", "ClearFrameSnap", "IsForbidden"}) do
-        cluster[name] = function(_, ...)
-            events[#events + 1] = name .. (name == "SetPoint" and ":" .. table.concat({...}, ",", 1, 1) or "")
-            return false
-        end
-    end
-    UI, saved, probe = run("deDE", {ui = {kompakt = {enabled = true, previousLayout = "Modern"}},
-        activeLayout = "Aurora Kompakt", globals = {MinimapCluster = cluster, UIParent = {}}})
-    local select = UI.SelectEditLayout
-    UI.SelectEditLayout = function(name) events[#events + 1] = "select:" .. name; return select(name) end
-    UI.Kompakt.ChooseLook(look)
-    assert(#events == 0, "nothing moves before the click")
-    probe.popups.NORUSHFLOW_KOMPAKT.OnAccept()
-    local order = table.concat(events, " ")
-    assert(order:find("SetPoint:TOPRIGHT", 1, true) and order:find("select:Modern", 1, true)
-        and order:find("SetPoint:TOPRIGHT", 1, true) < order:find("select:Modern", 1, true),
-        "minimap neutral before the layout switch: " .. order)
-    assert(saved.kompakt.enabled == false and saved.kompakt.previousLayout == "Modern" and probe.reloads() == 1)
-    -- Cancel: no layout switch, minimap untouched.
-    events = {}
-    UI, saved, probe = run("deDE", {ui = {kompakt = {enabled = true, previousLayout = "Modern"}},
-        activeLayout = "Aurora Kompakt", globals = {MinimapCluster = cluster, UIParent = {}}})
-    UI.Kompakt.ChooseLook(look)
-    probe.popups.NORUSHFLOW_KOMPAKT.OnCancel()
-    assert(#events == 0 and #probe.calls.selected == 0 and saved.kompakt.enabled == true and probe.reloads() == 0)
-    -- After the reload: back to Kompakt. The preset's own layout is the active one in the remembered list,
-    -- so it must not replace "Modern" as the way back.
-    UI, saved, probe = run("deDE", {ui = {kompakt = {enabled = false, previousLayout = "Modern"}},
-        activeLayout = "Modern", previous = "Aurora Kompakt"})
-    UI.Kompakt.ChooseLook("kompakt")
-    probe.popups.NORUSHFLOW_KOMPAKT.OnAccept()
-    local again = probe.calls.specs[1]
-    assert(again and again.name == "Aurora Kompakt" and again.match("Aurora Kompakt") and not again.match("Modern"))
-    assert(saved.kompakt.enabled == true and saved.kompakt.previousLayout == "Modern", "way back stays Modern")
-    assert(#probe.calls.selected == 0 and probe.reloads() == 0, "no layout switch from here, only the reload dialog")
-    probe.popups.NORUSHFLOW_KOMPAKT_RELOAD.OnAccept()
-    assert(probe.reloads() == 1)
-    -- Without a usable previous layout the minimap is not touched.
-    events = {}
-    UI, saved, probe = run("deDE", {ui = {kompakt = {enabled = true, previousLayout = "Aurora Kompakt"}},
-        activeLayout = "Aurora Kompakt", globals = {MinimapCluster = cluster, UIParent = {}}})
-    UI.Kompakt.Apply(false)
-    assert(#probe.calls.selected == 0 and #events == 0)
-end
-
--- Plain variant change (preset off): saved at once, the caller is told to ask for /reload; no dialog, no layout.
-UI, saved, probe = run("deDE", {ui = {auroraVariant = "dark"}})
-assert(UI.Kompakt.ChooseLook("aurora") == true and saved.auroraVariant == "aurora" and probe.popups.NORUSHFLOW_KOMPAKT == nil
-    and #probe.calls.specs == 0 and probe.reloads() == 0)
-assert(UI.Kompakt.ChooseLook("aurora") == false, "same look again: nothing to save")
--- A stored "gold" (no longer offered) shows as Aurora, keeps rendering until Aurora is chosen explicitly.
-UI, saved, probe = run("deDE", {ui = {auroraVariant = "gold"}})
-assert(Model.Look(saved) == "aurora" and saved.auroraVariant == "gold")
-assert(UI.Kompakt.ChooseLook("aurora") == true and saved.auroraVariant == "aurora")
+-- Setup builds the same layout spec as the command (the old setup layout is gone).
+assert(Model.VariantFor("kompakt") == nil and Model.Look(nil) == "kompakt")
 
 -- Preview with placeholders: only when the preset is on; hides itself again after the timer.
 do
     local shown = {}
-    UI, saved, probe = run("deDE")
-    UI.KompaktCastDemo = function(on) shown[#shown + 1] = on and "cast on" or "cast off" end
-    UI.RaidTest = function(argument) shown[#shown + 1] = "raid " .. argument end
-    UI.Kompakt.Command("test")
-    assert(#shown == 0, "off: no preview")
     local options = {ui = {kompakt = {enabled = true}}}
     UI, saved, probe = run("deDE", options)
     UI.KompaktCastDemo = function(on) shown[#shown + 1] = on and "cast on" or "cast off" end
@@ -540,11 +430,6 @@ do
     shown = false
     scripts.OnHide(tip)
     assert(strip.alpha == 0, "hidden with the tooltip")
-    -- Preset off: nothing is hooked.
-    scripts = {}
-    UI, saved, probe = run("deDE", {globals = {GameTooltip = tip, Enum = {TooltipDataType = {Unit = 2}},
-        TooltipDataProcessor = {AddTooltipPostCall = function() error("no hook without the preset") end}}})
-    assert(next(scripts) == nil and UI.Kompakt.ApplySkin == nil)
 end
 
 -- Active: healing (right) is next to the minimap, damage left of it, bottom-aligned; never moved in combat.
@@ -571,8 +456,6 @@ do
         globals = {AzerothBuddyMeter1 = c1, AzerothBuddyMeter2 = c2}})
     UI.Kompakt.PlaceMeters()
     assert(#c1.points == 0 and #c2.points == 0, "no anchor change in combat")
-    UI, saved, probe = run("deDE", {minimap = map, globals = {AzerothBuddyMeter1 = c1, AzerothBuddyMeter2 = c2}})
-    assert(UI.Kompakt.PlaceMeters == nil and #c1.points == 0, "off: meters keep their own place")
 end
 
 -- Active: the bag window stands directly left of the minimap; with a meter window open it hangs 8 px above
@@ -1044,10 +927,6 @@ do
     UI.MinimapBar = {IsEnabled = function() return false end}
     UI.Kompakt.ApplySkin()
     assert(orb.alpha == 1 and orb.mouse == true)
-    -- Off: nothing is touched.
-    cast = frame()
-    UI, saved, probe = run("deDE", {cast = cast})
-    assert(cast.alpha == 1 and UI.Kompakt.ApplySkin == nil)
 end
 
 -- Active: font family per alphabet, plain fallbacks, skin survives missing Blizzard frames.

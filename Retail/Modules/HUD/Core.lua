@@ -267,7 +267,9 @@ function UI.RunSetup(onComplete)
     if InCombatLockdown() then UI.Message(L["Bitte nach dem Kampf erneut versuchen."]); return end
     if waitingForActionBars then return end
     setupExtra = nil
-    if not UI.EnableEditLayout() then return end
+    -- The setup builds the NoRushFlow layout ("NoRushFlow"): the only Retail layout.
+    local spec = UI.Kompakt and UI.Kompakt.LayoutSpec and UI.Kompakt.LayoutSpec() or nil
+    if not UI.EnableEditLayout(spec) then return end
     setupExtra = onComplete
     UI.CompleteEditLayoutSetup(function()
         if InCombatLockdown() then
@@ -329,7 +331,7 @@ SlashCmdList.NRFUI = function(message)
         UI.ApplyLayout()
     else
         UI.Message(L["/nrf ui reset · groupframes off/on · raidtest 20 · raidtest off · blizzard · off · on · layoutstatus · presetstatus."])
-        UI.Message("/nrf ui kompakt on · off · status · font 10–20")
+        UI.Message("/nrf ui kompakt layout · status · font 10–20")
     end
 end
 end)

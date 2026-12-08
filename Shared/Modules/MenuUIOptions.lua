@@ -156,38 +156,7 @@ function NRF.BuildUIOptions(parent)
             windowLabel:SetWordWrap(true)
         end
         local windowWrapped = windowLabel.GetStringHeight and (windowLabel:GetStringHeight() or 0) > 20
-        -- Aurora Kompakt: optional flat HUD preset (module Kompakt); the switch applies after /reload.
-        local kompaktY = bagWindowY - (windowWrapped and 44 or 28)
-        local model = Project.KompaktModel
-        local compact = CreateFrame("CheckButton", nil, section, "UICheckButtonTemplate")
-        style.Check(compact)
-        compact:SetSize(28, 28)
-        compact:SetPoint("TOPLEFT", -3, kompaktY)
-        compact:SetChecked(model and model.IsEnabled(uiDB) or false)
-        if not model then compact:Disable() end
-        compact:SetScript("OnClick", function(self)
-            if not model then return end
-            local wanted = self:GetChecked() and true or false
-            if Project.KompaktSwitch then
-                -- Asks first, creates or leaves the own Edit Mode layout, then reloads; Cancel restores the box.
-                Project.KompaktSwitch(wanted, function() self:SetChecked(not wanted) end)
-            else
-                self:SetChecked(not wanted)
-            end
-        end)
-        local compactLabel = style.Text(section, "body")
-        compactLabel:SetPoint("LEFT", compact, "RIGHT", 6, 0)
-        local de = GetLocale() == "deDE"
-        compactLabel:SetText(de and "Aurora Kompakt (optionales HUD-Preset mit eigenem Layout)"
-            or Project.Inline("Aurora Kompakt (optionales HUD-Preset mit eigenem Layout)", "Aurora Compact (optional HUD preset with its own layout)"))
-        if compactLabel.SetWidth then
-            compactLabel:SetWidth(346 - 40)
-            compactLabel:SetJustifyH("LEFT")
-            compactLabel:SetWordWrap(true)
-        end
-        local compactWrapped = compactLabel.GetStringHeight and (compactLabel:GetStringHeight() or 0) > 20
         local height = (wrapped and 124 or 108) + (bagsWrapped and 44 or 28) + (windowWrapped and 44 or 28)
-            + (compactWrapped and 44 or 28)
         section:SetHeight(height)
         section.extraHeight = height - 78
     end

@@ -10,9 +10,10 @@ function Model.Get(ui)
     return type(ui) == "table" and type(ui.kompakt) == "table" and ui.kompakt or nil
 end
 
+-- Since 1.3.0-beta.5 the compact UI is the only Retail UI: always on. A saved switch, colour variant or
+-- previousLayout from older versions stays in the saved variables untouched and is simply not read.
 function Model.IsEnabled(ui)
-    local settings = Model.Get(ui)
-    return settings ~= nil and settings.enabled == true
+    return true
 end
 
 -- Additive: creates the table on first use and never touches any other key of ui.
@@ -29,10 +30,9 @@ end
 --   kompakt on            -> "kompakt"
 --   everything else       -> "aurora": "aurora", "dark" and "gold" (variants that are no longer offered, they
 --   keep rendering as saved until the next choice), nil or any unknown value.
-Model.LOOKS = {"aurora", "kompakt"}
+Model.LOOKS = {"kompakt"}
 function Model.Look(ui)
-    if Model.IsEnabled(ui) then return "kompakt" end
-    return "aurora"
+    return "kompakt"
 end
 
 -- Colour variant a look sets. Kompakt leaves the variant as it is (nil = do not touch).
@@ -157,7 +157,16 @@ end
 -- Only anchors and the number of icons are changed; every other setting stays as shipped.
 -- Anchor points: 0 TOPLEFT, 1 TOP, 2 TOPRIGHT, 3 LEFT, 4 CENTER, 5 RIGHT, 6 BOTTOMLEFT, 7 BOTTOM, 8 BOTTOMRIGHT.
 ---------------------------------------------------------------------------------------------------
-Model.LAYOUT_NAME = "Aurora Kompakt"
+Model.LAYOUT_NAME = "NoRushFlow"
+-- Layout names of earlier versions: still recognised as the compact layout (an "Aurora Kompakt" layout keeps
+-- working as it is and is never deleted); a freshly built "NoRushFlow" layout takes over on the next question.
+Model.LEGACY_LAYOUTS = {"Aurora Kompakt"}
+function Model.IsLegacyLayout(name)
+    for _, legacy in ipairs(Model.LEGACY_LAYOUTS) do
+        if name == legacy then return true end
+    end
+    return false
+end
 local FIELDS = 10
 local BAR_STEP = 43.7 -- distance between two stacked action bars of the shipped layout
 

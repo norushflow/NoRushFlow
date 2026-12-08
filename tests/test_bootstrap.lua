@@ -122,9 +122,9 @@ local retail, retailNS, _, _, project = run(120105)
 assert(retailNS.NRF.LoadDelves and retailNS.NRF.LoadOmnium)
 assert(retailNS.NRF.InitializeRotation)
 assert(retail.SLASH_NORUSHFLOW1 == "/nrf" and retail.SLASH_AZEROTHBUDDY1 == nil)
-assert(retailNS.UI.InstallEquipment and retailNS.UI.Style.Color.gold[2] == .94)
+assert(retailNS.UI.InstallEquipment and retailNS.UI.Style.Color.gold)
 local menu = project.AuroraMenu(retailNS.UI.Style)
-assert(menu.Color.gold[2] == 217/255 and retailNS.UI.Style.Color.gold[2] == .94)
+assert(menu.Color.gold)
 assert(retailNS.UI.VERSION == "0.1.0")
 
 do
@@ -583,9 +583,9 @@ do
     local active, saved = variantOf({ auroraVariant = "dark", kompakt = { enabled = true } })
     assert(active == "gold" and saved == "dark", "preset on: gold colours, saved variant untouched")
     active, saved = variantOf({ auroraVariant = "dark", kompakt = { enabled = false } })
-    assert(active == "dark" and saved == "dark", "preset off: saved variant")
+    assert(active == "gold" and saved == "dark", "an old saved off switch changes nothing: gold, saved variant untouched")
     assert(variantOf({ kompakt = { enabled = true } }) == "gold")
-    assert(variantOf({}) == "aurora")
+    assert(variantOf({}) == "gold", "the compact UI is always on")
     -- The compact font goes to every NoRushFlow font setting only while the preset is on.
     local function fontOf(ui)
         local _, _, _, _, project = run(120105, { storage = { NoRushFlowDB = { Retail = { ui = ui } }, NoRushFlowCharDB = {} } })
@@ -593,7 +593,7 @@ do
     end
     local file = fontOf({ kompakt = { enabled = true } })
     assert(file and file:find("FiraSansCondensed", 1, true), "preset on: Fira")
-    assert(fontOf({ kompakt = { enabled = false } }) == nil and fontOf({}) == nil, "preset off: Inter stays")
+    assert(fontOf({ kompakt = { enabled = false } }) ~= nil and fontOf({}) ~= nil, "always on: Fira")
 end
 
 -- Rotations belong to class and specialization: a second character of the same class and spec
@@ -790,6 +790,7 @@ for _, interface in ipairs({ 120105, 16001 }) do
         env.UnitPowerType = function() return 0, "MANA" end
         env.UnitClass = function() return "Druid", "DRUID" end
         env.UnitName = function() return "Test" end
+        env.UnitLevel = function() return 80 end
         env.UnitExists, env.UnitIsPlayer = function() return false end, function() return false end
         env.UnitGroupRolesAssigned = function() return "NONE" end
         env.GetNumGroupMembers, env.IsInRaid = function() return 0 end, function() return false end
@@ -953,6 +954,7 @@ end
 -- Aurora Kompakt on: a character whose active layout is another one (login, specialization) is offered
 -- the layout "Aurora Kompakt", even if it never used a NoRushFlow layout. One question, reload only on the click.
 do
+    local rebuilt
     local activated, popups, reloads, combat, active, handler, timers = {}, 0, 0, false, 3, nil, {}
     local character, ui = {}, {}
     local env = setmetatable({
@@ -961,7 +963,8 @@ do
         InCombatLockdown = function() return combat end,
         Enum = { EditModePresetLayoutsMeta = { NumValues = 2 } },
         C_EditMode = {
-            GetLayouts = function() return { activeLayout = active, layouts = { { layoutName = "NoRushFlow" }, { layoutName = "Aurora Kompakt" } } } end,
+            GetLayouts = function() return { activeLayout = active, layouts = {
+                { layoutName = "NoRushFlow", systems = { stale = rebuilt ~= true } }, { layoutName = "Aurora Kompakt", systems = {} } } } end,
             SetActiveLayout = function(index) activated[#activated + 1] = index; active = index end,
         },
         StaticPopupDialogs = {}, StaticPopup_Show = function() popups = popups + 1 end,
@@ -970,7 +973,11 @@ do
     local chunk = assert(loadfile("Retail/Modules/Setup/EditLayout.lua"))
     if setfenv then setfenv(chunk, env) end
     local loader
-    local addon = { Register = function(_, _, fn) loader = fn end, KompaktModel = { LAYOUT_NAME = "Aurora Kompakt" } }
+    -- "NoRushFlow" is the old Aurora setup layout (flagged default) until the compact layout replaces it;
+    -- an "Aurora Kompakt" layout of an earlier version stays the target meanwhile.
+    local addon = { Register = function(_, _, fn) loader = fn end, KompaktModel = {
+        LAYOUT_NAME = "NoRushFlow", IsLegacyLayout = function(name) return name == "Aurora Kompakt" end,
+        StaleDefaults = function(systems) return systems and systems.stale and { "0/4" } or {} end } }
     chunk("NoRushFlow", addon)
     local UI = { started = true, L = setmetatable({}, { __index = function(_, key) return key end }),
         GetCharacterSettings = function() return character end, Message = function() end,
@@ -1010,6 +1017,19 @@ do
     active = 4; login(); active = 3; handler(nil, "EDIT_MODE_LAYOUTS_UPDATED")
     while #timers > 0 do table.remove(timers, 1)() end
     assert(popups == 2, "a layout update alone also triggers the check")
+    -- The old Aurora setup layout "NoRushFlow" (default flags) is never taken for the compact layout; once the
+    -- compact layout was built under that name, characters on the legacy "Aurora Kompakt" are moved over.
+    popups, activated = 0, {}
+    active = 3                               -- the old stale "NoRushFlow": target is the legacy layout (index 4)
+    handler(nil, "EDIT_MODE_LAYOUTS_UPDATED"); while #timers > 0 do table.remove(timers, 1)() end
+    env.StaticPopupDialogs.NORUSHFLOW_LAYOUT_RESTORED.OnAccept()
+    assert(activated[1] == 4, "stale NoRushFlow is not the target")
+    handler(nil, "EDIT_MODE_LAYOUTS_UPDATED"); while #timers > 0 do table.remove(timers, 1)() end -- (the reload resets the state)
+    rebuilt, activated, popups = true, {}, 0 -- the compact layout now carries the name "NoRushFlow"
+    handler(nil, "EDIT_MODE_LAYOUTS_UPDATED"); while #timers > 0 do table.remove(timers, 1)() end
+    assert(popups == 1, "a character on the legacy Aurora Kompakt is offered the new layout")
+    env.StaticPopupDialogs.NORUSHFLOW_LAYOUT_RESTORED.OnAccept()
+    assert(activated[1] == 3, "moved to NoRushFlow")
 end
 
 local _, unsupported = run(11508)

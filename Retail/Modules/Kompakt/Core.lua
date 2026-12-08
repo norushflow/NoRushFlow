@@ -4,12 +4,11 @@ local _, UI, config = ...
 local uiDB = config.account.ui
 local Style = UI.Style
 local Model = NRF.KompaktModel
--- Aurora Kompakt: optional, flat HUD preset. K.active is decided once at load from the saved switch;
--- every other file asks it before it changes anything, so with the switch off the HUD is exactly the
--- previous one. Switching needs /reload (the setting is the only thing that is saved).
+-- NoRushFlow UI (formerly "Aurora Kompakt"): the only Retail UI, always on. K.active stays as a constant
+-- so the files that ask it keep working; the dead "off" branches are removed step by step.
 local K = {}
 UI.Kompakt = K
-K.active = Model.IsEnabled(uiDB)
+K.active = true
 
 local de = GetLocale() == "deDE"
 local function tr(german, english) return de and german or NRF.Inline(german, english) end
@@ -144,7 +143,7 @@ end
 K.layoutName = Model.LAYOUT_NAME
 
 -- The Edit Mode layout of the preset. Created from the shipped layout of this screen; other layouts are
--- never touched, an existing "Aurora Kompakt" layout is the only one that gets replaced.
+-- never touched, an existing "NoRushFlow" layout (also the old Aurora setup layout of that name) is the only one that gets replaced.
 -- Space between the minimap's right edge and the right edge of its column (the cluster with the zone text and
 -- buttons), read from the game so the tracker's edge lines up with the minimap's, not with the column's.
 local function minimapInset()
@@ -171,7 +170,6 @@ local function layoutSpec()
             local kind = UI.GetEditLayoutKind and UI.GetEditLayoutKind()
             return base and (Model.KompaktLayout(base, kind, {minimapInset = minimapInset()}))
         end,
-        remember = function(name) Model.SetPrevious(uiDB, name) end,
     }
 end
 
@@ -183,8 +181,8 @@ end
 -- there would be blocked. So the last step is a button of its own.
 local function askReload()
     StaticPopupDialogs.NORUSHFLOW_KOMPAKT_RELOAD = {
-        text = tr("Das Layout „Aurora Kompakt“ ist bereit. Zum Anwenden die UI neu laden.",
-            "The layout \"Aurora Kompakt\" is ready. Reload the UI to apply it."),
+        text = tr("Das Layout „NoRushFlow“ ist bereit. Zum Anwenden die UI neu laden.",
+            "The layout \"NoRushFlow\" is ready. Reload the UI to apply it."),
         button1 = tr("UI neu laden", "Reload UI"),
         button2 = tr("Später", "Later"),
         OnAccept = function()
@@ -198,86 +196,26 @@ local function askReload()
     StaticPopup_Show("NORUSHFLOW_KOMPAKT_RELOAD")
 end
 
--- Leaving the preset selects the previous layout while the compact HUD still stands in its places (minimap
--- bottom right). That layout flags the minimap and the right bars as default, so Blizzard measures the room
--- for the right bar from the minimap's real bottom edge up to the micro menu; with the minimap at the bottom
--- that room is <= 0 and MultiBarRight:SetScale() fails ("Scale must be > 0"). So the minimap goes to its
--- default corner first; the reload that follows puts everything where it belongs.
-local function neutralMinimap()
-    if InCombatLockdown() then return end
-    UI.Foreign(_G.MinimapCluster, function(cluster)
-        cluster:SetScale(1)
-        cluster:ClearAllPoints()
-        cluster:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", 0, 0)
-        if type(cluster.ClearFrameSnap) == "function" then cluster:ClearFrameSnap() end
-    end)
-end
-
--- Switches the preset on or off. On: a new layout is created and selected, then a button reloads the UI.
--- Off: the layout that was active before is selected again, then the UI reloads. `failed` is called
--- when nothing was changed (combat, unsupported screen, import error).
-function K.Apply(enabled, failed, fromClick)
+-- Builds (or rebuilds) the layout "NoRushFlow" from the shipped string and selects it; a button then
+-- reloads the UI (ReloadUI needs a click). `failed` is called when nothing was changed (combat, unsupported
+-- screen, import error). Used by the setup and by `/nrf ui kompakt on` ("rebuild the layout").
+function K.Apply(_, failed)
     failed = failed or function() end
     if InCombatLockdown() then
         message(tr("Bitte nach dem Kampf erneut versuchen.", "Please try again after combat."))
         return failed()
     end
-    if enabled then
-        local spec = layoutSpec()
-        if not spec.template() then
-            -- Unknown screen: the preset still works, only the Blizzard bars keep their current places.
-            Model.SetEnabled(uiDB, true)
-            message(tr("Für diese Bildschirmauflösung gibt es kein Kompakt-Layout. Das Preset wird ohne eigenes Layout geladen.",
-                "There is no compact layout for this screen resolution. The preset loads without its own layout."))
-            return askReload()
-        end
-        if not UI.EnableEditLayout(spec) then return failed() end
-        UI.CompleteEditLayoutSetup(function()
-            Model.SetEnabled(uiDB, true)
-            askReload()
-        end)
-    else
-        Model.SetEnabled(uiDB, false)
-        local previous = Model.Previous(uiDB)
-        local active = UI.ActiveEditLayoutName and UI.ActiveEditLayoutName()
-        if previous == Model.LAYOUT_NAME then previous = nil end
-        if previous and active == Model.LAYOUT_NAME then neutralMinimap() end
-        if previous and active == Model.LAYOUT_NAME and UI.SelectEditLayout(previous) then
-            message(string.format(tr("Layout „%s“ ist wieder aktiv. Die UI wird neu geladen.",
-                "Layout \"%s\" is active again. Reloading the UI."), previous))
-            UI.GetCharacterSettings().usesLayout = previous == "NoRushFlow" or previous == "AzerothBuddyUI"
-        else
-            message(tr("Aurora Kompakt ist aus. Die UI wird neu geladen.", "Aurora Compact is off. Reloading the UI."))
-        end
-        -- A reload is only allowed straight from a click; a slash command gets the button instead.
-        if fromClick then reload() else askReload() end
+    local spec = layoutSpec()
+    if not spec.template() then
+        -- Unknown screen: the UI still works, only the Blizzard bars keep their current places.
+        message(tr("Für diese Bildschirmauflösung gibt es kein Kompakt-Layout. Die UI wird ohne eigenes Layout geladen.",
+            "There is no compact layout for this screen resolution. The UI loads without its own layout."))
+        return askReload()
     end
+    if not UI.EnableEditLayout(spec) then return failed() end
+    UI.CompleteEditLayoutSetup(function() askReload() end)
 end
-
--- The setup window offers the look choice (Aurora / Aurora Kompakt). Same switch as the menu
--- checkbox and /nrf ui kompakt, so there is one truth. Variant keys are only written by the user's click
--- and restored when the dialog is cancelled; the layout is created or left through K.Apply.
-function K.ChooseLook(look, onCancel)
-    local current = Model.Look(uiDB)
-    local variant = Model.VariantFor(look)
-    onCancel = onCancel or function() end
-    if look == "kompakt" then
-        if current == "kompakt" then return end
-        return K.Switch(true, onCancel)
-    end
-    local old = uiDB.auroraVariant
-    if variant and old ~= variant then uiDB.auroraVariant = variant end
-    local function restore()
-        uiDB.auroraVariant = old
-        onCancel()
-    end
-    if current == "kompakt" then
-        return K.Switch(false, restore)
-    end
-    -- true: only the variant was saved (applies after /reload), the caller says so.
-    return variant ~= nil and old ~= variant
-end
-NRF.KompaktChooseLook = K.ChooseLook
+K.LayoutSpec = layoutSpec
 
 -- Preset on, but another Edit Mode layout is active (changed in Edit Mode, restored after a specialization
 -- change ...): the HUD then stands in places the active layout does not know, and Blizzard's own bar placing
@@ -290,45 +228,23 @@ if K.active then
         C_Timer.After(4, function()
             if InCombatLockdown() then return end
             local name = UI.ActiveEditLayoutName and UI.ActiveEditLayoutName()
-            if type(name) == "string" and name ~= Model.LAYOUT_NAME then
+            if type(name) == "string" and name ~= Model.LAYOUT_NAME and not Model.IsLegacyLayout(name) then
                 -- The layout exists: the question about loading it (UI.RestoreEditLayout) already comes.
                 if UI.KompaktLayoutOffered and UI.KompaktLayoutOffered() then return end
-                message(string.format(tr("Aurora Kompakt ist an, aber das Layout „Aurora Kompakt“ ist nicht aktiv (aktiv: %s). Mit /nrf ui kompakt on wird es neu angelegt.",
-                    "Aurora Compact is on, but the layout \"Aurora Kompakt\" is not active (active: %s). /nrf ui kompakt on creates it again."), name))
-            elseif name == Model.LAYOUT_NAME and UI.ActiveEditLayout then
+                message(string.format(tr("NoRushFlow ist an, aber das Layout „NoRushFlow“ ist nicht aktiv (aktiv: %s). Mit /nrf ui kompakt on wird es neu angelegt.",
+                    "NoRushFlow is on, but the layout \"NoRushFlow\" is not active (active: %s). /nrf ui kompakt on creates it again."), name))
+            elseif (name == Model.LAYOUT_NAME or Model.IsLegacyLayout(name)) and UI.ActiveEditLayout then
                 -- An old copy of the layout can still flag the minimap or right bars as "default position": Blizzard
                 -- then computes a scale from a space that is empty here ("Scale must be > 0").
                 local layout = UI.ActiveEditLayout()
                 if layout and #Model.StaleDefaults(layout.systems) > 0 then
-                    message(tr("Das Layout „Aurora Kompakt“ ist veraltet (Minimap oder Leisten als Standard markiert, das löst „Scale must be > 0“ aus). Mit /nrf ui kompakt on wird es neu aufgebaut.",
-                        "The layout \"Aurora Kompakt\" is outdated (minimap or bars flagged as default, which causes \"Scale must be > 0\"). /nrf ui kompakt on rebuilds it."))
+                    message(tr("Das Layout „NoRushFlow“ ist veraltet (Minimap oder Leisten als Standard markiert, das löst „Scale must be > 0“ aus). Mit /nrf ui kompakt on wird es neu aufgebaut.",
+                        "The layout \"NoRushFlow\" is outdated (minimap or bars flagged as default, which causes \"Scale must be > 0\"). /nrf ui kompakt on rebuilds it."))
                 end
             end
         end)
     end)
 end
-
--- Asks once, then applies. `onCancel` lets a checkbox go back to its old state.
-function K.Switch(enabled, onCancel)
-    local text = enabled
-        and tr("Aurora Kompakt anwenden? Dafür wird ein neues Edit-Mode-Layout „Aurora Kompakt“ angelegt und ausgewählt, deine anderen Layouts bleiben unverändert. Die UI wird neu geladen.",
-            "Apply Aurora Compact? A new Edit Mode layout \"Aurora Kompakt\" is created and selected; your other layouts stay unchanged. The UI reloads.")
-        or tr("Aurora Kompakt ausschalten? Das vorher benutzte Layout wird wieder ausgewählt und die UI neu geladen.",
-            "Turn off Aurora Compact? The layout used before is selected again and the UI reloads.")
-    StaticPopupDialogs.NORUSHFLOW_KOMPAKT = {
-        text = text,
-        button1 = tr("Anwenden und neu laden", "Apply and reload"),
-        button2 = tr("Abbrechen", "Cancel"),
-        OnAccept = function() K.Apply(enabled, onCancel, true) end,
-        OnCancel = function() if onCancel then onCancel() end end,
-        timeout = 0,
-        whileDead = true,
-        hideOnEscape = true,
-    }
-    StaticPopup_Show("NORUSHFLOW_KOMPAKT")
-end
--- The menu belongs to another component and reaches the switch through the shared addon table.
-NRF.KompaktSwitch = K.Switch
 
 -- Numbers of the group column for the hand fine-tuning (`/nrf ui kompakt gruppe`).
 local function groupInfo()
@@ -345,8 +261,7 @@ local function groupInfo()
 end
 local function status()
     message(tr("Aurora Kompakt", "Aurora Compact") .. ": "
-        .. (Model.IsEnabled(uiDB) and tr("Aurora Kompakt ist an.", "Aurora Compact is on.")
-            or tr("Aurora Kompakt ist aus.", "Aurora Compact is off."))
+        .. tr("ist an.", "is on.")
         .. " " .. string.format(tr("Schriftgröße: %d", "Font size: %d"), Model.FontSize(uiDB))
         .. " · Layout: " .. tostring(UI.ActiveEditLayoutName and UI.ActiveEditLayoutName() or "?"))
     groupInfo()
@@ -386,15 +301,11 @@ function K.GroupCommand(rest)
     groupInfo()
 end
 
-local HELP = "/nrf ui kompakt on · off · status · test · debug buttons · gruppe · font 10–20"
+local HELP = "/nrf ui kompakt layout · status · test · debug buttons · gruppe · font 10–20"
 
 -- Placeholder preview: player cast bar and a party of five cards, no group or target needed (10 s).
 local previewRun = 0
 local function preview()
-    if not K.active then
-        message(tr("Aurora Kompakt ist aus. Zuerst einschalten.", "Aurora Compact is off. Turn it on first."))
-        return
-    end
     previewRun = previewRun + 1
     local mine = previewRun
     if UI.KompaktCastDemo then UI.KompaktCastDemo(true) end
@@ -412,8 +323,8 @@ end
 function K.Command(argument)
     argument = (argument or ""):lower():match("^%s*(.-)%s*$")
     local word, rest = argument:match("^(%S*)%s*(.-)$")
-    if word == "on" or word == "an" or word == "off" or word == "aus" then
-        K.Apply(word == "on" or word == "an")
+    if word == "on" or word == "an" or word == "layout" then
+        K.Apply(true)
     elseif word == "schrift" or word == "font" then
         if Model.SetFontSize(uiDB, rest) then
             message(tr("Schriftgröße gespeichert. Gilt nach /reload.", "Font size saved. Applies after /reload."))

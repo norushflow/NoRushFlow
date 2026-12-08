@@ -61,15 +61,32 @@ end
 -- A layout that belongs to NoRushFlow: the setup layout or the Aurora Kompakt layout.
 local function known(name)
     local model = NRF.KompaktModel
-    return ours(name) or (model ~= nil and name == model.LAYOUT_NAME)
+    return ours(name) or (model ~= nil and (name == model.LAYOUT_NAME or model.IsLegacyLayout(name)))
 end
 
 -- Layout the automatic restore after a specialization switch looks for: with Aurora Kompakt on only
 -- its own layout, otherwise the setup layout (as before).
 local function restoring(name)
     local kompakt = UI.Kompakt
-    if kompakt and kompakt.active and NRF.KompaktModel then return name == NRF.KompaktModel.LAYOUT_NAME end
+    if kompakt and kompakt.active and NRF.KompaktModel then
+        return name == NRF.KompaktModel.LAYOUT_NAME or NRF.KompaktModel.IsLegacyLayout(name)
+    end
     return ours(name)
+end
+
+-- The compact layout to select: a "NoRushFlow" layout without stale default flags (the old Aurora setup layout
+-- of that name has them and is not the compact one), else a legacy "Aurora Kompakt" layout that is fine.
+local function compactSlot(layouts)
+    local model = NRF.KompaktModel
+    local function usable(layout)
+        return not (model.StaleDefaults and #model.StaleDefaults(layout.systems) > 0)
+    end
+    local legacy
+    for slot, layout in ipairs(layouts) do
+        if layout.layoutName == model.LAYOUT_NAME and usable(layout) then return slot end
+        if model.IsLegacyLayout(layout.layoutName) and usable(layout) then legacy = legacy or slot end
+    end
+    return legacy
 end
 
 -- The active layout's record (name, systems), or nil.
@@ -298,6 +315,13 @@ local function layoutState()
     if not (C_EditMode and C_EditMode.GetLayouts and Enum and Enum.EditModePresetLayoutsMeta) then return end
     local info = C_EditMode.GetLayouts()
     if type(info) ~= "table" or type(info.layouts) ~= "table" then return end
+    local kompakt = UI.Kompakt
+    if kompakt and kompakt.active and NRF.KompaktModel then
+        local slot = compactSlot(info.layouts)
+        if not slot then return end
+        local index = Enum.EditModePresetLayoutsMeta.NumValues + slot
+        return index, info.activeLayout == index
+    end
     for slot, layout in ipairs(info.layouts) do
         if restoring(layout.layoutName) then
             local index = Enum.EditModePresetLayoutsMeta.NumValues + slot
@@ -360,8 +384,8 @@ function UI.RestoreEditLayout()
     -- and declining leaves Blizzard's layout for this specialization untouched.
     StaticPopupDialogs.NORUSHFLOW_LAYOUT_RESTORED = {
         text = kompaktOn()
-            and say("Das Layout „Aurora Kompakt“ für diesen Charakter bzw. diese Spezialisierung laden? Die UI wird dazu neu geladen.",
-                "Load the layout \"Aurora Kompakt\" for this character or specialization? The UI reloads for this.")
+            and say("Das Layout „NoRushFlow“ für diesen Charakter bzw. diese Spezialisierung laden? Die UI wird dazu neu geladen.",
+                "Load the layout \"NoRushFlow\" for this character or specialization? The UI reloads for this.")
             or L["NoRushFlow-Layout für diese Spezialisierung laden? Die UI wird dazu neu geladen."],
         button1 = L["UI neu laden"],
         button2 = L["Später"],
@@ -400,7 +424,7 @@ watcher:SetScript("OnEvent", function(_, event, unit)
         if restorePending then UI.RestoreEditLayout() end
     elseif UI.started and not specSwitching then
         UI.RememberEditLayout()
-        -- Login or reload with Aurora Kompakt on: a layout that is not "Aurora Kompakt" is offered once.
+        -- Login or reload with Aurora Kompakt on: a layout that is not "NoRushFlow" is offered once.
         -- Also after every loading screen (dungeon, portal) and layout update: the game applies the layout of the
         -- specialization again there. One question at most (promptShown), nothing while the layout is right.
         if (event == "PLAYER_ENTERING_WORLD" or event == "EDIT_MODE_LAYOUTS_UPDATED") and not loginChecked
