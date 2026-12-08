@@ -598,17 +598,16 @@ function UI.ShowWelcome(force)
             muted:SetText("Aa")
             return card
         end
-        preview("aurora", -146)
-        preview("dark", 0)
-        preview("gold", 146)
-        -- Three looks, one truth: Model.Look(uiDB) (preset switch + colour variant). A stored variant
-        -- that is no longer offered ("dark") keeps rendering as saved and is shown as the nearest look.
+        -- Aurora Kompakt always wears the colours of Aurora Gold.
+        preview("aurora", -73)
+        preview("gold", 73)
+        -- Two looks, one truth: Model.Look(uiDB) (preset switch + colour variant). A stored variant
+        -- that is no longer offered ("dark", "gold") keeps rendering as saved and is shown as Aurora.
         local Model = NRF.KompaktModel
         local de = GetLocale() == "deDE"
         local labels = {
             aurora = "Aurora",
             kompakt = de and "Aurora Kompakt" or NRF.Inline("Aurora Kompakt", "Aurora Compact"),
-            gold = de and "Gold" or NRF.Inline("Gold", "Gold"),
         }
         local function refreshVariants()
             local current = Model.Look(uiDB)
@@ -619,7 +618,7 @@ function UI.ShowWelcome(force)
         for index, key in ipairs(Model.LOOKS) do
             local button = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
             button:SetSize(136, 28)
-            button:SetPoint("BOTTOM", panel, "BOTTOM", (index - 2) * 146, 142)
+            button:SetPoint("BOTTOM", panel, "BOTTOM", (index - 1.5) * 146, 142)
             button:SetText(labels[key])
             Style.Button(button)
             button:SetScript("OnClick", function()
