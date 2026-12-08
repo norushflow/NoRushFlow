@@ -319,8 +319,24 @@ function UI.RememberEditLayout()
     if ok and active then UI.GetCharacterSettings().usesLayout = true end
 end
 
+-- Aurora Kompakt on: the compact HUD (minimap bottom right) is account-wide, the active layout is per
+-- character and specialization. Any other layout flags the right bar as default and Blizzard then fails
+-- with "Scale must be > 0", so here the layout is offered even if this character never used it.
+local function kompaktOn()
+    local kompakt = UI.Kompakt
+    return kompakt ~= nil and kompakt.active == true and NRF.KompaktModel ~= nil
+end
+
+-- True when Aurora Kompakt is on, its layout exists and is not the active one (nothing is changed).
+function UI.KompaktLayoutOffered()
+    if not kompaktOn() then return false end
+    local ok, index, active = pcall(layoutState)
+    return ok and index ~= nil and not active
+end
+
 function UI.RestoreEditLayout()
-    if not UI.started or uiDB.keepLayout == false or not UI.GetCharacterSettings().usesLayout then return end
+    if not UI.started or uiDB.keepLayout == false then return end
+    if not kompaktOn() and not UI.GetCharacterSettings().usesLayout then return end
     if InCombatLockdown() then
         restorePending = true
         -- In combat (or a dungeon fight) nothing is asked: a hint now, the question after the fight.
@@ -343,7 +359,10 @@ function UI.RestoreEditLayout()
     -- Blizzard then blocks showing their buttons. So the switch and the reload happen in one click,
     -- and declining leaves Blizzard's layout for this specialization untouched.
     StaticPopupDialogs.NORUSHFLOW_LAYOUT_RESTORED = {
-        text = L["NoRushFlow-Layout für diese Spezialisierung laden? Die UI wird dazu neu geladen."],
+        text = kompaktOn()
+            and say("Das Layout „Aurora Kompakt“ für diesen Charakter bzw. diese Spezialisierung laden? Die UI wird dazu neu geladen.",
+                "Load the layout \"Aurora Kompakt\" for this character or specialization? The UI reloads for this.")
+            or L["NoRushFlow-Layout für diese Spezialisierung laden? Die UI wird dazu neu geladen."],
         button1 = L["UI neu laden"],
         button2 = L["Später"],
         OnAccept = function()
@@ -362,7 +381,7 @@ function UI.RestoreEditLayout()
     StaticPopup_Show("NORUSHFLOW_LAYOUT_RESTORED")
 end
 
-local specSwitching
+local specSwitching, loginChecked
 local watcher = CreateFrame("Frame")
 for _, event in ipairs({"PLAYER_SPECIALIZATION_CHANGED", "PLAYER_REGEN_ENABLED", "PLAYER_ENTERING_WORLD",
     "EDIT_MODE_LAYOUTS_UPDATED"}) do
@@ -381,6 +400,11 @@ watcher:SetScript("OnEvent", function(_, event, unit)
         if restorePending then UI.RestoreEditLayout() end
     elseif UI.started and not specSwitching then
         UI.RememberEditLayout()
+        -- Login or reload with Aurora Kompakt on: a layout that is not "Aurora Kompakt" is offered once.
+        if event == "PLAYER_ENTERING_WORLD" and not loginChecked and kompaktOn() and C_Timer then
+            loginChecked = true
+            C_Timer.After(3, function() if not specSwitching then UI.RestoreEditLayout() end end)
+        end
         -- Layout data that arrives after a switch (instance entry, loading screen) is checked as well.
         if specAt and clock() - specAt < 30 then UI.RestoreEditLayout() end
     end

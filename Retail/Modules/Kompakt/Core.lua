@@ -291,6 +291,8 @@ if K.active then
             if InCombatLockdown() then return end
             local name = UI.ActiveEditLayoutName and UI.ActiveEditLayoutName()
             if type(name) == "string" and name ~= Model.LAYOUT_NAME then
+                -- The layout exists: the question about loading it (UI.RestoreEditLayout) already comes.
+                if UI.KompaktLayoutOffered and UI.KompaktLayoutOffered() then return end
                 message(string.format(tr("Aurora Kompakt ist an, aber das Layout „Aurora Kompakt“ ist nicht aktiv (aktiv: %s). Mit /nrf ui kompakt on wird es neu angelegt.",
                     "Aurora Compact is on, but the layout \"Aurora Kompakt\" is not active (active: %s). /nrf ui kompakt on creates it again."), name))
             elseif name == Model.LAYOUT_NAME and UI.ActiveEditLayout then

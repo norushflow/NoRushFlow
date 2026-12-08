@@ -950,6 +950,59 @@ do
     assert(popups == 2, "the question follows after combat")
 end
 
+-- Aurora Kompakt on: a character whose active layout is another one (login, specialization) is offered
+-- the layout "Aurora Kompakt", even if it never used a NoRushFlow layout. One question, reload only on the click.
+do
+    local activated, popups, reloads, combat, active, handler, timers = {}, 0, 0, false, 3, nil, {}
+    local character, ui = {}, {}
+    local env = setmetatable({
+        CreateFrame = function() return { RegisterEvent = function() end, SetScript = function(_, _, fn) handler = fn end } end,
+        C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end },
+        InCombatLockdown = function() return combat end,
+        Enum = { EditModePresetLayoutsMeta = { NumValues = 2 } },
+        C_EditMode = {
+            GetLayouts = function() return { activeLayout = active, layouts = { { layoutName = "NoRushFlow" }, { layoutName = "Aurora Kompakt" } } } end,
+            SetActiveLayout = function(index) activated[#activated + 1] = index; active = index end,
+        },
+        StaticPopupDialogs = {}, StaticPopup_Show = function() popups = popups + 1 end,
+        ReloadUI = function() reloads = reloads + 1 end,
+    }, { __index = _G })
+    local chunk = assert(loadfile("Retail/Modules/Setup/EditLayout.lua"))
+    if setfenv then setfenv(chunk, env) end
+    local loader
+    local addon = { Register = function(_, _, fn) loader = fn end, KompaktModel = { LAYOUT_NAME = "Aurora Kompakt" } }
+    chunk("NoRushFlow", addon)
+    local UI = { started = true, L = setmetatable({}, { __index = function(_, key) return key end }),
+        GetCharacterSettings = function() return character end, Message = function() end,
+        Kompakt = { active = false } }
+    loader("NoRushFlow", UI, { account = { ui = ui } })
+    local function login()
+        handler(nil, "PLAYER_ENTERING_WORLD")
+        while #timers > 0 do table.remove(timers, 1)() end
+    end
+    -- Preset off: nothing happens for a character that never used the layout.
+    login()
+    assert(popups == 0 and not UI.KompaktLayoutOffered())
+    -- Preset on, other layout active (never used one): the question comes, nothing is switched yet.
+    UI.Kompakt.active = true
+    assert(UI.KompaktLayoutOffered())
+    handler(nil, "EDIT_MODE_LAYOUTS_UPDATED")
+    login()
+    assert(popups == 1 and #activated == 0 and reloads == 0, "asks first, no switch without a click")
+    -- In combat: no question and no switch.
+    combat = true
+    UI.RestoreEditLayout()
+    assert(popups == 1 and #activated == 0)
+    combat = false
+    env.StaticPopupDialogs.NORUSHFLOW_LAYOUT_RESTORED.OnAccept()
+    assert(#activated == 1 and activated[1] == 4 and reloads == 1, "the click selects Aurora Kompakt and reloads")
+    assert(not UI.KompaktLayoutOffered(), "already active: nothing offered")
+    -- Already on the right layout: no question.
+    popups = 0
+    login(); UI.RestoreEditLayout()
+    assert(popups == 0)
+end
+
 local _, unsupported = run(11508)
 assert(not unsupported.UI and not unsupported.NRF)
 print("NoRushFlow: Retail / Forever, UI off, legacy and standalone ownership, SavedVariables pass.")
