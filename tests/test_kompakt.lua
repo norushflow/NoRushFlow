@@ -718,7 +718,7 @@ do
     local file = assert(io.open("Retail/Modules/UnitFrames/Units.lua", "r"))
     local source = file:read("*a")
     file:close()
-    local block = source:match("Card: role mark and name left on the top row.-elseif kompakt then")
+    local block = source:match("Card: role mark and name left on the top row.-Level and name share")
     assert(block and block:find("SetHeight(row)", 1, true) and block:find('SetJustifyV("MIDDLE")', 1, true)
         and block:find('SetPoint("LEFT", frame.role, "RIGHT"', 1, true), "group card: name row has a fixed height")
 end

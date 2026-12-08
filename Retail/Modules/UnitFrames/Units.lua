@@ -9,14 +9,13 @@ local media = "Interface\\AddOns\\NoRushFlow\\Retail\\Media\\"
 local unitFade = media .. "UnitFade.tga"
 local unitInset = 8
 local frames = {}
--- Aurora Kompakt (optional preset): flat bars, Fira text, smaller frames. Off = every branch below is skipped.
+-- NoRushFlow UI: flat bars, Fira text, compact cards.
 local K = UI.Kompakt
-local kompakt = K and K.active
 
 -- Use the central font preference while retaining label sizes and health colours.
 function UI.UnitText(parent, size, point, x, y, r, g, b)
     local text = parent:CreateFontString(nil, "OVERLAY")
-    if kompakt then K.Font(text, size, "") else Style.Font(text, size, "") end
+    K.Font(text, size, "")
     text:SetShadowColor(0, 0, 0, .85)
     text:SetShadowOffset(1, -1)
     text:SetPoint(point, parent, point, x, y)
@@ -76,36 +75,7 @@ local function createKompaktGroupMeters(frame, width, height)
     end
 end
 function UI.CreateGroupMeters(frame, width, height)
-    if kompakt then return createKompaktGroupMeters(frame, width, height) end
-    frame.health = bar(frame, 2, -2, width-4, height-7)
-    frame.power = bar(frame, 2, -(height-4), width-4, 2)
-    local groupEdge = media .. "GroupEdge.tga"
-    UI.StyleFadedBar(frame.health, true, groupEdge)
-    UI.StyleFadedBar(frame.power, true)
-end
-local function createIndividualMeters(frame, width, height)
-    local background = frame:CreateTexture(nil, "BACKGROUND")
-    background:SetAllPoints(frame)
-    background:SetTexture(unitFade)
-
-    local meterHeight = height > 30 and 6 or 4
-    local meterY = -(height - meterHeight - 4)
-    local surface = bar(frame, 0, 0, width, -meterY - 1)
-    local surfaceMask = UI.StyleFadedBar(surface)
-    local surfaceTrack = surface:CreateTexture(nil, "BACKGROUND")
-    surfaceTrack:SetAllPoints(surface)
-    surfaceTrack:SetColorTexture(.36, .37, .39, .64)
-    surfaceTrack:AddMaskTexture(surfaceMask)
-    local gap = 6
-    local meterWidth = width - 2 * unitInset - gap
-    local powerWidth = math.floor(meterWidth / 4)
-    local healthWidth = meterWidth - powerWidth
-    frame.healthSurface = surface
-    surface:SetStatusBarColor(.055, .06, .07, .9)
-    frame.health = bar(frame, unitInset, meterY, healthWidth, meterHeight)
-    frame.power = bar(frame, unitInset + healthWidth + gap, meterY, powerWidth, meterHeight)
-    UI.StyleFadedBar(frame.health)
-    UI.StyleFadedBar(frame.power, true)
+    return createKompaktGroupMeters(frame, width, height)
 end
 -- Kompakt, single units: text row on top (level, name, percent) and a flat slim bar below it, without a
 -- frame, plate or edge mask. Under the bar a thin power line.
@@ -160,10 +130,6 @@ local function update(frame, event)
             frame.bodyFill:SetMinMaxValues(0, maximum)
             frame.bodyFill:SetValue(health)
         end
-        if frame.healthSurface then
-            frame.healthSurface:SetMinMaxValues(0, maximum)
-            frame.healthSurface:SetValue(health)
-        end
     end
     if event ~= "UNIT_HEALTH" then
         frame.power:SetMinMaxValues(0, UnitPowerMax(unit))
@@ -193,17 +159,11 @@ local function update(frame, event)
         -- The level wears the colour of the bar (mint for you, red for enemies, class colour for players).
         if frame.level then frame.level:SetTextColor(r, g, b) end
         if unit == "player" then frame.name:SetTextColor(r, g, b) end
-    elseif unit == "pet" then
-        frame.health:SetStatusBarColor(.04, .6, .08)
     elseif color then
         frame.health:SetStatusBarColor(color.r, color.g, color.b)
-    elseif frame.bodyFill then
-        -- Kompakt card without a readable class: mint strip.
-        frame.health:SetStatusBarColor(K.pal.accent[1], K.pal.accent[2], K.pal.accent[3])
-    elseif unit == "target" or unit == "focus" or unit:match("^boss") then
-        frame.health:SetStatusBarColor(.68, .035, .09)
     else
-        frame.health:SetStatusBarColor(.13, .57, .7)
+        -- Card without a readable class: mint strip.
+        frame.health:SetStatusBarColor(K.pal.accent[1], K.pal.accent[2], K.pal.accent[3])
     end
     local _, token = UnitPowerType(unit)
     local powerColor = UI.Public(token) and token and PowerBarColor[token]
@@ -226,20 +186,16 @@ local function unitFrame(unit, width, height, compact, parent, nameSize, percent
     frame:RegisterForClicks("AnyUp")
     if compact then
         UI.CreateGroupMeters(frame, width, height)
-    elseif kompakt then
-        createKompaktMeters(frame, width, height)
     else
-        createIndividualMeters(frame, width, height)
+        createKompaktMeters(frame, width, height)
     end
     -- Text belongs to a separate overlay, never anchors to a secret status bar.
     local overlay = CreateFrame("Frame", nil, frame)
     overlay:SetAllPoints(frame)
     overlay:SetFrameLevel(frame.health:GetFrameLevel()+2)
-    if kompakt then
-        nameSize = compact and K.Size("group") or nameSize
-        percentSize = compact and K.Size("group") or percentSize
-    end
-    if kompakt and compact then
+    nameSize = compact and K.Size("group") or nameSize
+    percentSize = compact and K.Size("group") or percentSize
+    if compact then
         -- Card: role mark and name left on the top row, percentage right.
         frame.role = UI.UnitText(overlay, K.Size("group"), "TOPLEFT", 4, -9, unpack(K.pal.muted))
         frame.name = UI.UnitText(overlay, nameSize, "TOPLEFT", 4, -9, unpack(K.pal.ink))
@@ -253,46 +209,28 @@ local function unitFrame(unit, width, height, compact, parent, nameSize, percent
         frame.name:ClearAllPoints()
         frame.name:SetPoint("LEFT", frame.role, "RIGHT", 1, 0)
         frame.name:SetPoint("RIGHT", overlay, "RIGHT", -3, 0)
-    elseif kompakt then
+    else
         -- Level and name share the left of the text row, the percentage sits right.
         frame.level = UI.UnitText(overlay, K.Size("level"), "TOPLEFT", 0, -1, unpack(K.pal.muted))
         frame.name = UI.UnitText(overlay, nameSize, "TOPLEFT", 0, -1, unpack(K.pal.ink))
         frame.name:ClearAllPoints()
         frame.name:SetPoint("LEFT", frame.level, "RIGHT", 5, 0)
         frame.name:SetWidth(width - 62)
-    else
-        frame.name = UI.UnitText(overlay, nameSize, compact and "CENTER" or "LEFT", compact and 0 or unitInset, 4)
-        frame.name:SetWidth(compact and width-6 or width-74)
     end
     frame.name:SetWordWrap(false)
-    frame.name:SetJustifyH((compact and not kompakt) and "CENTER" or "LEFT")
-    local point = compact and "BOTTOM" or "RIGHT"
-    local x, y = compact and 0 or -8, compact and 8 or 4
-    if kompakt then
-        if compact then point, x, y = "BOTTOMRIGHT", -3, 6 else point, x, y = "TOPRIGHT", 0, -1 end
-    end
-    local percentColor = compact and {.2, 1, .05} or {.96, .91, .81}
-    if kompakt then percentColor = compact and {.86, .93, .88} or K.pal.ink end
+    frame.name:SetJustifyH("LEFT")
+    local point, x, y
+    if compact then point, x, y = "BOTTOMRIGHT", -3, 6 else point, x, y = "TOPRIGHT", 0, -1 end
+    local percentColor = compact and {.86, .93, .88} or K.pal.ink
     frame.percent = UI.UnitText(overlay, percentSize, point, x, y, unpack(percentColor))
-    if kompakt and compact then
+    if compact then
         -- Plain text, visible only while damaged (the curve result is the alpha, the value is never read).
         frame.percentDamaged = percentAlpha.damaged
     elseif percentAlpha.warn then
         frame.percentWarn = UI.UnitText(overlay, percentSize, point, x, y, 1, .82, .1)
         frame.percentLow = UI.UnitText(overlay, percentSize, point, x, y, .92, .12, .09)
     end
-    if compact then
-        if not kompakt then frame.role = UI.UnitText(overlay, 11, "TOPLEFT", 3, 5) end
-        if UI.CreateGroupDebuffs(frame) and not kompakt then
-            -- Keep names/percentages above the native bottom-row debuffs.
-            frame.name:ClearAllPoints()
-            frame.name:SetPoint("CENTER", overlay, "CENTER", 0, 6)
-            for _, text in ipairs({frame.percent, frame.percentWarn, frame.percentLow}) do
-                text:ClearAllPoints()
-                text:SetPoint("BOTTOM", overlay, "BOTTOM", 0, 17)
-            end
-        end
-    end
+    if compact then UI.CreateGroupDebuffs(frame) end
     frame:SetScript("OnEnter", function(self)
         UI.ShowUnitTooltip(self, compact)
     end)
@@ -351,11 +289,7 @@ local function addAuras(parent, unit, count, size, filter, offset, inset)
         icon.image = icon:CreateTexture(nil, "ARTWORK")
         icon.image:SetAllPoints()
         icon.image:SetTexCoord(.07, .93, .07, .93)
-        if kompakt then
-            Style.Border(icon, filter == "HARMFUL" and K.pal.rimHarm or K.pal.rim, "OVERLAY")
-        else
-            Style.Border(icon, Color.border, "OVERLAY")
-        end
+        Style.Border(icon, filter == "HARMFUL" and K.pal.rimHarm or K.pal.rim, "OVERLAY")
         icon:EnableMouse(true)
         icon:SetScript("OnEnter", function(self)
             if not auraAccessAllowed() then UI.HideUnitTooltip(self); return end
@@ -407,12 +341,10 @@ local function addAuras(parent, unit, count, size, filter, offset, inset)
     refresh()
 end
 -- Size and spacing of one group or raid cell at scale 1 (RaidTest draws the same cells).
-if kompakt then
+do
     local Model = NRF.KompaktModel
     UI.GroupCell = {width = Model.CARD_WIDTH, height = Model.CARD_HEIGHT, scale = 1,
         stepX = Model.CARD_WIDTH + Model.CARD_GAP, stepY = Model.CARD_HEIGHT + Model.CARD_GAP}
-else
-    UI.GroupCell = {width = 56, height = 58, scale = 1.5, stepX = 59, stepY = 60}
 end
 function UI.CreateUnits()
     -- Stable anchor for the three action rows, independent of target visibility.
@@ -428,7 +360,7 @@ function UI.CreateUnits()
     local midW, midH, midName, midValue = 240, 38, 15, 14
     local smallW, smallH, smallName, smallValue = 148, 28, 12, 11
     local auraSize, harmfulRow = 15, -22
-    if kompakt then
+    do
         local Model = NRF.KompaktModel
         -- 12 % of the screen width (the reference: player 34-46 %, target 54-66 %).
         bigW = math.max(260, math.min(360, math.floor(UIParent:GetWidth() * .12 + .5)))
@@ -458,24 +390,20 @@ function UI.CreateUnits()
     end
     UI.pet = unitFrame("pet", smallW, smallH, false, UIParent, smallName, smallValue)
     RegisterStateDriver(UI.pet, "visibility", "[petbattle] hide; [vehicleui] hide; [@pet,exists] show; hide")
-    addAuras(UI.target, "target", 12, auraSize, "HELPFUL", -4, kompakt and 0 or unitInset)
+    addAuras(UI.target, "target", 12, auraSize, "HELPFUL", -4, 0)
     addAuras(UI.target, "target", 12, auraSize, "HARMFUL", harmfulRow)
     RegisterStateDriver(UI.player, "visibility", "[petbattle] hide; [vehicleui] hide; show")
     RegisterStateDriver(UI.target, "visibility", "[petbattle] hide; [@target,exists] show; hide")
     if uiDB.groupFrames ~= false then
         UI.group = CreateFrame("Frame", "AzerothBuddyUIGroup", UIParent)
         local cell = UI.GroupCell
-        UI.group:SetSize(kompakt and cell.width or 441, kompakt and 5*cell.stepY - 3 or 90)
+        UI.group:SetSize(cell.width, 5*cell.stepY - 3)
         local units = {"party1", "party2", "party3", "party4", "player"}
         for i, unit in ipairs(units) do
             local frame = unitFrame(unit, cell.width, cell.height, true, UI.group, 10, 11)
             frame:SetScale(cell.scale)
-            if kompakt then
-                -- One column of five, the player's own card at the bottom.
-                frame:SetPoint("TOPLEFT", UI.group, "TOPLEFT", 0, -(i-1)*cell.stepY)
-            else
-                frame:SetPoint("LEFT", UI.group, "LEFT", (i-1)*59, 0)
-            end
+            -- One column of five, the player's own card at the bottom.
+            frame:SetPoint("TOPLEFT", UI.group, "TOPLEFT", 0, -(i-1)*cell.stepY)
             RegisterStateDriver(frame, "visibility", "[petbattle] hide; [vehicleui] hide; [group:raid] hide; [group:party,@"..unit..",exists] show; hide")
         end
         -- Own raid grid; debuffs are rendered by Blizzard's private containers,
@@ -498,7 +426,7 @@ function UI.PositionUnits()
     local h = UIParent:GetHeight()
     -- Align unit centres with the upper action row (38 above block centre).
     -- Each unit frame keeps a 20-point gap to the central action block.
-    if kompakt then
+    do
         -- Player left and target right of the screen centre (bottoms at 27.5 % of the height), the group
         -- cards stand in one column above the player bar and the raid grid hangs from the same corner.
         local w = UIParent:GetWidth()
@@ -514,17 +442,6 @@ function UI.PositionUnits()
             UI.Anchor(UI.group, "group", "BOTTOMLEFT", -UI.GroupCell.stepX + offsetX, 66 + offsetY, UI.player, "TOPLEFT")
             UI.raidAnchor:ClearAllPoints()
             UI.raidAnchor:SetPoint("TOPRIGHT", UI.group, "TOPRIGHT", 0, 0)
-            UI.PositionRaid()
-        end
-    else
-        UI.Anchor(UI.combatAnchor, "combatOrigin", "BOTTOM", 0, h*.278-23)
-        UI.Anchor(UI.player, "player", "RIGHT", -20, 38, UI.combatAnchor, "LEFT")
-        UI.Anchor(UI.target, "target", "LEFT", 20, 38, UI.combatAnchor, "RIGHT")
-        if UI.group then
-            UI.Anchor(UI.group, "group", "TOP", 0, -48, UI.combatAnchor, "BOTTOM")
-            -- Raid starts at the group row and adds horizontal rows downwards.
-            UI.raidAnchor:ClearAllPoints()
-            UI.raidAnchor:SetPoint("TOP", UI.group, "TOP", 0, 0)
             UI.PositionRaid()
         end
     end
@@ -545,20 +462,8 @@ end
 function UI.RaidLayout(count)
     if not UI.Public(count) or type(count) ~= "number" then return nil end
     count = math.max(1, math.min(40, math.floor(count)))
-    local vertical = count >= 20
-    local columns = math.max(5, math.ceil(count/3))
-    local rows = math.ceil(count/columns)
-    if vertical then
-        rows = 3
-        columns = math.ceil(count/rows)
-    end
-    local base = UI.GroupCell.scale
-    local scale = count <= 10 and base or base*math.sqrt(10/15)
-    if kompakt then
-        -- Five cards per column, more columns grow to the left.
-        return 1, math.min(5, count), count, math.ceil(count/5), true
-    end
-    return scale, rows, count, columns, vertical
+    -- Five cards per column, more columns grow to the left.
+    return 1, math.min(5, count), count, math.ceil(count/5), true
 end
 function UI.RaidCell(index, vertical, columns, rows)
     if vertical then return math.floor((index-1)/rows), (index-1)%rows end
@@ -572,11 +477,7 @@ end
 function UI.RaidSlotScale(count)
     if not UI.Public(count) or type(count) ~= "number" then return nil end
     count = math.max(1, math.min(40, math.floor(count)))
-    if kompakt then return 1 end -- five per column, eight columns still fit left of the player bar
-    if count <= 10 then return 1.5 end
-    if count <= 20 then return 1.5*math.sqrt(10/15) end
-    if count <= 30 then return 1 end
-    return .85
+    return 1 -- five per column, eight columns still fit left of the player bar
 end
 function UI.PositionRaid()
     if not UI.raid then return end
@@ -585,24 +486,16 @@ function UI.PositionRaid()
         UI.raidSlotsPlaced = true
         for i, frame in ipairs(UI.raid) do
             frame:ClearAllPoints()
-            if kompakt then
-                -- Column = five slots (one raid group), columns grow left from the right edge.
-                frame:SetPoint("TOPRIGHT", UI.raidAnchor, "TOPRIGHT", -math.floor((i-1)/5)*UI.GroupCell.stepX,
-                    -((i-1)%5)*UI.GroupCell.stepY)
-            else
-                frame:SetPoint("TOPLEFT", UI.raidAnchor, "TOPLEFT", ((i-1)%5)*UI.GroupCell.stepX, -math.floor((i-1)/5)*UI.GroupCell.stepY)
-            end
+            -- Column = five slots (one raid group), columns grow left from the right edge.
+            frame:SetPoint("TOPRIGHT", UI.raidAnchor, "TOPRIGHT", -math.floor((i-1)/5)*UI.GroupCell.stepX,
+                -((i-1)%5)*UI.GroupCell.stepY)
         end
     end
     if InCombatLockdown() then return end
     local scale = UI.RaidSlotScale(GetNumGroupMembers())
     if not scale or UI.raidSlotScale == scale then return end
     UI.raidSlotScale = scale
-    if kompakt then
-        UI.raidAnchor:SetSize(UI.GroupCell.width, 5*UI.GroupCell.stepY-3)
-    else
-        UI.raidAnchor:SetSize((5*UI.GroupCell.stepX-3)*scale, 270)
-    end
+    UI.raidAnchor:SetSize(UI.GroupCell.width, 5*UI.GroupCell.stepY-3)
     for _, frame in ipairs(UI.raid) do frame:SetScale(scale) end
 end
 end)
