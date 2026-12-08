@@ -1001,6 +1001,15 @@ do
     popups = 0
     login(); UI.RestoreEditLayout()
     assert(popups == 0)
+    -- Dungeon entry / specialization: the game puts the other layout back, a loading screen follows: asked again.
+    active = 3
+    login()
+    assert(popups == 1, "after a loading screen the wrong layout is offered again")
+    login()
+    assert(popups == 1, "one question while it stays unanswered")
+    active = 4; login(); active = 3; handler(nil, "EDIT_MODE_LAYOUTS_UPDATED")
+    while #timers > 0 do table.remove(timers, 1)() end
+    assert(popups == 2, "a layout update alone also triggers the check")
 end
 
 local _, unsupported = run(11508)

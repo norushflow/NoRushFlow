@@ -401,9 +401,15 @@ watcher:SetScript("OnEvent", function(_, event, unit)
     elseif UI.started and not specSwitching then
         UI.RememberEditLayout()
         -- Login or reload with Aurora Kompakt on: a layout that is not "Aurora Kompakt" is offered once.
-        if event == "PLAYER_ENTERING_WORLD" and not loginChecked and kompaktOn() and C_Timer then
+        -- Also after every loading screen (dungeon, portal) and layout update: the game applies the layout of the
+        -- specialization again there. One question at most (promptShown), nothing while the layout is right.
+        if (event == "PLAYER_ENTERING_WORLD" or event == "EDIT_MODE_LAYOUTS_UPDATED") and not loginChecked
+            and kompaktOn() and C_Timer then
             loginChecked = true
-            C_Timer.After(3, function() if not specSwitching then UI.RestoreEditLayout() end end)
+            C_Timer.After(3, function()
+                loginChecked = nil
+                if not specSwitching then UI.RestoreEditLayout() end
+            end)
         end
         -- Layout data that arrives after a switch (instance entry, loading screen) is checked as well.
         if specAt and clock() - specAt < 30 then UI.RestoreEditLayout() end
