@@ -95,6 +95,19 @@ function UI.ActiveEditLayout()
     return ok and layout or nil
 end
 
+-- False while the active Edit Mode layout is unknown or flags the minimap "default position" (a Blizzard preset such as
+-- "Modern" on a fresh account, or any layout that was not built by NoRushFlow). Blizzard then measures the free space
+-- for the right action bars from the minimap's bottom edge (UpdateRightActionBarPositions), so the minimap must not be
+-- moved down by the HUD: a space <= 0 raises "MultiBarRight:SetScale(): Scale must be > 0" at login.
+function UI.MinimapMayMove()
+    local layout = UI.ActiveEditLayout()
+    if type(layout) ~= "table" or type(layout.systems) ~= "table" then return false end
+    for _, record in ipairs(layout.systems) do
+        if type(record) == "table" and record.system == 2 and record.isInDefaultPosition then return false end
+    end
+    return true
+end
+
 function UI.ActiveEditLayoutName()
     local ok, name = pcall(function() return nameOfActive(C_EditMode.GetLayouts(), EditModeManagerFrame) end)
     return ok and name or nil

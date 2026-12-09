@@ -953,6 +953,35 @@ end
 
 -- Aurora Kompakt on: a character whose active layout is another one (login, specialization) is offered
 -- the layout "Aurora Kompakt", even if it never used a NoRushFlow layout. One question, reload only on the click.
+-- The HUD moves the minimap only when the active Edit Mode layout does not flag it "default position" (Blizzard then
+-- measures the free space for the right bars from the minimap: a first login on the "Modern" preset raised
+-- "MultiBarRight:SetScale(): Scale must be > 0" once the HUD had put the minimap at the bottom).
+do
+    local active, systems, preset = 3, {}, nil
+    local env = setmetatable({
+        CreateFrame = function() return { RegisterEvent = function() end, SetScript = function() end } end,
+        C_Timer = { After = function() end },
+        Enum = { EditModePresetLayoutsMeta = { NumValues = 2 } },
+        C_EditMode = { GetLayouts = function() return { activeLayout = active, layouts = { { layoutName = "Mine", systems = systems } } } end },
+        EditModeManagerFrame = { layoutInfo = { layouts = { preset or { layoutName = "Modern", systems = { { system = 2, systemIndex = nil, isInDefaultPosition = true } } } } } },
+    }, { __index = _G })
+    local chunk = assert(loadfile("Retail/Modules/Setup/EditLayout.lua"))
+    if setfenv then setfenv(chunk, env) end
+    local loader
+    chunk("NoRushFlow", { Register = function(_, _, fn) loader = fn end })
+    local UI = { L = setmetatable({}, { __index = function(_, key) return key end }),
+        GetCharacterSettings = function() return {} end, Message = function() end }
+    loader("NoRushFlow", UI, { account = { ui = {} } })
+    systems = { { system = 2, isInDefaultPosition = false }, { system = 13, isInDefaultPosition = true } }
+    assert(UI.MinimapMayMove() == true, "own layout, minimap not default: the HUD may move it")
+    systems[1].isInDefaultPosition = true
+    assert(UI.MinimapMayMove() == false, "minimap flagged default: the HUD leaves it")
+    active = 1
+    assert(UI.MinimapMayMove() == false, "Blizzard preset (Modern): default flags, minimap stays")
+    active = 9
+    assert(UI.MinimapMayMove() == false, "unknown layout: nothing is moved")
+end
+
 do
     local rebuilt
     local activated, popups, reloads, combat, active, handler, timers = {}, 0, 0, false, 3, nil, {}

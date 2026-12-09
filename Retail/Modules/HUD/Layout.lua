@@ -263,7 +263,9 @@ function UI.ApplyLayout()
     UI.PositionUnits()
     skinActionBars()
     UI.Anchor(UI.mapAnchor, "minimap", "BOTTOMRIGHT", -16, 100)
-    if MinimapCluster then
+    -- The minimap stays where Blizzard (or the active layout) puts it until the layout is the NoRushFlow one.
+    local mapMoves = not UI.MinimapMayMove or UI.MinimapMayMove()
+    if MinimapCluster and mapMoves then
         pcall(function()
             if MinimapCluster:IsForbidden() then return end
             MinimapCluster:SetScale(1)
@@ -271,7 +273,7 @@ function UI.ApplyLayout()
         end)
     end
     pcall(function()
-        if not Minimap or Minimap:IsForbidden() then return end
+        if not mapMoves or not Minimap or Minimap:IsForbidden() then return end
         place(Minimap, "TOPRIGHT", UI.mapAnchor, "TOPRIGHT", 0, 0)
         Minimap:SetSize(UI.mapSize, UI.mapSize)
         Minimap:SetMaskTexture(Style.WHITE)
