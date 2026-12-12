@@ -92,7 +92,7 @@ local events = CreateFrame("Frame")
 for _, event in ipairs({
     "PLAYER_LOGIN", "PLAYER_REGEN_ENABLED",
     "DISPLAY_SIZE_CHANGED", "UI_SCALE_CHANGED", "PLAYER_ENTERING_WORLD",
-    "GROUP_ROSTER_UPDATE", "ADDON_LOADED", "EDIT_MODE_LAYOUTS_UPDATED",
+    "GROUP_ROSTER_UPDATE", "ADDON_LOADED", "EDIT_MODE_LAYOUTS_UPDATED", "PET_BATTLE_CLOSE",
 }) do
     events:RegisterEvent(event)
 end
@@ -106,6 +106,7 @@ local REAPPLY = {
     GROUP_ROSTER_UPDATE = true,
     UI_SCALE_CHANGED = true,
     DISPLAY_SIZE_CHANGED = true,
+    PET_BATTLE_CLOSE = true, -- the game restores its own minimap column after a pet battle
 }
 function UI.ReapplySoon()
     for _, delay in ipairs({0.6, 2}) do
