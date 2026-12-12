@@ -139,6 +139,7 @@ Shared\Modules\Beacon.lua
 Forever\Modules\Campfire.lua
 Retail\Modules\UnitFrames\Units.lua
 Retail\Modules\NameplateQuestProgress.lua
+Retail\Modules\Nameplates.lua
 Retail\Modules\QuestSpace.lua
 Retail\Modules\Progress.lua
 Retail\Modules\XPBar.lua
