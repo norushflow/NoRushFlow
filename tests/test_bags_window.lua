@@ -182,6 +182,26 @@ event("PLAYER_REGEN_ENABLED")
 flush(); flush()
 assert(combined == 1 and split == 1, "native alpha not restored after combat")
 assert(not config.account.bags.lastError, config.account.bags.lastError)
+-- Transmog status on gear: missing, collected, no use for this character.
+do
+    local record = {appearanceIsCollected = false}
+    env.C_TransmogCollection = {GetItemInfo = function() return 1, 2 end,
+        GetAppearanceInfoBySource = function() return record end}
+    local function show()
+        -- Twice: opening repaints every button, and the window ends as it was.
+        for _ = 1, 2 do nrf.ToggleBags(); flush(); flush() end
+        for _, f in ipairs(created) do
+            local mark = rawget(f, "nrfMog")
+            if mark and rawget(mark, "state") then return mark.state end
+        end
+    end
+    assert(show() == "missing", "unknown look")
+    record = {appearanceIsCollected = true}
+    assert(show() == "collected", "known look")
+    record = {appearanceIsCollected = false, canDisplayOnPlayer = false}
+    assert(show() == "foreign", "no use for this character")
+    env.C_TransmogCollection = nil
+end
 -- A hidden inventory update uses the existing snapshot scan. Changed slots update the layout.
 local reads, getItem = 0, env.C_Container.GetContainerItemInfo
 env.C_Container.GetContainerItemInfo = function(...) reads = reads + 1; return getItem(...) end

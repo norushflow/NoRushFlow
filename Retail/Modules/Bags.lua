@@ -50,6 +50,9 @@ local CATEGORY_NAMES = {
     new = de and "Neu" or "New",
     equipment = de and "Rüstung" or "Armor",
     weapons = de and "Waffen" or "Weapons",
+    jewelry = de and "Schmuck & Ringe" or "Jewelry",
+    openable = de and "Zum Öffnen" or "Openable",
+    mounts = de and "Reittiere" or "Mounts",
     consumable = de and "Verbrauchsgüter" or "Consumables",
     crafting = de and "Rohstoffe" or "Materials",
     recipes = de and "Rezepte" or "Recipes",
@@ -214,7 +217,7 @@ local function scanBags(name)
             if data then
                 local quest = C_Container.GetContainerItemQuestInfo and C_Container.GetContainerItemQuestInfo(bag, slot)
                 items[#items + 1] = {id = plain(data.itemID), count = plain(data.stackCount), quality = plain(data.quality),
-                    link = plain(data.hyperlink), bag = bag, slot = slot,
+                    link = plain(data.hyperlink), bag = bag, slot = slot, opens = plain(data.hasLoot) == true or nil,
                     isQuest = quest and plain(quest.isQuestItem) == true or nil}
             elseif not free then
                 free = {bag = bag, slot = slot}
@@ -278,13 +281,13 @@ local infoCache, requested = {}, {}
 local function info(id)
     local cached = infoCache[id]
     if cached and cached.name then return cached end
-    local _, _, _, _, _, classID, subClassID = C_Item.GetItemInfoInstant(id)
+    local _, _, _, equipLoc, _, classID, subClassID = C_Item.GetItemInfoInstant(id)
     local name = C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
     if not name and not requested[id] then
         requested[id] = true
         if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
     end
-    cached = {name = name, classID = classID, subClassID = subClassID}
+    cached = {name = name, classID = classID, subClassID = subClassID, equipLoc = equipLoc}
     infoCache[id] = cached
     return cached
 end
@@ -373,52 +376,63 @@ local function button(bag, slot)
     return b
 end
 
--- A small purple mark on gear whose look is not in the transmog collection yet. Same lookup as the
--- transmog module (appearance of the item's source); nothing is shown while the answer is unknown.
+-- Transmog status of gear, as a diamond bottom left: bright magenta = the look is missing and can be
+-- learned, small green = already collected, small grey = missing but no use for this character. Nothing is
+-- shown for items without a look (rings, necks, trinkets) or while the answer is unknown.
+local MOG_MARK = {
+    missing = {outer = 15, inner = 11, color = {1, 0.2, 1}},
+    collected = {outer = 10, inner = 7, color = {0.3, 0.85, 0.4}},
+    foreign = {outer = 10, inner = 7, color = {0.6, 0.6, 0.6}},
+}
+local function transmogState(link)
+    if not (link and db.transmog ~= false and C_TransmogCollection and C_TransmogCollection.GetItemInfo
+        and C_TransmogCollection.GetAppearanceInfoBySource) then return nil end
+    local ok, appearance, source = pcall(C_TransmogCollection.GetItemInfo, link)
+    appearance, source = plain(appearance), plain(source)
+    if not (ok and type(appearance) == "number" and appearance > 0 and type(source) == "number" and source > 0) then return nil end
+    local okInfo, info = pcall(C_TransmogCollection.GetAppearanceInfoBySource, source)
+    if not okInfo or type(info) ~= "table" then return nil end
+    local collected = plain(info.appearanceIsCollected)
+    if collected == true then return "collected" end
+    if collected ~= false then return nil end
+    -- Fields of the appearance record that say the look is no use for this character
+    -- (a bow for a class that cannot use bows).
+    if plain(info.canDisplayOnPlayer) == false or plain(info.isAnySourceValidForPlayer) == false
+        or plain(info.meetsTransmogPlayerCondition) == false then
+        return "foreign"
+    end
+    if C_TransmogCollection.PlayerCanCollectSource then
+        local okCan, hasData, canCollect = pcall(C_TransmogCollection.PlayerCanCollectSource, source)
+        hasData, canCollect = plain(hasData), plain(canCollect)
+        if okCan and hasData == true and canCollect ~= true then return "foreign" end
+    end
+    return "missing"
+end
+
 local function setTransmog(b, link)
     local mark = b.nrfMog
     if not mark then
-        -- A diamond (gem) in bright magenta with a black edge, bottom left: a shape no other tile mark uses.
+        -- A diamond (gem) with a black edge: a shape no other tile mark uses.
         mark = CreateFrame("Frame", nil, b)
         mark:SetSize(22, 22)
         mark:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", b.nrfOct and 4 or 0, b.nrfOct and 4 or 0)
-        local edge = mark:CreateTexture(nil, "OVERLAY", nil, 1)
-        edge:SetSize(15, 15)
-        edge:SetPoint("CENTER")
-        edge:SetColorTexture(0, 0, 0, 1)
-        edge:SetRotation(math.pi / 4)
-        local centre = mark:CreateTexture(nil, "OVERLAY", nil, 2)
-        centre:SetSize(11, 11)
-        centre:SetPoint("CENTER")
-        centre:SetColorTexture(1, 0.2, 1, 1)
-        centre:SetRotation(math.pi / 4)
+        mark.edge = mark:CreateTexture(nil, "OVERLAY", nil, 1)
+        mark.edge:SetPoint("CENTER")
+        mark.edge:SetColorTexture(0, 0, 0, 1)
+        mark.edge:SetRotation(math.pi / 4)
+        mark.centre = mark:CreateTexture(nil, "OVERLAY", nil, 2)
+        mark.centre:SetPoint("CENTER")
+        mark.centre:SetRotation(math.pi / 4)
         b.nrfMog = mark
     end
-    local missing = false
-    if link and type(link) == "string" and db.transmog ~= false and C_TransmogCollection and C_TransmogCollection.GetItemInfo then
-        local ok, appearance, source = pcall(C_TransmogCollection.GetItemInfo, link)
-        appearance, source = plain(appearance), plain(source)
-        if ok and type(appearance) == "number" and appearance > 0 and type(source) == "number" and source > 0
-            and C_TransmogCollection.GetAppearanceInfoBySource then
-            local okInfo, info = pcall(C_TransmogCollection.GetAppearanceInfoBySource, source)
-            if okInfo and type(info) == "table" and plain(info.appearanceIsCollected) == false then
-                -- Blizzard's tooltip names an unknown look only when this character can learn it
-                -- (a bow for a class that cannot use bows is not marked).
-                missing = true
-                -- Fields of the appearance record that say the look is no use for this character.
-                if plain(info.canDisplayOnPlayer) == false or plain(info.isAnySourceValidForPlayer) == false
-                    or plain(info.meetsTransmogPlayerCondition) == false then
-                    missing = false
-                end
-                if missing and C_TransmogCollection.PlayerCanCollectSource then
-                    local okCan, hasData, canCollect = pcall(C_TransmogCollection.PlayerCanCollectSource, source)
-                    hasData, canCollect = plain(hasData), plain(canCollect)
-                    if okCan and hasData == true and canCollect ~= true then missing = false end
-                end
-            end
-        end
+    mark.state = transmogState(link)
+    local look = MOG_MARK[mark.state]
+    if look then
+        mark.edge:SetSize(look.outer, look.outer)
+        mark.centre:SetSize(look.inner, look.inner)
+        mark.centre:SetColorTexture(look.color[1], look.color[2], look.color[3], 1)
     end
-    mark:SetShown(missing)
+    mark:SetShown(look ~= nil)
 end
 
 -- Item level of gear (weapons and armor) in the quality colour, empty for everything else.
@@ -432,14 +446,17 @@ local function setItemLevel(b, link, quality)
         if face and size then text:SetFont(face, size, "OUTLINE") end
         text:SetShadowOffset(1, -1)
         text:SetShadowColor(0, 0, 0, 1)
+        text:SetDrawLayer("OVERLAY", 7) -- above the ring of the octagon slot
         b.nrfLevel = text
     end
-    local level
+    local level, gear
     if link and type(link) == "string" then
         -- Only gear that can be worn: not bags, not cosmetic armor, not tokens or other armor-class items.
         local _, _, _, _, _, classID, subClassID = C_Item.GetItemInfoInstant(link)
         local wearable = C_Item.IsEquippableItem and C_Item.IsEquippableItem(link)
-        if plain(wearable) == true and classID ~= Layout.CLASS.container and not (classID == Layout.CLASS.armor and subClassID == 5) then
+        gear = plain(wearable) == true and classID ~= Layout.CLASS.container
+        -- Cosmetic armor has a look but no meaningful level.
+        if gear and not (classID == Layout.CLASS.armor and subClassID == 5) then
             level = C_Item.GetDetailedItemLevelInfo and C_Item.GetDetailedItemLevelInfo(link)
             level = plain(level)
         end
@@ -451,7 +468,7 @@ local function setItemLevel(b, link, quality)
     else
         text:SetText("")
     end
-    setTransmog(b, level and link or nil)
+    setTransmog(b, gear and link or nil)
 end
 
 -- Blizzard's item button highlights new items with a blue glow; the layout has its own "New"
@@ -1111,7 +1128,7 @@ local function sameSlots(items, free)
     for i, item in ipairs(items) do
         local prev = lastSignature.items[i]
         if item.bag ~= prev.bag or item.slot ~= prev.slot or item.id ~= prev.id
-            or item.quality ~= prev.quality or item.isQuest ~= prev.isQuest then return false end
+            or item.quality ~= prev.quality or item.isQuest ~= prev.isQuest or item.opens ~= prev.opens then return false end
     end
     return true
 end

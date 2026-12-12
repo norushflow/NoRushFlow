@@ -5,18 +5,23 @@ local _, Project = ...
 local Layout = {}
 Project.BagLayout = Layout
 
-Layout.CATEGORIES = {"new", "equipment", "weapons", "consumable", "crafting", "recipes", "quest", "junk", "other"}
+Layout.CATEGORIES = {"new", "equipment", "weapons", "jewelry", "openable", "mounts", "consumable", "crafting", "recipes", "quest", "junk", "other"}
 local ORDER = {}
 for i, name in ipairs(Layout.CATEGORIES) do ORDER[name] = i end
 Layout.ORDER = ORDER
 
 -- Display names for the section headers (English default, the window localises them).
-Layout.NAMES = {new = "New", equipment = "Armor", weapons = "Weapons", consumable = "Consumables",
+Layout.NAMES = {new = "New", equipment = "Armor", weapons = "Weapons", jewelry = "Jewelry", openable = "Openable", mounts = "Mounts",
+    consumable = "Consumables",
     crafting = "Materials", recipes = "Recipes", quest = "Quest", junk = "Junk", other = "Other"}
 
 local CLASS = {consumable = 0, container = 1, weapon = 2, gem = 3, armor = 4, reagent = 5,
     tradeskill = 7, recipe = 9, quest = 12, misc = 15, glyph = 16, battlepet = 17, profession = 19}
 Layout.CLASS = CLASS
+
+-- Rings, necklaces and trinkets are armor for the game; they get a section of their own.
+local JEWELRY = {INVTYPE_FINGER = true, INVTYPE_NECK = true, INVTYPE_TRINKET = true}
+local MOUNT_SUBCLASS = 5 -- Enum.ItemMiscellaneousSubclass.Mount
 
 local BY_CLASS = {
     [CLASS.weapon] = "weapons", [CLASS.armor] = "equipment",
@@ -26,7 +31,8 @@ local BY_CLASS = {
     [CLASS.quest] = "quest",
 }
 
--- info(id) -> {name, classID, subClassID, isQuest}; may return nil while the item is not cached.
+-- info(id) -> {name, classID, subClassID, equipLoc, isQuest}; may return nil while the item is not cached.
+-- item.opens: the game says this slot can be opened (chests, bags of loot, lockboxes).
 -- overrides: {[itemID] = category} chosen by the player. isNew(item) tells fresh loot.
 function Layout.Category(item, info, overrides, isNew)
     local override = overrides and overrides[item.id]
@@ -35,8 +41,11 @@ function Layout.Category(item, info, overrides, isNew)
     if item.quality == 0 then return "junk" end
     if item.isQuest then return "quest" end
     local data = info and info(item.id)
+    if data and data.isQuest then return "quest" end
+    if item.opens then return "openable" end
     if not data then return "other" end
-    if data.isQuest then return "quest" end
+    if JEWELRY[data.equipLoc] then return "jewelry" end
+    if data.classID == CLASS.misc and data.subClassID == MOUNT_SUBCLASS then return "mounts" end
     return BY_CLASS[data.classID] or "other"
 end
 
@@ -82,7 +91,7 @@ function Layout.Build(items, opts)
                 entry = nil
             else
                 entry = {id = item.id, count = item.count or 1, quality = item.quality, link = item.link,
-                    slot = item.slot, stacks = 1, source = item}
+                    slot = item.slot, opens = item.opens, stacks = 1, source = item}
                 merged[key] = entry
             end
         end

@@ -126,6 +126,15 @@ assert(#sections[4].items == 1 and sections[4].items[1].count == 15 and sections
 assert(#Layout.Build(bag, {info = info, merge = false})[4].items == 2)
 infos[20] = {name = "Recipe: Soup", classID = C.recipe}
 assert(Layout.Category(item(20), info) == "recipes")
+-- Rings, necklaces and trinkets, mounts and openable items have their own sections.
+for _, loc in ipairs({"INVTYPE_FINGER", "INVTYPE_NECK", "INVTYPE_TRINKET"}) do
+    assert(Layout.Category(item(30), function() return {classID = 4, subClassID = 0, equipLoc = loc} end) == "jewelry", loc)
+end
+assert(Layout.Category(item(30), function() return {classID = 4, subClassID = 4, equipLoc = "INVTYPE_HEAD"} end) == "equipment")
+assert(Layout.Category(item(31), function() return {classID = 15, subClassID = 5} end) == "mounts")
+assert(Layout.Category(item(31), function() return {classID = 15, subClassID = 4} end) == "other")
+assert(Layout.Category({id = 32, quality = 2, opens = true}, info) == "openable", "openable slot")
+assert(Layout.Category({id = 32, quality = 2, opens = true, isQuest = true}, info) == "quest")
 -- Search by item name and by category name.
 local found = Layout.Build(bag, {info = info, query = "ore"})
 assert(#found == 1 and found[1].category == "crafting")

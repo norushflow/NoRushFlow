@@ -19,7 +19,7 @@ local function number(value)
     return value
 end
 
--- One compact record per filled slot: {id, count, quality, link, bag, slot, isQuest}. Anything unreadable (secret
+-- One compact record per filled slot: {id, count, quality, link, bag, isQuest, opens}. Anything unreadable (secret
 -- values, missing id) is dropped instead of stored.
 local function clean(entry)
     if type(entry) ~= "table" then return nil end
@@ -30,7 +30,7 @@ local function clean(entry)
     if isSecret(link) or type(link) ~= "string" then link = nil end
     local bag = number(entry.bag)
     return {id = id, count = (count and count > 0) and count or 1, quality = quality, link = link,
-        bag = bag, isQuest = entry.isQuest == true or nil}
+        bag = bag, isQuest = entry.isQuest == true or nil, opens = entry.opens == true or nil}
 end
 
 function Store.Key(name, realm)
