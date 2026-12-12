@@ -634,10 +634,10 @@ do
         t.SetAllPoints = function(self, target) self.points = {all = target} end
         t.SetTexture = function(self, file) self.file = file; self.atlas = nil end
         t.SetTexCoord = function() end
-        t.SetVertexColor = function(self, ...) self.color = {...} end
+        t.SetVertexColor = function() end
         t.SetBlendMode = function(self, mode) self.blend = mode end
         t.SetAlpha = function(self, value) self.alpha = value end
-        t.SetColorTexture = function() end
+        t.SetColorTexture = function(self, ...) self.color = {...}; self.atlas = nil end
         return t
     end
     local function slotFrame()
@@ -701,6 +701,9 @@ do
     assert(slot.checked.atlas == nil and slot.checked.points.all == slot and slot.checked.color[1] == 1 and slot.checked.color[2] == 1 and slot.checked.color[3] == 1
         and slot.checked.color[4] <= .2, "selection: quiet neutral lightening on the slot, no gold")
     assert(slot.highlight.points.all == slot and slot.highlight.blend == "ADD" and slot.pushed.points.all == slot, "highlight and pressed fill the slot")
+    -- The pet bar sets the selection to full alpha; the faintness must survive that.
+    slot.checked:SetAlpha(1)
+    assert(slot.checked.color[4] <= .2, "pet bar: selection stays faint at alpha 1")
     -- Blizzard puts its picture back: the next state update fixes it (out of combat only).
     slot.checked.atlas = "checked"; slot.checked.points = {}
     slot.on = true

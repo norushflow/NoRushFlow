@@ -69,13 +69,15 @@ local function inCombat() return InCombatLockdown and InCombatLockdown() end
 -- slot: Blizzard's pictures are frames with their own, larger size and left gaps. Only textures; never in combat
 -- (a texture of a secure button is anchored there), only while Blizzard's atlas is still on it.
 local function flat(texture, slot, color, blend)
-    if type(texture) ~= "table" or not texture.SetTexture then return end
+    if type(texture) ~= "table" or not texture.SetColorTexture then return end
     if texture.GetAtlas and not texture:GetAtlas() and texture.nrfFlat then return end
     texture.nrfFlat = true
     if texture.SetAllPoints then texture:SetAllPoints(slot) end
-    texture:SetTexture(WHITE)
+    -- The alpha belongs to the colour itself: the pet bar calls SetAlpha(1) on its checked texture,
+    -- which would turn a white picture with a faint vertex alpha into a solid white square.
     if texture.SetTexCoord then texture:SetTexCoord(0, 1, 0, 1) end
-    if texture.SetVertexColor then texture:SetVertexColor(color[1], color[2], color[3], color[4] or 1) end
+    if texture.SetVertexColor then texture:SetVertexColor(1, 1, 1, 1) end
+    texture:SetColorTexture(color[1], color[2], color[3], color[4] or 1)
     if blend and texture.SetBlendMode then texture:SetBlendMode(blend) end
 end
 local COOLDOWN_KEYS = {"cooldown", "Cooldown", "chargeCooldown"}
