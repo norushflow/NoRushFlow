@@ -13,6 +13,7 @@ lua_bin=${WOW_LUA:-$(command -v luajit || command -v lua5.1 || command -v lua)}
 "$lua_bin" tests/test_ring.lua
 "$lua_bin" tests/test_beacon.lua
 "$lua_bin" tests/test_omnium.lua
+"$lua_bin" tests/test_questspot.lua
 "$lua_bin" tests/test_campfire.lua
 "$lua_bin" tests/test_kompakt.lua
 "$lua_bin" tests/test_alerts.lua

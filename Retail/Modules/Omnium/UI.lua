@@ -94,7 +94,8 @@ function O.Toggle()
   -- Gleiche Position wie der Tiefenberater nutzen
   local pos=B.db.tiefen and B.db.tiefen.position or (B.Tiefen and B.Tiefen.db and B.Tiefen.db.position)
   if pos then p:SetPoint(pos[1],UIParent,pos[2],pos[3],pos[4])
-  else p:SetPoint("TOPRIGHT",UIParent,"TOPRIGHT",-310,-180); if B.PlaceAutomatic then B.PlaceAutomatic() end end
+  elseif B.PlaceAtQuest then B.PlaceAtQuest(p)
+  else p:SetPoint("TOPRIGHT",UIParent,"TOPRIGHT",-310,-180) end
   local drag=CreateFrame("Frame",nil,p); drag:SetPoint("TOPLEFT",0,0); drag:SetSize(448,48); drag:EnableMouse(true)
   drag:RegisterForDrag("LeftButton")
   drag:SetScript("OnDragStart",function() p:StartMoving() end)
