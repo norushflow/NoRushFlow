@@ -112,6 +112,93 @@ loader("NoRushFlow", UI, config)
 assert(nrf.ToggleBags and hooks.ToggleAllBags and hooks.OpenAllBags and hooks.CloseAllBags)
 local function flush() local list = timers timers = {} for _, f in ipairs(list) do f() end end
 
+-- First B press after login, with no earlier user action outside combat.
+local function event(name)
+    for _, f in ipairs(created) do
+        if rawget(f, "scripts") and f.scripts.OnEvent then f.scripts.OnEvent(f, name) end
+    end
+end
+local function slotCount()
+    local count = 0
+    for _, f in ipairs(created) do
+        if f.kind == "ItemButton" and f.shown then count = count + 1 end
+    end
+    return count
+end
+local combined, split, cleared = 1, 1, 0
+env.ContainerFrameCombinedBags.SetAlpha = function(_, value) combined = value end
+env.ContainerFrame1 = stub({SetAlpha = function(_, value) split = value end})
+env.C_NewItems.ClearAll = function() cleared = cleared + 1 end
+if os.getenv("NRF_BAGS_LOGIN_COMBAT") then
+    -- Loading the UI during combat must not create protected buttons.
+    combat, now = true, 10
+    event("PLAYER_LOGIN")
+    event("PLAYER_ENTERING_WORLD")
+    hooks.ToggleAllBags()
+    flush()
+    assert(not _G_NAMED and combined == 1 and split == 1, "unsafe combat initialization")
+    combat = false
+    event("PLAYER_REGEN_ENABLED")
+elseif os.getenv("NRF_BAGS_LATE_SLOTS") then
+    local getSlots = env.C_Container.GetContainerNumSlots
+    env.C_Container.GetContainerNumSlots = function() return 0 end
+    event("PLAYER_LOGIN")
+    event("PLAYER_ENTERING_WORLD")
+    flush()
+    assert(not _G_NAMED, "zero slots should not mark the inventory ready")
+    env.C_Container.GetContainerNumSlots = getSlots
+    event("BAG_UPDATE_DELAYED")
+else
+    event("PLAYER_LOGIN")
+    event("PLAYER_ENTERING_WORLD")
+end
+flush(); flush()
+assert(not (_G_NAMED and _G_NAMED:IsShown()), "window flashed during preparation")
+assert(combined == 1 and split == 1 and cleared == 0, "preparation changed Blizzard bags or new items")
+local before = #created
+local moved = false
+for _, f in ipairs(created) do
+    for _, key in ipairs({"SetPoint","ClearAllPoints","SetSize","SetWidth","SetHeight","SetAllPoints"}) do
+        local original = f[key]
+        f[key] = function(...)
+            if combat then moved = true end
+            return original(...)
+        end
+    end
+end
+combat, now = true, 12
+hooks.ToggleAllBags()
+flush()
+assert(_G_NAMED and _G_NAMED:IsShown(), "first B in combat fell back to Blizzard")
+assert(slotCount() == 4, "expected three items and a free slot")
+assert(combined == 0 and split == 0, "native bags still visible")
+now = 13
+hooks.ToggleAllBags()
+flush()
+assert(not _G_NAMED:IsShown(), "second B did not close the window")
+assert(#created == before and not moved, "frames created or moved in combat")
+combat = false
+event("PLAYER_REGEN_ENABLED")
+flush(); flush()
+assert(combined == 1 and split == 1, "native alpha not restored after combat")
+assert(not config.account.bags.lastError, config.account.bags.lastError)
+-- A hidden inventory update uses the existing snapshot scan. Changed slots update the layout.
+local reads, getItem = 0, env.C_Container.GetContainerItemInfo
+env.C_Container.GetContainerItemInfo = function(...) reads = reads + 1; return getItem(...) end
+event("BAG_UPDATE_DELAYED")
+event("BAG_UPDATE_DELAYED")
+flush(); flush()
+assert(reads == 5, "unexpected scans of the closed inventory: " .. reads)
+env.C_Container.GetContainerItemInfo = getItem
+items[4] = items[1]
+event("BAG_UPDATE_DELAYED")
+flush(); flush()
+assert(slotCount() == 5 and not _G_NAMED:IsShown(), "hidden loot update missed")
+items[4] = nil
+event("BAG_UPDATE_DELAYED")
+flush(); flush()
+now = 1
+
 hooks.ToggleAllBags()
 flush()
 local win = _G_NAMED
@@ -153,9 +240,19 @@ assert(shown == 4, shown)
 -- Same keypress, second hook: no double toggle.
 hooks.ToggleAllBags()
 assert(win:IsShown())
+-- A closed search with no results must not leave the next combat window empty.
+for _, f in ipairs(created) do
+    if f.kind == "EditBox" then
+        f:SetText("no match here")
+        f.scripts.OnTextChanged(f, true)
+    end
+end
+flush()
+assert(slotCount() == 0)
 now = 2
 hooks.CloseAllBags()
-assert(not win:IsShown())
+flush()
+assert(not win:IsShown() and slotCount() == 4, "closed search left a filtered combat layout")
 -- In combat with a built layout the window opens and only repaints.
 now = 3
 hooks.OpenAllBags(); flush()

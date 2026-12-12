@@ -242,7 +242,7 @@ local function characterKey()
 end
 
 local snapshotQueued = false
-local snapshotCharacter
+local snapshotCharacter, prepareBags, inventoryChanged
 -- Scanning every slot is not cheap: bursts of bag events (looting, crafting) share one scan, and
 -- nothing is scanned during combat.
 local function snapshotSoon()
@@ -260,7 +260,13 @@ function snapshotCharacter()
     if not key then return end
     store:SetCharacter(key, {name = UnitName("player"), realm = GetRealmName(), class = select(2, UnitClass("player")),
         faction = UnitFactionGroup("player"), money = GetMoney(), seen = time()})
-    store:Scan(key, "bags")
+    local items, size, free = scanBags("bags")
+    if size > 0 then store:Snapshot(key, "bags", items, size) end
+    -- Reuse the coalesced inventory scan instead of scanning again for a closed window.
+    if inventoryChanged then
+        inventoryChanged = false
+        prepareBags(items, size, free)
+    end
     if bankOpen then
         store:Scan(key, "bank")
         store:Scan(key, "warband")
@@ -683,7 +689,6 @@ local function relayout(items, free)
             text.nrfLine:Show()
         end
     end
-    local signature = {}
     for _, tile in ipairs(tiles) do
         local item = sections[tile.section].items[tile.index]
         local b = button(item.bag, item.slot)
@@ -691,12 +696,12 @@ local function relayout(items, free)
         b:SetPoint("TOPLEFT", content, "TOPLEFT", (tile.col - 1) * (TILE + GAP), -rowY[tile.row])
         b:Show()
         paint(b, item.bag, item.slot)
-        signature[#signature + 1] = item.bag .. ":" .. item.slot
     end
     local width = columns * (TILE + GAP) - GAP + PAD * 2
     win:SetSize(width, TOP + math.max(y, TILE) + BOTTOM)
     laidOut = true
-    return table.concat(signature, ",")
+    -- scanBags returns a fresh, slot-ordered list. Stack counts are repainted on show.
+    lastSignature = view == "bags" and query == "" and {items = items, free = free} or nil
 end
 
 local function repaint()
@@ -709,7 +714,19 @@ end
 local refresh
 local function refreshNow()
     refreshQueued = false
-    if not (win and win:IsShown()) then return end
+    if not (win and win:IsShown()) then
+        if dirty then prepareBags() end
+        return
+    end
+    -- A refresh queued before combat may run after lockdown has begun.
+    if InCombatLockdown() then
+        dirty = true
+        if laidOut then
+            if view == "bags" then updateFooter() end
+            repaint()
+        end
+        return
+    end
     updateTabs()
     if view:sub(1, 5) == "char:" then
         relayoutOffline(view:sub(6))
@@ -721,15 +738,8 @@ local function refreshNow()
     end
     updateFooter()
     local items, _, free = scanBags(view)
-    local combat = InCombatLockdown()
-    if combat and laidOut then
-        -- Moving buttons waits for the end of combat; only the pictures and counts update now.
-        dirty = true
-        repaint()
-        return
-    end
     dirty = false
-    lastSignature = relayout(items, free)
+    relayout(items, free)
 end
 
 local requestRefresh
@@ -739,8 +749,9 @@ function setView(name)
     view = name
     lastSignature = nil
     laidOut = false
-    updateTabs()
-    if win and win:IsShown() then requestRefresh() end
+    if not InCombatLockdown() then updateTabs() end
+    if name == "bags" then dirty = true end
+    if dirty or (win and win:IsShown()) then requestRefresh() end
 end
 
 function requestRefresh()
@@ -762,9 +773,9 @@ end
 local function silenceAll()
     -- Nothing touches Blizzard's bag frames in combat unless the window itself is up.
     if InCombatLockdown() and not (win and win:IsShown()) then return end
-    local list = {_G.ContainerFrameCombinedBags, _G.BankFrame, _G.GuildBankFrame}
-    for i = 1, 13 do list[#list + 1] = _G["ContainerFrame" .. i] end
-    for _, frame in ipairs(list) do
+    -- Bank frames can be unloaded. A hole must not skip the individual bags.
+    local function apply(frame)
+        if not frame then return end
         -- Hooking a protected frame is blocked in combat, so that part waits for the next calm moment.
         if not quietFrames[frame] and not InCombatLockdown() then
             quietFrames[frame] = true
@@ -772,6 +783,10 @@ local function silenceAll()
         end
         silence(frame)
     end
+    apply(_G.ContainerFrameCombinedBags)
+    apply(_G.BankFrame)
+    apply(_G.GuildBankFrame)
+    for i = 1, 13 do apply(_G["ContainerFrame" .. i]) end
 end
 
 -- Item tooltips of this window sit above the window instead of beside the item.
@@ -885,6 +900,7 @@ end
 local function create()
     if win then return win end
     win = CreateFrame("Frame", "NRFBagWindow", UIParent)
+    win:Hide()
     local L = preset()
     -- Preset: header 36, an 8 px gap, the tab row (22), an 8 px gap, then the content.
     if L then TOP = 74 end
@@ -932,7 +948,6 @@ local function create()
         win:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -60, 110)
     end
     win:SetSize(COLUMNS * (TILE + GAP) + PAD * 2, 200)
-    win:Hide()
     tinsert(UISpecialFrames, "NRFBagWindow")
 
     UI.Text(win, "heading", "TOPLEFT", win, PAD + (L and 6 or 0), -12, L and L.P.mint or Style.Color.gold):SetText(BACKPACK_TOOLTIP or "Bags")
@@ -1077,11 +1092,40 @@ local function create()
             pcall(_G.CloseAllBags)
             closingBlizzard = false
         end
+        if query ~= "" and view == "bags" then
+            dirty = true
+            requestRefresh()
+        end
         if search then search:SetText("") end
         query = ""
-        lastSignature = nil
     end)
     return win
+end
+
+-- Build the first bag layout behind a hidden parent, before the first B press.
+-- Never simulate opening a bag: no OnShow, OnHide, native bag or new-item effects.
+local function sameSlots(items, free)
+    if not lastSignature or #items ~= #lastSignature.items then return false end
+    local old = lastSignature.free
+    if (free and free.bag) ~= (old and old.bag) or (free and free.slot) ~= (old and old.slot) then return false end
+    for i, item in ipairs(items) do
+        local prev = lastSignature.items[i]
+        if item.bag ~= prev.bag or item.slot ~= prev.slot or item.id ~= prev.id
+            or item.quality ~= prev.quality or item.isQuest ~= prev.isQuest then return false end
+    end
+    return true
+end
+function prepareBags(items, size, free)
+    if InCombatLockdown() or view ~= "bags" or (win and win:IsShown()) or not active() then return end
+    if not items then items, size, free = scanBags("bags") end
+    if size == 0 then return end -- inventory not ready yet, retry on BAG_UPDATE_DELAYED
+    if laidOut and not dirty and sameSlots(items, free) then return end
+    create()
+    anchorWindow()
+    updateTabs()
+    updateFooter()
+    relayout(items, free)
+    dirty = false
 end
 
 local function open()
@@ -1204,7 +1248,7 @@ if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and
 end
 
 local events = CreateFrame("Frame")
-for _, event in ipairs({"PLAYER_LOGIN", "BAG_UPDATE_DELAYED", "BAG_NEW_ITEMS_UPDATED", "ITEM_LOCK_CHANGED",
+for _, event in ipairs({"PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DELAYED", "BAG_NEW_ITEMS_UPDATED", "ITEM_LOCK_CHANGED",
     "PLAYER_MONEY", "PLAYER_REGEN_ENABLED", "GET_ITEM_INFO_RECEIVED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
     "PLAYER_INTERACTION_MANAGER_FRAME_SHOW", "PLAYER_INTERACTION_MANAGER_FRAME_HIDE",
     "GUILDBANKBAGSLOTS_CHANGED", "GUILDBANK_UPDATE_MONEY",
@@ -1266,6 +1310,10 @@ events:SetScript("OnEvent", guard(function(_, event, arg1, arg2)
         if view == "guild" then requestRefresh() end
         return
     end
+    if event == "PLAYER_ENTERING_WORLD" then
+        if not laidOut or dirty then prepareBags() end
+        return
+    end
     if event == "PLAYER_REGEN_ENABLED" then
         if pendingClose then
             pendingClose = false
@@ -1273,6 +1321,7 @@ events:SetScript("OnEvent", guard(function(_, event, arg1, arg2)
         end
         C_Timer.After(0.5, anchorWindow)
         snapshotSoon()
+        if not laidOut then prepareBags() end
         if dirty then requestRefresh() end
         return
     end
@@ -1292,6 +1341,7 @@ events:SetScript("OnEvent", guard(function(_, event, arg1, arg2)
     if event == "PLAYER_LOGIN" then
         snapshotCharacter()
     elseif event == "BAG_UPDATE_DELAYED" or event == "PLAYER_MONEY" then
+        if event == "BAG_UPDATE_DELAYED" and view == "bags" then inventoryChanged = true end
         snapshotSoon()
     end
     if view:sub(1, 5) == "char:" and event ~= "GET_ITEM_INFO_RECEIVED" and event ~= "BANKFRAME_OPENED" then return end
