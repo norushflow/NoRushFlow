@@ -731,7 +731,7 @@ do
     local P = Model.ParseGroupCommand
     local function same(action, x, y) return action and action.x == x and action.y == y end
     assert(P("", 5, 6).show, "no argument shows the numbers")
-    assert(same(P("reset", 5, 6), -50, 0) and same(P("auto", 5, 6), -50, 0), "reset goes back to the default (50 left)")
+    assert(same(P("reset", 5, 6), -60, 0) and same(P("auto", 5, 6), -60, 0), "reset goes back to the default (60 left)")
     assert(same(P("20 -5", 0, 0), 20, -5), "absolute x y, negative stays absolute")
     assert(same(P("+20 +5", 10, 10), 30, 15) and same(P("+20 0", 10, 10), 30, 0), "+ adds to the current offset, plain numbers set")
     assert(same(P("links 20", 0, 0), -20, 0) and same(P("rechts", 0, 0), 10, 0) and same(P("hoch 7", 3, 3), 3, 10)
@@ -740,17 +740,17 @@ do
     assert(P("viel zu viel", 0, 0) == nil and P("links x", 0, 0) == nil, "bad input is not understood")
     local ui = {}
     local dx, dy = Model.GroupOffset(ui)
-    assert(dx == -50 and dy == 0, "default: 50 to the left, as fine-tuned in the game")
-    -- Anchor x of the column = one card step left of the player bar plus the offset: -87 - 50 = -137 by default, and
-    -- the same position for the player's stored -50 (no double effect, no migration needed), shifted exactly for others.
+    assert(dx == -60 and dy == 0, "default: 60 to the left, as fine-tuned in the game")
+    -- Anchor x of the column = one card step left of the player bar plus the offset: -87 - 60 = -147 by default, and
+    -- the same position for a stored -60 (no double effect, no migration needed), shifted exactly for others.
     local step = Model.CARD_WIDTH + Model.CARD_GAP
     local function anchorX(settings) return -step + (Model.GroupOffset(settings)) end
-    assert(anchorX({}) == -137 and anchorX({kompakt = {groupOffsetX = -50, groupOffsetY = 0}}) == -137, "stored -50 = default: same place")
+    assert(anchorX({}) == -147 and anchorX({kompakt = {groupOffsetX = -60, groupOffsetY = 0}}) == -147, "stored -60 = default: same place")
     assert(anchorX({kompakt = {groupOffsetX = -30}}) == -117 and anchorX({kompakt = {groupOffsetX = 0}}) == -87, "other values keep their place")
     Model.SetGroupOffset(ui, 12.4, -3)
     local x, y = Model.GroupOffset(ui)
     assert(x == 12 and y == -3 and ui.kompakt.groupOffsetX == 12, "stored additively")
-    Model.SetGroupOffset(ui, -50, 0)
+    Model.SetGroupOffset(ui, -60, 0)
     assert(ui.kompakt.groupOffsetX == nil and ui.kompakt.groupOffsetY == nil, "the default is not stored")
     -- The command: applied at once outside combat, right after combat otherwise.
     local options = {ui = {kompakt = {enabled = true}}}
@@ -758,8 +758,8 @@ do
     local applied = 0
     UI2.ApplyLayout = function() applied = applied + 1 end
     UI2.started = true
-    UI2.Kompakt.Command("gruppe rechts 70")
-    assert(saved2.kompakt.groupOffsetX == 20 and applied == 1, "right 70 from the default -50 = 20, applied")
+    UI2.Kompakt.Command("gruppe rechts 80")
+    assert(saved2.kompakt.groupOffsetX == 20 and applied == 1, "right 80 from the default -60 = 20, applied")
     UI2.Kompakt.Command("gruppe hoch 5")
     assert(saved2.kompakt.groupOffsetX == 20 and saved2.kompakt.groupOffsetY == 5 and applied == 2, "up 5 on top")
     UI2.Kompakt.Command("gruppe +10 +5")
@@ -778,7 +778,7 @@ do
     local file = assert(io.open("Retail/Modules/UnitFrames/Units.lua", "r"))
     local source = file:read("*a")
     file:close()
-    assert(source:find("GroupOffset(uiDB)", 1, true) and source:find('UI.raidAnchor:SetPoint("TOPRIGHT", UI.group, "TOPRIGHT", 0, 0)', 1, true),
+    assert(source:find("GroupOffset(uiDB)", 1, true) and source:find('UI.raidAnchor:SetPoint("TOPRIGHT", UI.group, "BOTTOMLEFT", UI.GroupCell.width', 1, true),
         "group and raid share the anchor")
     -- Without an offset the anchor is the one of v1.3.0-beta.2: one card column left of the player bar, 66 above it.
     assert(source:find('"BOTTOMLEFT", -UI.GroupCell.stepX + offsetX, 66 + offsetY, UI.player, "TOPLEFT"', 1, true), "anchor of beta.2 plus offset")

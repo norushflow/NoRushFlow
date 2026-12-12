@@ -268,10 +268,10 @@ end
 
 -- Offset of the group column and the raid grid (they share one anchor), in screen units against the anchor of beta.2
 -- (one card column left of the player bar, 66 above it): x positive = right, y positive = up. The default is the one the
--- player fine-tuned in the game (50 to the left); a hand-set value is stored additively in account.ui.kompakt
+-- player fine-tuned in the game (60 to the left); a hand-set value is stored additively in account.ui.kompakt
 -- (groupOffsetX / groupOffsetY), a value equal to the default is not stored.
 Model.GROUP_OFFSET_LIMIT = 800
-Model.GROUP_OFFSET_DEFAULT_X, Model.GROUP_OFFSET_DEFAULT_Y = -50, 0
+Model.GROUP_OFFSET_DEFAULT_X, Model.GROUP_OFFSET_DEFAULT_Y = -60, 0
 local function clampOffset(value)
     return math.max(-Model.GROUP_OFFSET_LIMIT, math.min(Model.GROUP_OFFSET_LIMIT, value))
 end

@@ -343,7 +343,7 @@ end
 -- Size and spacing of one group or raid cell at scale 1 (RaidTest draws the same cells).
 do
     local Model = NRF.KompaktModel
-    UI.GroupCell = {width = Model.CARD_WIDTH, height = Model.CARD_HEIGHT, scale = 1,
+    UI.GroupCell = {width = Model.CARD_WIDTH, height = Model.CARD_HEIGHT, scale = 1, partyScale = 1.1, -- party cards only
         stepX = Model.CARD_WIDTH + Model.CARD_GAP, stepY = Model.CARD_HEIGHT + Model.CARD_GAP}
 end
 function UI.CreateUnits()
@@ -397,11 +397,11 @@ function UI.CreateUnits()
     if uiDB.groupFrames ~= false then
         UI.group = CreateFrame("Frame", "AzerothBuddyUIGroup", UIParent)
         local cell = UI.GroupCell
-        UI.group:SetSize(cell.width, 5*cell.stepY - 3)
+        UI.group:SetSize(cell.width*cell.partyScale, (5*cell.stepY - 3)*cell.partyScale)
         local units = {"party1", "party2", "party3", "party4", "player"}
         for i, unit in ipairs(units) do
             local frame = unitFrame(unit, cell.width, cell.height, true, UI.group, 10, 11)
-            frame:SetScale(cell.scale)
+            frame:SetScale(cell.partyScale)
             -- One column of five, the player's own card at the bottom.
             frame:SetPoint("TOPLEFT", UI.group, "TOPLEFT", 0, -(i-1)*cell.stepY)
             RegisterStateDriver(frame, "visibility", "[petbattle] hide; [vehicleui] hide; [group:raid] hide; [group:party,@"..unit..",exists] show; hide")
@@ -441,7 +441,8 @@ function UI.PositionUnits()
             local offsetX, offsetY = NRF.KompaktModel.GroupOffset(uiDB)
             UI.Anchor(UI.group, "group", "BOTTOMLEFT", -UI.GroupCell.stepX + offsetX, 66 + offsetY, UI.player, "TOPLEFT")
             UI.raidAnchor:ClearAllPoints()
-            UI.raidAnchor:SetPoint("TOPRIGHT", UI.group, "TOPRIGHT", 0, 0)
+            -- From the column's bottom left corner, so the party scale does not move or resize the raid grid.
+            UI.raidAnchor:SetPoint("TOPRIGHT", UI.group, "BOTTOMLEFT", UI.GroupCell.width, 5*UI.GroupCell.stepY - 3)
             UI.PositionRaid()
         end
     end
