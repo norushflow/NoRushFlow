@@ -72,6 +72,9 @@ function UI.CreateClassPower()
         dots:Hide()
     end
     local function attachDots()
+        -- Combo points are the player's own: keep them off friendly targets.
+        local attack = UnitCanAttack and UnitCanAttack("player", "target")
+        if UI.Public(attack) and attack == false then return false end
         local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, "target")
         local bar = ok and UI.Public(plate) and plate and not plate:IsForbidden() and plate.UnitFrame
         if not UI.Public(bar) or not bar or bar:IsForbidden() then return false end
