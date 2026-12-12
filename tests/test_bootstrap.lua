@@ -279,7 +279,12 @@ do
             "SetWidth", "SetJustifyH", "SetWordWrap", "SetScript" }) do
             frame[method] = function() end
         end
+        for _, name in ipairs({"SetHeight","SetStatusBarTexture","SetAllPoints","SetColorTexture",
+            "SetMinMaxValues","SetValue","SetStatusBarColor","SetAlpha"}) do frame[name] = frame.SetScript end
         frame.SetChecked = frame.SetScript
+        function frame:GetStringHeight() return self.linesHeight or 24 end
+        function frame:SetHeight(h) self.height = h end
+        function frame:SetJustifyH(value) self.align = value end
         frame.Text = { SetText = function() end }
         function frame:CreateTexture()
             local texture = widget()
@@ -307,6 +312,12 @@ do
     assert(panel.warning.shown and panel.warning.point[2] == panel)
     assert(panel.warning.point[5] == -panel.headerHeight - style.Spacing.gap)
     assert(panel.description.point[2] == panel.warning)
+    assert(panel.description.align == "CENTER" and panel.warning.align == "CENTER")
+    assert(panel.height == 490)
+    panel.description.linesHeight = 220
+    foreverNS.UI.ShowWelcome(true)
+    assert(panel.height >= 220 + 310 + panel.headerHeight)
+    panel.description.linesHeight = nil
 
     foreverNS.UI.ShowSetupComplete()
     assert(not panel.warning.shown and not panel.presetButton.shown)
@@ -809,6 +820,18 @@ for _, interface in ipairs({ 120105, 16001 }) do
         env.SlashCmdList.NORUSHFLOW("ui raidtest off")
         ui.ShowWelcome(true)
         assert(ui.welcome, profile .. " setup window")
+        local options = namespaces.NRF.BuildUIOptions(widget("Frame"))
+        if profile == "Forever" then
+            local settings = env.NoRushFlowDB.Forever.ui
+            ui.welcome.framePicker.buttons.class.scripts.OnClick()
+            assert(settings.unitFrameStyle == "class")
+            options.framePicker.buttons.dark.scripts.OnClick()
+            assert(settings.unitFrameStyle == "dark")
+            ui.welcome.framePicker.buttons.flow.scripts.OnClick()
+            assert(settings.unitFrameStyle == "flow")
+        else
+            assert(not options.framePicker and not ui.welcome.framePicker)
+        end
     end
 end
 

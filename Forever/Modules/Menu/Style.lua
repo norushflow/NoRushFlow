@@ -1,52 +1,51 @@
 local _, Project = ...
-Project.Register("Forever", "NRF", function(...)
-local addonName, ns = ...
-
--- Based on the Retail design. Each addon loads its own style without a dependency.
-local Style = {}
-ns.Style = Style
-
+-- One source for Forever's HUD, settings, bags and the optional guide.
+-- The two components can be enabled independently, including during legacy migration.
 local Color = {
-    background = {.048, .035, .024, .96},
-    inset = {.026, .021, .016, .93},
-    header = {.20, .12, .055, .44},
-    border = {.56, .40, .22, .83},
-    bronze = {.68, .49, .28, 1},
-    gold = {1, .82, .44, 1},
-    text = {.96, .91, .81, 1},
-    muted = {.76, .70, .61, 1},
-    disabled = {.58, .54, .48, 1},
-    button = {.31, .24, .16, 1},
-    highlight = {1, .74, .35, .18},
-    selected = {1, .75, .37, .9},
+    background = {13/255, 23/255, 26/255, .97},
+    inset = {.025, .055, .065, .94},
+    header = {.10, .16, .17, .50},
+    border = {.39, .44, .42, .86},
+    bronze = {.54, .65, .61, 1},
+    gold = {1, 218/255, 139/255, 1},
+    text = {250/255, 246/255, 233/255, 1},
+    muted = {192/255, 203/255, 200/255, 1},
+    disabled = {.52, .57, .56, 1},
+    button = {.12, .20, .21, 1},
+    highlight = {146/255, 224/255, 195/255, .18},
+    selected = {1, 218/255, 139/255, 1},
+    success = {146/255, 224/255, 195/255, 1},
+    danger = {248/255, 136/255, 114/255, 1},
+    info = {130/255, 189/255, 1, 1},
+    transparent = {0, 0, 0, 0},
 }
-Style.Color = Color
-Style.Spacing = {inset = 12, panel = 16}
+Color.amber, Color.mint = Color.gold, Color.success
+
+-- Expose the same public keys as the other client without selecting a Retail preset.
+if Project.client == "Forever" then
+    Project.ForeverColors = {
+        night = Color.background, inset = Color.inset, rim = Color.border, rimBright = Color.bronze,
+        ink = Color.text, muted = Color.muted, amber = Color.gold, mint = Color.success,
+        surface = Color.button, raised = Color.header, disabled = Color.disabled,
+        petrol = Color.background, sunken = Color.inset, rimSoft = Color.border, glyph = Color.text,
+        success = Color.success, danger = Color.danger, info = Color.info,
+    }
+end
+
+function Project.CreateForeverStyle(addonName, component)
+local Style = {Color = Color, forever = true}
+Style.Spacing = {small = 4, gap = 8, inset = 12, panel = 16}
 Style.WHITE = "Interface\\Buttons\\WHITE8X8"
-local ROCK = "Interface\\FrameGeneral\\UI-Background-Rock"
-local MARBLE = "Interface\\FrameGeneral\\UI-Background-Marble"
-local NAMEPLATE_BAR = "UI-HUD-CoolDownManager-Bar"
-local CLASSIC_BAR = "Interface\\TargetingFrame\\UI-TargetingFrame-BarFill"
-local sizes = {title = 20, heading = 15, body = 13, small = 11, button = 13, hud = 12, tooltip = 13}
+local sizes = {title = 22, heading = 15, body = 13, small = 11, button = 13, hud = 12, tooltip = 13}
 local fontFile = "Interface\\AddOns\\NoRushFlow\\Shared\\Media\\Inter-SemiBold.ttf"
 local fontPath
 
-local function hasBarAtlas()
-    return C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(NAMEPLATE_BAR)
-end
-
 function Style.Bar(bar)
-    if not hasBarAtlas() or not bar:SetStatusBarTexture(NAMEPLATE_BAR) then
-        bar:SetStatusBarTexture(CLASSIC_BAR)
-    end
+    bar:SetStatusBarTexture(Style.WHITE)
 end
 
 function Style.BarTexture(texture)
-    if hasBarAtlas() then
-        texture:SetAtlas(NAMEPLATE_BAR)
-    else
-        texture:SetTexture(CLASSIC_BAR)
-    end
+    texture:SetTexture(Style.WHITE)
 end
 
 function Style.Hex(color)
@@ -92,15 +91,6 @@ local function fill(frame, layer, subLevel, color)
     return texture
 end
 
-local function stone(frame, path)
-    local texture = frame:CreateTexture(nil, "BACKGROUND", nil, -6)
-    texture:SetAllPoints(frame)
-    texture:SetTexture(path)
-    if texture.SetHorizTile then texture:SetHorizTile(true) end
-    if texture.SetVertTile then texture:SetVertTile(true) end
-    return texture
-end
-
 function Style.Divider(frame, color)
     local edge = frame:CreateTexture(nil, "BORDER")
     edge:SetHeight(1)
@@ -130,25 +120,13 @@ end
 function Style.Window(frame, headerHeight, opacity)
     if frame.SetBackdrop then frame:SetBackdrop(nil) end
     headerHeight = headerHeight or 38
-    local rock = stone(frame, ROCK)
-    local background = Color.background
-    local tint = fill(frame, "BACKGROUND", -5, background)
-    tint:SetColorTexture(background[1], background[2], background[3], opacity or .86)
-    local left, top, right, bottom = 1, 1, -1, 1
-    local layout = NineSliceUtil and NineSliceUtil.GetLayout
-        and NineSliceUtil.GetLayout("ButtonFrameTemplateNoPortrait")
-    if layout then
-        NineSliceUtil.ApplyLayout(frame, layout)
-        -- Use the same background insets as Blizzard's DefaultPanelTemplate.
-        left, top, right, bottom = 6, 21, -2, 2
-    else
-        Style.Border(frame)
+    local left, top, right = 1, 1, -1
+    local tint = fill(frame, "BACKGROUND", -5, Color.background)
+    if opacity then
+        local c = Color.background
+        tint:SetColorTexture(c[1], c[2], c[3], opacity)
     end
-    for _, texture in ipairs({rock, tint}) do
-        texture:ClearAllPoints()
-        texture:SetPoint("TOPLEFT", frame, "TOPLEFT", left, -top)
-        texture:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", right, bottom)
-    end
+    Style.Border(frame)
     local header = frame:CreateTexture(nil, "BACKGROUND", nil, -4)
     header:SetPoint("TOPLEFT", frame, "TOPLEFT", left, -top)
     header:SetPoint("TOPRIGHT", frame, "TOPRIGHT", right, -top)
@@ -162,7 +140,6 @@ end
 
 function Style.Inset(frame)
     if frame.SetBackdrop then frame:SetBackdrop(nil) end
-    stone(frame, MARBLE)
     fill(frame, "BACKGROUND", -5, Color.inset)
     Style.Border(frame)
     return frame
@@ -184,7 +161,7 @@ function Style.Button(button)
         if not buttonFonts then
             buttonFonts = {}
             for _, state in ipairs({"Normal", "Highlight", "Disabled"}) do
-                local font = CreateFont(addonName .. "BuddyButtonFont" .. state)
+                local font = CreateFont(addonName .. component .. "ButtonFont" .. state)
                 local color = state == "Disabled" and Color.disabled or (state == "Highlight" and Color.gold or Color.text)
                 Style.Font(font, "button", "OUTLINE", color)
                 buttonFonts[state] = font
@@ -196,26 +173,18 @@ function Style.Button(button)
     elseif button.GetFontString then
         Style.Font(button:GetFontString(), "button", "OUTLINE", Color.text)
     end
-    -- Keep the panel template's rim and hover while replacing the red fill.
     for _, key in ipairs({"Left", "Middle", "Right"}) do
         local piece = button[key]
-        if piece and type(piece) ~= "function" then
-            piece:SetVertexColor(.84, .72, .57)
-            piece:SetDesaturated(true)
-        end
+        if piece and type(piece) ~= "function" then piece:SetAlpha(0) end
     end
-    if hasBarAtlas() and button.SetNormalAtlas and button.SetPushedAtlas and button.SetDisabledAtlas then
-        button:SetNormalAtlas(NAMEPLATE_BAR)
-        button:SetPushedAtlas(NAMEPLATE_BAR)
-        button:SetDisabledAtlas(NAMEPLATE_BAR)
-    else
-        button:SetNormalTexture(CLASSIC_BAR)
-        button:SetPushedTexture(CLASSIC_BAR)
-        button:SetDisabledTexture(CLASSIC_BAR)
+    if button.SetNormalTexture and button.SetDisabledTexture and button.SetPushedTexture then
+        button:SetNormalTexture(Style.WHITE)
+        button:SetPushedTexture(Style.WHITE)
+        button:SetDisabledTexture(Style.WHITE)
+        nameplateFill(button, button:GetNormalTexture(), unpack(Color.button, 1, 3))
+        nameplateFill(button, button:GetPushedTexture(), .16, .27, .27)
+        nameplateFill(button, button:GetDisabledTexture(), .08, .12, .13)
     end
-    nameplateFill(button, button:GetNormalTexture(), unpack(Color.button, 1, 3))
-    nameplateFill(button, button:GetPushedTexture(), .23, .17, .11)
-    nameplateFill(button, button:GetDisabledTexture(), .19, .18, .17)
     -- Longer translations: shrink the label until it fits inside the button instead of overflowing.
     function button:NRFFitLabel()
         local label = self.GetFontString and self:GetFontString()
@@ -249,7 +218,7 @@ function Style.Close(button)
         local texture = button[method] and button[method](button)
         if texture and type(texture) ~= "function" then
             texture:SetDesaturated(true)
-            texture:SetVertexColor(.84, .72, .57)
+            texture:SetVertexColor(unpack(Color.muted, 1, 3))
         end
     end
     return button
@@ -294,14 +263,14 @@ function Style.EditBox(box)
         local piece = box[key]
         if piece and type(piece) ~= "function" then
             piece:SetDesaturated(true)
-            piece:SetVertexColor(.84, .72, .57)
+            piece:SetVertexColor(unpack(Color.muted, 1, 3))
         end
     end
     return box
 end
 
 local tooltip
-local tooltipName = addonName .. "BuddyDesignTooltip"
+local tooltipName = addonName .. component .. "DesignTooltip"
 
 function Style.Tooltip(owner, anchor)
     if not tooltip then
@@ -327,4 +296,9 @@ end
 function Style.HideTooltip(owner)
     if tooltip and tooltip:GetOwner() == owner then tooltip:Hide() end
 end
+return Style
+end
+
+Project.Register("Forever", "NRF", function(addonName, ns)
+    ns.Style = Project.CreateForeverStyle(addonName, "Buddy")
 end)

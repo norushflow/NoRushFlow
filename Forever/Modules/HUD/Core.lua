@@ -205,6 +205,10 @@ function UI.Start()
     UI.CreateLayout()
     UI.ApplyLayout()
     UI.started = true
+    if UI.StartVisibility then UI.StartVisibility() end
+    if UI.StartChat then UI.StartChat() end
+    if UI.StartEdges then UI.StartEdges() end
+    if UI.StartGuide then UI.StartGuide() end
     watchQuestDialog(QuestFrame)
     watchQuestDialog(GossipFrame)
     if type(UpdateUIPanelPositions) == "function" then
@@ -257,10 +261,27 @@ function UI.RunSetup(onComplete)
 end
 
 SlashCmdList.NRFUI = function(message)
+    if UI.RevealChat then UI.RevealChat() end
     local command = (message or ""):lower():match("^%s*(.-)%s*$")
     if InCombatLockdown() then UI.Message(L["Bitte nach dem Kampf erneut versuchen."]); return end
     if command == "restore" then
         if UI.ActionStorage then UI.ActionStorage.RestoreCharacter(true) end
+    elseif command == "ruhe an" or command == "ruhe aus" or command == "quiet on" or command == "quiet off" then
+        if UI.SetQuietMode then
+            UI.SetQuietMode(command == "ruhe an" or command == "quiet on")
+            UI.Message("/nrf ui " .. command)
+        end
+    elseif command == "zygor an" or command == "zygor aus" or command == "zygor on" or command == "zygor off" then
+        if UI.SetGuideMode then
+            UI.SetGuideMode(command == "zygor an" or command == "zygor on")
+            UI.Message("/nrf ui " .. command)
+        end
+    elseif command == "quests" and UI.ToggleQuests then
+        UI.ToggleQuests()
+    elseif command == "flow" and UI.GuideStatus then
+        UI.Message(UI.GuideStatus()..(UI.RestStatus and "  ·  "..UI.RestStatus() or ""))
+    elseif command == "zygor" and UI.ToggleGuide then
+        UI.ToggleGuide()
     elseif command == "layoutstatus" then
         if type(UI.PrintEditLayoutStatus) == "function" then
             UI.PrintEditLayoutStatus()
@@ -280,16 +301,12 @@ SlashCmdList.NRFUI = function(message)
         ReloadUI()
     elseif not UI.started then
         UI.Message(L["Deaktiviert. Mit /nrf setup einschalten."])
-    elseif command == "" then
-        UI.Message(L["/nrf ui reset · restore · groupframes off/on · raidtest 20 · raidtest off · blizzard · off · on · layoutstatus. Aktionsleisten verwaltet die Blizzard-UI."])
     elseif command == "groupframes off" or command == "groupframes on" then
         local enabled = command == "groupframes on"
         if (uiDB.groupFrames ~= false) ~= enabled then
             uiDB.groupFrames = enabled
             ReloadUI()
         end
-    elseif command == "" then
-        UI.Message(L["/nrf ui reset · restore · groupframes off/on · raidtest 20 · raidtest off · blizzard · off · on · layoutstatus. Aktionsleisten verwaltet die Blizzard-UI."])
     elseif command == "raidtest" or command:match("^raidtest%s") then
         UI.RaidTest(command:match("^raidtest%s*(.*)$"))
     elseif command == "reset" then
@@ -297,6 +314,8 @@ SlashCmdList.NRFUI = function(message)
         UI.ApplyLayout()
     else
         UI.Message(L["/nrf ui reset · restore · groupframes off/on · raidtest 20 · raidtest off · blizzard · off · on · layoutstatus. Aktionsleisten verwaltet die Blizzard-UI."])
+        UI.Message(GetLocale() == "deDE" and "/nrf ui ruhe an|aus · /nrf ui zygor [an|aus]"
+            or "/nrf ui quiet on|off · /nrf ui zygor [on|off]")
     end
 end
 end)

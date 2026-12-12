@@ -74,8 +74,14 @@ local env = setmetatable({
     ContainerFrameCombinedBags = stub(),
 }, {__index = _G})
 env._G = env
-local chunk = setfenv and setfenv(assert(loadfile("Retail/Modules/Bags.lua")), env) or assert(loadfile("Retail/Modules/Bags.lua", "t", env))
+local function load(path)
+    return setfenv and setfenv(assert(loadfile(path)), env) or assert(loadfile(path, "t", env))
+end
+-- NRF_BAGS_FOREVER=1: the Forever adapter (same window, Forever look).
+local forever = os.getenv("NRF_BAGS_FOREVER")
 local nrf = {}
+load("Shared/Modules/Bags.lua")("NoRushFlow", nrf)
+local chunk = load(forever and "Forever/Modules/Bags.lua" or "Retail/Modules/Bags.lua")
 assert(loadfile("Shared/Modules/NRFBagStore.lua"))("NoRushFlow", nrf)
 assert(loadfile("Shared/Modules/NRFBagLayout.lua"))("NoRushFlow", nrf)
 local loader
@@ -84,6 +90,14 @@ chunk("NoRushFlow", nrf)
 local UI = {Style = {Button = function() end, Panel = function() end, Close = function() end, Color = setmetatable({}, {__index = function() return {1, 1, 1, 1} end})},
     Text = function() return stub() end, Foreign = function(f, fn) return pcall(fn, f) end, Message = function(m) if os.getenv("NRF_BAGS_DEBUG") then print(m) end end}
 local config = {account = {}}
+local drawn = {}
+if forever then
+    UI.Style.Window = function() drawn.window = true end
+    UI.Style.Divider = function() drawn.divider = true return stub() end
+    UI.Style.Font = function() end
+    env.CreateFont = function() return stub() end
+    env.ContainerFrame2 = stub({GetID = function() return -1 end, SetAlpha = function() drawn.keyringHidden = true end})
+end
 -- NRF_BAGS_PRESET=1: the same walk-through with the Aurora Kompakt look (cut-corner window, octagon slots).
 if os.getenv("NRF_BAGS_PRESET") then
     local color = {.5, .5, .5, 1}
@@ -359,5 +373,10 @@ loader("NoRushFlow", UI, {account = {}})
 assert(not hooks.ToggleAllBags, "dormant next to Baganator")
 if os.getenv("NRF_BAGS_FAIL_SKIN") then
     assert(type(nrf.bagSkinErrors) == "table" and #nrf.bagSkinErrors >= 3, "skin errors are recorded, not raised")
+end
+if forever then
+    assert(drawn.window and drawn.divider, "Forever look drawn")
+    assert(not drawn.keyringHidden, "the key ring stays visible")
+    assert(#nrf.bagSkinErrors == 0, tostring(nrf.bagSkinErrors[1]))
 end
 print("test_bags_window: ok")

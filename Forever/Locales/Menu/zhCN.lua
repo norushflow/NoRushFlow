@@ -210,4 +210,6 @@ L["keine Vorlage"] = "无模板"
 L["ungültige Kennung"] = "无效的标识符"
 L["Änderungen automatisch gespeichert"] = "更改已自动保存"
 L["Übersicht"] = "概览"
+addon.L["Eigenes Taschenfenster verwenden (nach /reload)"] = "使用 NoRushFlow 自带的背包窗口(/reload 后生效)"
+addon.L["Minimap-Knopfleiste (nach /reload)"] = "小地图按钮栏(/reload 后生效)"
 end)

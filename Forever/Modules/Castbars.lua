@@ -4,55 +4,57 @@ local _, UI = ...
 local Style = UI.Style
 -- Do not instantiate Blizzard's CastingBarMixin in addon execution: it branches
 -- on restricted interruptibility/timestamps. Native duration widgets handle time.
--- Forever look like the XP bar and the campfire button: dark brown well, bronze rim, gold fill with a warm
--- amber start, green for channels, ember for empowered casts and a thin light spark.
-local GOLD, AMBER, EMBER, RIM = {1, .82, .44}, {.93, .58, .34}, {.93, .50, .30}, {.80, .60, .32}
-local CHANNEL = {.51, .84, .44}
-local function paint(fill, color, from)
-    fill:SetStatusBarColor(color[1], color[2], color[3], 1)
-    local texture = fill:GetStatusBarTexture()
-    if texture and texture.SetGradient and CreateColor then
-        local start = from or color
-        texture:SetGradient("HORIZONTAL", CreateColor(start[1], start[2], start[3], 1), CreateColor(color[1], color[2], color[3], 1))
+local Color = Style.Color
+local function showTime(frame)
+    -- Secret remaining times may go straight to a font string, never into Lua arithmetic.
+    frame.timeText:SetFormattedText("%.1f s", frame.duration:GetRemainingDuration())
+end
+local function tick(frame, elapsed)
+    frame.elapsed = frame.elapsed + elapsed
+    if frame.elapsed < .1 then return end
+    frame.elapsed = 0
+    if not pcall(showTime, frame) then
+        frame.timeText:SetText("")
+        frame:SetScript("OnUpdate", nil)
     end
 end
-function UI.CreateCastBar(parent, unit, width, height)
-    height = height or 18
+function UI.CreateCastBar(parent, unit, width, height, managed)
+    local own = unit == "player"
+    local track = own and 5 or 4
+    local font = own and 15 or 13
     local frame = CreateFrame("Frame", nil, parent)
-    frame:SetSize(width, height)
-    Style.Panel(frame)
+    frame:SetSize(width, math.max(height or 0, own and 27 or 23))
     frame.unit = unit
     frame.fill = CreateFrame("StatusBar", nil, frame)
-    frame.fill:SetPoint("TOPLEFT", 2, -2)
-    frame.fill:SetPoint("BOTTOMRIGHT", -2, 2)
-    frame.fill:SetStatusBarTexture(Style.WHITE)
-    frame.background:SetColorTexture(.048, .035, .024, .94)
-    frame:SetBackdropBorderColor(RIM[1], RIM[2], RIM[3], .95)
-    paint(frame.fill, GOLD, AMBER)
-    local sheen = frame.fill:CreateTexture(nil, "OVERLAY")
-    sheen:SetPoint("TOPLEFT")
-    sheen:SetPoint("TOPRIGHT")
-    sheen:SetHeight(1)
-    sheen:SetColorTexture(1, 1, 1, .14)
+    frame.fill:SetPoint("BOTTOMLEFT")
+    frame.fill:SetPoint("BOTTOMRIGHT")
+    frame.fill:SetHeight(track)
+    UI.StyleStatusBar(frame.fill)
     frame.spark = frame.fill:CreateTexture(nil, "OVERLAY", nil, 2)
-    frame.spark:SetColorTexture(1, .95, .80, .9)
-    frame.spark:SetSize(2, height)
+    frame.spark:SetColorTexture(unpack(Color.text))
+    frame.spark:SetSize(2, track + 4)
     frame.spark:SetPoint("CENTER", frame.fill:GetStatusBarTexture(), "RIGHT", 0, 0)
-    local overlay = CreateFrame("Frame", nil, frame)
-    overlay:SetAllPoints(frame)
-    overlay:SetFrameLevel(frame.fill:GetFrameLevel()+1)
-    frame.label = UI.Text(overlay, "small", "CENTER", nil, 0, 0, {1, 1, 1, 1}, "OUTLINE")
-    frame.label:SetWidth(width-10)
+    frame.label = UI.Text(frame, font, "TOPLEFT", nil, 0, 0, Color.text)
+    frame.label:SetWidth(width - 62)
     frame.label:SetWordWrap(false)
+    frame.label:SetJustifyH("LEFT")
+    frame.timeText = UI.Text(frame, font, "TOPRIGHT", nil, 0, 0, Color.text)
     local function refresh()
-        local name, _, _, _, _, _, _, _, _, castBarID = UnitCastingInfo(unit)
+        frame:SetScript("OnUpdate", nil)
+        frame.duration = nil
+        frame.timeText:SetText("")
+        local unit = frame.unit
+        local name, _, _, _, _, _, _, locked, _, castBarID = UnitCastingInfo(unit)
         local channel, empowered = false, false
         if not UI.Public(castBarID) then frame:Hide(); return end
         if not castBarID then
-            local channelName, _, _, _, _, _, _, _, isEmpowered, _, channelID = UnitChannelInfo(unit)
+            local channelName, _, _, _, _, _, channelLocked, _, isEmpowered, _, channelID = UnitChannelInfo(unit)
             if not UI.Public(channelID) or not channelID then frame:Hide(); return end
+            locked = channelLocked
             name, channel, empowered = channelName, true, UI.Public(isEmpowered) and isEmpowered
         end
+        -- Preserve native shield and alerts for uninterruptible or restricted casts.
+        if managed and (not UI.Public(locked) or locked) then frame:Hide(); return end
         local duration
         if channel then duration = UnitChannelDuration(unit)
         else duration = UnitCastingDuration(unit) end
@@ -61,12 +63,19 @@ function UI.CreateCastBar(parent, unit, width, height)
         -- A duration may itself be secret. Forward it without a boolean test.
         frame.fill:SetTimerDuration(duration, Enum.StatusBarInterpolation.Immediate,
             channel and not empowered and Enum.StatusBarTimerDirection.RemainingTime or Enum.StatusBarTimerDirection.ElapsedTime)
-        if channel and empowered then paint(frame.fill, EMBER, AMBER)
-        elseif channel then paint(frame.fill, CHANNEL)
-        else paint(frame.fill, GOLD, AMBER) end
+        local color = channel and (empowered and Color.danger or Color.success) or Color.gold
+        frame.fill:SetStatusBarColor(unpack(color))
         frame.label:SetText(name)
+        if UI.Public(duration) then
+            frame.duration = duration
+            frame.elapsed = 0
+            if pcall(showTime, frame) then frame:SetScript("OnUpdate", tick) end
+        end
         frame:Show()
     end
+    frame.Refresh = refresh
+    -- Recycled nameplates share one listener and change unit on each attach.
+    if managed then frame:Hide(); return frame end
     for _, event in ipairs({"UNIT_SPELLCAST_START", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_INTERRUPTED", "UNIT_SPELLCAST_DELAYED", "UNIT_SPELLCAST_CHANNEL_START", "UNIT_SPELLCAST_CHANNEL_STOP", "UNIT_SPELLCAST_CHANNEL_UPDATE", "UNIT_SPELLCAST_EMPOWER_START", "UNIT_SPELLCAST_EMPOWER_STOP", "UNIT_SPELLCAST_EMPOWER_UPDATE"}) do
         frame:RegisterUnitEvent(event, unit)
     end
@@ -75,7 +84,6 @@ function UI.CreateCastBar(parent, unit, width, height)
     if unit == "focus" then frame:RegisterEvent("PLAYER_FOCUS_CHANGED") end
     if unit:match("^boss") then frame:RegisterEvent("INSTANCE_ENCOUNTER_ENGAGE_UNIT") end
     frame:SetScript("OnEvent", refresh)
-    frame.Refresh = refresh
     refresh()
     return frame
 end

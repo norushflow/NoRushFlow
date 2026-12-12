@@ -92,6 +92,33 @@ function NRF.BuildUIOptions(parent)
         build(index, entry, width, x)
         x = x + width + 4
     end
+    -- Own bag window switch, both clients; returns whether the label needs two lines.
+    local function bagWindowCheck(y)
+        -- Own bag window (module Bags.lua): auto = on unless Baganator or Syndicator is loaded.
+        config.account.bags = type(config.account.bags) == "table" and config.account.bags or {}
+        local bagDB = config.account.bags
+        local window = CreateFrame("CheckButton", nil, section, "UICheckButtonTemplate")
+        style.Check(window)
+        window:SetSize(28, 28)
+        window:SetPoint("TOPLEFT", -3, y)
+        local function other()
+            local check = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
+            return check and (check("Baganator") or check("Syndicator"))
+        end
+        window:SetChecked(bagDB.enabled == true or (bagDB.enabled == nil and not other()))
+        window:SetScript("OnClick", function(self)
+            bagDB.enabled = self:GetChecked() and true or false
+        end)
+        local windowLabel = style.Text(section, "body")
+        windowLabel:SetPoint("LEFT", window, "RIGHT", 6, 0)
+        windowLabel:SetText(L["Eigenes Taschenfenster verwenden (nach /reload)"])
+        if windowLabel.SetWidth then
+            windowLabel:SetWidth(346 - 40)
+            windowLabel:SetJustifyH("LEFT")
+            windowLabel:SetWordWrap(true)
+        end
+        return windowLabel.GetStringHeight and (windowLabel:GetStringHeight() or 0) > 20
+    end
     -- Only Retail keeps one Edit Mode layout per specialization.
     if Project.client == "Retail" then
         local keep = CreateFrame("CheckButton", nil, section, "UICheckButtonTemplate")
@@ -131,32 +158,36 @@ function NRF.BuildUIOptions(parent)
             bagsLabel:SetWordWrap(true)
         end
         local bagsWrapped = bagsLabel.GetStringHeight and (bagsLabel:GetStringHeight() or 0) > 20
-        -- Own bag window (module Bags.lua): auto = on unless Baganator or Syndicator is loaded.
-        local bagWindowY = bagY - (bagsWrapped and 44 or 28)
-        config.account.bags = type(config.account.bags) == "table" and config.account.bags or {}
-        local bagDB = config.account.bags
-        local window = CreateFrame("CheckButton", nil, section, "UICheckButtonTemplate")
-        style.Check(window)
-        window:SetSize(28, 28)
-        window:SetPoint("TOPLEFT", -3, bagWindowY)
-        local function other()
-            local check = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
-            return check and (check("Baganator") or check("Syndicator"))
-        end
-        window:SetChecked(bagDB.enabled == true or (bagDB.enabled == nil and not other()))
-        window:SetScript("OnClick", function(self)
-            bagDB.enabled = self:GetChecked() and true or false
-        end)
-        local windowLabel = style.Text(section, "body")
-        windowLabel:SetPoint("LEFT", window, "RIGHT", 6, 0)
-        windowLabel:SetText(L["Eigenes Taschenfenster verwenden (nach /reload)"])
-        if windowLabel.SetWidth then
-            windowLabel:SetWidth(346 - 40)
-            windowLabel:SetJustifyH("LEFT")
-            windowLabel:SetWordWrap(true)
-        end
-        local windowWrapped = windowLabel.GetStringHeight and (windowLabel:GetStringHeight() or 0) > 20
+        local windowWrapped = bagWindowCheck(bagY - (bagsWrapped and 44 or 28))
         local height = (wrapped and 124 or 108) + (bagsWrapped and 44 or 28) + (windowWrapped and 44 or 28)
+        section:SetHeight(height)
+        section.extraHeight = height - 78
+    else
+        local wrapped = bagWindowCheck(-80)
+        local y = -80 - (wrapped and 44 or 28)
+        local strip = CreateFrame("CheckButton", nil, section, "UICheckButtonTemplate")
+        style.Check(strip)
+        strip:SetSize(28, 28)
+        strip:SetPoint("TOPLEFT", -3, y)
+        strip:SetChecked(uiDB.minimapBar ~= false)
+        strip:SetScript("OnClick", function(self)
+            uiDB.minimapBar = self:GetChecked() and true or false
+        end)
+        local stripLabel = style.Text(section, "body")
+        stripLabel:SetPoint("LEFT", strip, "RIGHT", 6, 0)
+        stripLabel:SetText(L["Minimap-Knopfleiste (nach /reload)"])
+        if stripLabel.SetWidth then
+            stripLabel:SetWidth(346 - 40)
+            stripLabel:SetJustifyH("LEFT")
+            stripLabel:SetWordWrap(true)
+        end
+        local stripWrapped = stripLabel.GetStringHeight and (stripLabel:GetStringHeight() or 0) > 20
+        local height = -y + (stripWrapped and 44 or 28)
+        if Project.client == "Forever" and Project.BuildForeverFramePicker then
+            section.framePicker = Project.BuildForeverFramePicker(section,style,346)
+            section.framePicker:SetPoint("TOPLEFT",0,-height-8)
+            height = height + 76
+        end
         section:SetHeight(height)
         section.extraHeight = height - 78
     end

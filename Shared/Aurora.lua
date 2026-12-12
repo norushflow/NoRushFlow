@@ -564,6 +564,7 @@ end
 -- and white. Wraps any Forever base style and keeps its spacing and helpers. Used by Forever only.
 local native = {}
 function NRF.NativeMenu(base)
+    if base.forever then return base end -- NoRushFlow Forever supplies its own full menu style.
     if native[base] then return native[base] end
     local gold, white, grey = {1, .82, 0, 1}, {1, 1, 1, 1}, {.5, .5, .5, 1}
     local fonts = {title = "GameFontNormalLarge", heading = "GameFontNormal", body = "GameFontHighlight",

@@ -86,38 +86,104 @@ function UI.WatchEditMode()
     end)
 end
 
--- Tint only native normal borders; icons, cooldowns and state highlights stay intact.
+-- The button, shortcut, highlight, cooldown and range feedback stay native.
+-- A single inset and 1-unit outline replace the embossed slot artwork.
+local styled = setmetatable({}, {__mode="k"})
+local function quietArt(region)
+    if region:IsObjectType("Texture") then region:SetAlpha(.04) end
+end
+local function styleSlot(button)
+    local icon = button.icon or button.Icon
+    if not icon then return end
+    if not styled[button] then
+        local bg = button:CreateTexture(nil, "BACKGROUND", nil, -7)
+        bg:SetAllPoints()
+        bg:SetColorTexture(.025, .055, .065, .42)
+        Style.Border(button, {.39,.44,.42,.46}, "OVERLAY", -2)
+        styled[button] = true
+    end
+    local normal = button:GetNormalTexture()
+    if normal ~= icon then UI.Foreign(normal, quietArt) end
+    if button.SlotArt ~= icon then UI.Foreign(button.SlotArt, quietArt) end
+    if button.SlotBackground ~= icon then UI.Foreign(button.SlotBackground, quietArt) end
+end
+
+-- Edit Mode scales the 7-slot row independently of UIParent. Measure the
+-- centered row so the 20-unit gaps on either side survive wider native slots.
+local function rowWidth(first)
+    local last = _G.ActionButton7
+    if not last or last:IsForbidden() or not first:IsShown() or not last:IsShown() then return end
+    local left, right = first:GetLeft(), last:GetRight()
+    if not UI.Public(left) or not UI.Public(right) or not left or not right then return end
+    left = left * first:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    right = right * last:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    local width = right-left
+    if math.abs(left+right-UIParent:GetWidth()) <= 12 and width >= 264 and width <= 410 then
+        return width
+    end
+end
+
 function UI.StyleActionBars()
     if InCombatLockdown() then return end
+    if UI.combatAnchor and not uiDB.positions.combatOrigin then
+        local ok, width = UI.Foreign(_G.ActionButton1, rowWidth)
+        UI.combatAnchor:SetWidth(ok and width or 264)
+    end
     for _, prefix in ipairs({"ActionButton", "MultiBarBottomLeftButton", "MultiBarBottomRightButton",
         "MultiBarRightButton", "MultiBarLeftButton", "MultiBar5Button", "MultiBar6Button",
         "MultiBar7Button", "PetActionButton", "StanceButton"}) do
-        for index=1,12 do
-            UI.Foreign(_G[prefix..index], function(button)
-                local texture = button:GetNormalTexture()
-                UI.Foreign(texture, function(border) border:SetVertexColor(unpack(Color.border, 1, 3)) end)
-            end)
-        end
+        for index=1,12 do UI.Foreign(_G[prefix..index], styleSlot) end
     end
+end
+
+-- Keep goal buttons, counters, collapse state and tracker placement native.
+-- Use only the header artwork for the quiet top-left edge.
+local trackerRules = setmetatable({}, {__mode="k"})
+local function trackerHeader(head)
+    if head:IsProtected() then return end
+    UI.Foreign(head.Text, function(text) text:SetTextColor(unpack(Color.gold)) end)
+    UI.Foreign(head.Background, function(bg) bg:SetAlpha(.14) end)
+    if not trackerRules[head] then
+        local rule = Style.Divider(head, Color.border)
+        rule:SetPoint("BOTTOMLEFT", head, "BOTTOMLEFT", 0, 0)
+        rule:SetPoint("BOTTOMRIGHT", head, "BOTTOMRIGHT", 0, 0)
+        trackerRules[head] = rule
+    end
+end
+
+local function styleEdges()
+    UI.Foreign(_G.ObjectiveTrackerFrame, function(tracker)
+        UI.Foreign(tracker.Header, trackerHeader)
+        for _, module in pairs(tracker.modules or {}) do
+            if type(module) == "table" then UI.Foreign(module.Header, trackerHeader) end
+        end
+    end)
+    UI.Foreign(_G.MinimapCluster, function(cluster)
+        UI.Foreign(cluster.ZoneTextButton, function(button)
+            UI.Foreign(button.Text or _G.MinimapZoneText, function(zone)
+                Style.Font(zone, 15, "OUTLINE", Color.text)
+            end)
+        end)
+    end)
 end
 
 function UI.CreateLayout()
     UI.InstallTooltips()
     UI.footer = UI.Panel(UIParent,1,38)
-    UI.footer:SetBackdropColor(0, 0, 0, .5)
+    UI.footer:SetBackdropColor(unpack(Color.transparent))
     UI.footer:SetBackdropBorderColor(unpack(Color.transparent))
     UI.footer:SetPoint("BOTTOMLEFT")
     UI.footer:SetPoint("BOTTOMRIGHT")
     UI.footer:SetFrameStrata("BACKGROUND")
     UI.clockButton = CreateFrame("Button", nil, UI.footer)
-    UI.clockButton:SetSize(100, 38)
+    UI.clockButton:SetSize(72, 28)
     UI.clockButton:SetPoint("CENTER", UI.footer, "CENTER", 0, 0)
     UI.clockButton:SetFrameStrata("MEDIUM")
     UI.clockButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     UI.clockButton:SetScript("OnClick", UI.ClickFooterClock)
     UI.clockButton:SetHighlightTexture(Style.WHITE, "ADD")
     UI.clockButton:GetHighlightTexture():SetVertexColor(unpack(Color.highlight))
-    UI.clock = UI.Text(UI.clockButton, 26, "CENTER", nil, 0, 0, Color.gold)
+    UI.clock = UI.Text(UI.clockButton, 16, "CENTER", nil, 0, 0, Color.text)
     local lastMinute
     -- The minute is the smallest unit shown: check once per second but only
     -- rewrite the text when it actually changes, so the clock never lags.
@@ -156,6 +222,7 @@ end
 function UI.ApplyLayout()
     if InCombatLockdown() then return end
     UI.StyleActionBars()
+    styleEdges()
     UI.WatchEditMode()
     if not UI.nativeMaskPending then UI.MaskNativeGroupFrames() end
     UI.PositionUnits()

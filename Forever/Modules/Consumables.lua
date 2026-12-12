@@ -393,6 +393,7 @@ function NRF.LoadConsumables()
             end)
             bars[1] = makeBar("food", L["Essen und Trinken"], -250)
             bars[2] = makeBar("usable", L["Verbrauchsgüter"], 15)
+            Project.foreverConsumableBars = bars
             ready = true
         end
         if event == "BAG_UPDATE_COOLDOWN" or event == "SPELL_UPDATE_COOLDOWN" then

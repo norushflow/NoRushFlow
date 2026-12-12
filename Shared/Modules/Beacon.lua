@@ -8,19 +8,26 @@ local de = GetLocale() == "deDE"
 local function tr(german, english) return de and german or Project.Inline(german, english) end
 
 Project.Register("Both", "NRF", function(...)
-local _, NRF = ...
+local _, NRF, config = ...
 local Beacon = {}
 NRF.Beacon = Beacon
+local forever = Project.client == "Forever"
+local ui = config and config.account and config.account.ui or {}
 
 local MEDIA = "Interface\\AddOns\\" .. addonName .. "\\Shared\\Media\\"
 local FONT = Project.PresetFontFile or (MEDIA .. "Inter-SemiBold.ttf")
 local THEMES = {auto = true, aurora = true, dark = true, gold = true, forever = true}
--- Forever look: the Forever HUD and Blizzard menus there. Gold light, bronze rim, warm dark brown,
--- Blizzard's own font. Same keys as the Aurora colours.
+-- Preserve the explicitly selected classic Forever look, including on Retail.
 local FOREVER = {
     mint = {1, .82, .44, 1}, frost = {1, .93, .72, 1}, ember = {.93, .58, .34, 1}, amber = {1, .82, .44, 1},
     rimBright = {.80, .60, .32, 1}, night = {.048, .035, .024, .96}, ink = {1, .96, .86, 1},
     muted = {.78, .72, .60, 1},
+}
+local FLOW = {
+    mint = {146/255, 224/255, 195/255, 1}, frost = {250/255, 246/255, 233/255, 1},
+    ember = {248/255, 136/255, 114/255, 1}, amber = {1, 218/255, 139/255, 1},
+    rimBright = {146/255, 224/255, 195/255, 1}, night = {13/255, 23/255, 26/255, .97},
+    ink = {250/255, 246/255, 233/255, 1}, muted = {192/255, 203/255, 200/255, 1},
 }
 local PULSE_TIME, TEXT_INTERVAL, FOCUS_RADIUS = 2.2, .1, 160
 local STATE = Enum and Enum.NavigationState or {}
@@ -32,10 +39,10 @@ local function available() return type(C_Navigation) == "table" and type(C_Navig
 -- Values the game hides from addons (Retail "secret values") are never compared or shown.
 local function public(value) return not (issecretvalue and issecretvalue(value)) end
 local function call(object, method, ...)
-    local fn = type(object) == "table" and object[method]
-    if type(fn) ~= "function" then return end
+    local fn = public(object) and type(object) == "table" and object[method]
+    if not public(fn) or type(fn) ~= "function" then return end
     local ok, a, b, c = pcall(fn, ...)
-    if ok then return a, b, c end
+    if ok and public(a) and public(b) and public(c) then return a, b, c end
 end
 
 -- Settings --------------------------------------------------------------------------------------
@@ -51,7 +58,7 @@ local function settings()
     return db
 end
 
--- "auto" follows the menu variant chosen in the setup; Forever menus have none and use Aurora.
+-- "auto" follows the current client's default UI.
 function Beacon.ThemeName()
     local name = settings().theme
     if name == "auto" then
@@ -83,31 +90,68 @@ end
 -- twice, so a quest the player tracks by hand stays tracked until Zygor moves to its next step.
 local zygor = {hooked = false}
 
+-- false means there is no pin. nil means its state is unknown, so do not replace or clear it.
+local function userPoint()
+    if not (C_Map and C_Map.GetUserWaypoint) then return end
+    local ok, point = pcall(C_Map.GetUserWaypoint)
+    if not ok or not public(point) then return end
+    if point == nil then return false end
+    if type(point) ~= "table" or not public(point.uiMapID) or not public(point.position) then return end
+    local pos = point.position
+    if type(point.uiMapID) ~= "number" or not pos then return end
+    local x, y = pos.x, pos.y
+    if not public(x) or not public(y) then return end
+    if x == nil and pos.GetXY then
+        ok, x, y = pcall(pos.GetXY, pos)
+        if not ok or not public(x) or not public(y) then return end
+    end
+    if type(x) == "number" and type(y) == "number" then return point.uiMapID, x, y end
+end
+
+local function matches(map, x, y, other, px, py)
+    -- UiMapPoint can round normalized coordinates to a single-precision float.
+    local epsilon = forever and 1e-7 or 1e-4
+    return map == other and math.abs(px - x) < epsilon and math.abs(py - y) < epsilon
+end
+
 local function samePoint(map, x, y)
-    if not (C_Map and C_Map.GetUserWaypoint) then return false end
-    local point = call(C_Map, "GetUserWaypoint")
-    if type(point) ~= "table" or point.uiMapID ~= map or not point.position then return false end
-    local px, py = point.position.x, point.position.y
-    if px == nil and point.position.GetXY then px, py = point.position:GetXY() end
-    return type(px) == "number" and math.abs(px - x) < 1e-4 and math.abs(py - y) < 1e-4
+    return matches(map, x, y, userPoint())
+end
+
+local function mayPlacePin()
+    if not forever then return true end
+    local map, x, y = userPoint()
+    local pin = zygor.pin
+    return map == false or (pin and matches(pin[1], pin[2], pin[3], map, x, y))
+end
+
+local function coordinates(waypoint)
+    if not public(waypoint) or type(waypoint) ~= "table" then return end
+    if not public(waypoint.m) or not public(waypoint.x) or not public(waypoint.y) then return end
+    local map, x, y = tonumber(waypoint.m), tonumber(waypoint.x), tonumber(waypoint.y)
+    if map and x and y and (not forever or (map > 0 and x >= 0 and x <= 1 and y >= 0 and y <= 1)) then
+        return map, x, y
+    end
 end
 
 function Beacon.ZygorStep(waypoint)
-    if not (settings().enabled and db.zygor) or type(waypoint) ~= "table" then return end
-    local map, x, y = tonumber(waypoint.m), tonumber(waypoint.x), tonumber(waypoint.y)
-    if not (map and x and y) then return end
+    if not (settings().enabled and db.zygor) then return end
+    local map, x, y = coordinates(waypoint)
+    if not map then return end
     local key = map .. ":" .. x .. ":" .. y
-    zygor.title = type(waypoint.title) == "string" and waypoint.title ~= "" and waypoint.title or nil
+    local title = waypoint.title
+    zygor.title = public(title) and type(title) == "string" and title ~= "" and title or nil
     zygor.map, zygor.x, zygor.y = map, x, y
     if key == zygor.key then return end
     zygor.key = key
     local profile = type(ZGV) == "table" and type(ZGV.db) == "table" and ZGV.db.profile
     if type(profile) == "table" and profile.hijack_builtin_waypoint then return end -- Zygor sets it itself
+    if not mayPlacePin() then return end
     if not (C_Map and C_Map.SetUserWaypoint and C_SuperTrack and UiMapPoint) then return end
     if C_Map.CanSetUserWaypointOnMap and not call(C_Map, "CanSetUserWaypointOnMap", map) then return end
     local point = call(UiMapPoint, "CreateFromCoordinates", map, x, y)
     if not point then return end
-    call(C_Map, "SetUserWaypoint", point)
+    if not pcall(C_Map.SetUserWaypoint, point) or (forever and not samePoint(map, x, y)) then return end
     call(C_SuperTrack, "SetSuperTrackedUserWaypoint", true)
     zygor.pin = {map, x, y}
 end
@@ -119,19 +163,58 @@ function Beacon.ZygorCleared()
     if pin and samePoint(pin[1], pin[2], pin[3]) then call(C_Map, "ClearUserWaypoint") end
 end
 
+-- The 1.6 container is a secure state handler. Its plain Lua child reference points to
+-- the directional graphic, which hides independently (arrival, loading, travel icons).
+-- Never call visibility APIs on protected frames or use the waypoint as proof of visibility.
+local function visibleWaypoint(pointer)
+    if not public(pointer) or type(pointer) ~= "table" then return end
+    local frame = pointer.ArrowFrame
+    if not public(frame) or type(frame) ~= "table" or call(frame, "IsForbidden", frame) ~= false then return end
+    local graphic = frame.arrow
+    if not public(graphic) or type(graphic) ~= "table" then return end
+    if call(graphic, "IsForbidden", graphic) ~= false or call(graphic, "IsProtected", graphic) ~= false then return end
+    if not call(graphic, "IsVisible", graphic) then return end
+    local alpha = call(graphic, "GetEffectiveAlpha", graphic)
+    if type(alpha) ~= "number" or alpha <= .01 then return end
+    local waypoint = pointer.current_waypoint
+    if public(waypoint) and type(waypoint) == "table" then return waypoint end
+end
+
+local function currentWaypoint(pointer)
+    if forever then return visibleWaypoint(pointer) end
+    local frame = type(pointer) == "table" and pointer.ArrowFrame
+    if type(frame) == "table" then return frame.waypoint end
+end
+
+local function duplicateArrow()
+    if ui.enabled == false or ui.compactGuide == false then return false end
+    if not (db.zygor and zygor.map and zygor.hooked) then return false end
+    if not call(C_SuperTrack, "IsSuperTrackingUserWaypoint") then return false end
+    local pointer = type(ZGV) == "table" and ZGV.Pointer
+    local map, x, y = coordinates(visibleWaypoint(pointer))
+    return map and matches(map, x, y, zygor.map, zygor.x, zygor.y) and samePoint(map, x, y)
+end
+
 local function hookZygor()
     local pointer = type(ZGV) == "table" and ZGV.Pointer
     if zygor.hooked or type(pointer) ~= "table" or type(pointer.ShowArrow) ~= "function" then return end
     zygor.hooked = true
+    if forever and C_Map then
+        -- Even a manual replacement at the exact same coordinates ends our ownership.
+        local function releasePin() zygor.pin = nil end
+        for _, name in ipairs({"SetUserWaypoint", "ClearUserWaypoint"}) do
+            if type(C_Map[name]) == "function" then hooksecurefunc(C_Map, name, releasePin) end
+        end
+    end
     hooksecurefunc(pointer, "ShowArrow", function(_, waypoint)
-        if waypoint then Beacon.ZygorStep(waypoint) end
+        if public(waypoint) and waypoint then Beacon.ZygorStep(waypoint) end
     end)
     if type(pointer.HideArrow) == "function" then
         hooksecurefunc(pointer, "HideArrow", function() Beacon.ZygorCleared() end)
     end
     -- The step that was already showing before the hook.
-    local frame = pointer.ArrowFrame
-    if type(frame) == "table" and frame.waypoint then Beacon.ZygorStep(frame.waypoint) end
+    local waypoint = currentWaypoint(pointer)
+    if waypoint then Beacon.ZygorStep(waypoint) end
 end
 
 -- Destination name: Zygor step, tracked quest or map pin.
@@ -176,11 +259,16 @@ end
 function Beacon.ApplyTheme()
     if not root then return end
     local name = Beacon.ThemeName()
-    local c = name == "forever" and FOREVER or Project.AuroraColors(name)
-    -- Forever uses Blizzard's font like its menus, Aurora the shipped Inter.
+    local flow = forever and db.theme == "auto" and ui.enabled ~= false
+    local c = flow and FLOW or name == "forever" and FOREVER or Project.AuroraColors(name)
     local font = name == "forever" and (GameFontNormal and GameFontNormal:GetFont() or STANDARD_TEXT_FONT) or FONT
+    local locale = GetLocale()
+    if flow and ui.globalFont ~= false and locale ~= "koKR" and locale ~= "zhCN" and locale ~= "zhTW" then
+        font = FONT
+    end
     for _, entry in ipairs({{parts.distance, 12, GameFontNormal}, {parts.title, 11, GameFontNormalSmall}}) do
-        if not (font and entry[1]:SetFont(font, entry[2], "")) and entry[3] then entry[1]:SetFontObject(entry[3]) end
+        local ok, loaded = pcall(entry[1].SetFont, entry[1], font, entry[2], "")
+        if (not ok or loaded == false) and entry[3] then entry[1]:SetFontObject(entry[3]) end
     end
     parts.colors = c
     tint(parts.beam, c.mint, .55)
@@ -198,7 +286,8 @@ function Beacon.ApplyTheme()
     -- The Aurora strip, the project's signature: mint fading through amber into ember.
     gradient(parts.lineLeft, c.mint, c.amber)
     gradient(parts.lineRight, c.amber, {c.ember[1], c.ember[2], c.ember[3], .4})
-    parts.muted = string.format("|cff%02x%02x%02x", c.muted[1] * 255, c.muted[2] * 255, c.muted[3] * 255)
+    parts.muted = string.format("|cff%02x%02x%02x", math.floor(c.muted[1] * 255), math.floor(c.muted[2] * 255),
+        math.floor(c.muted[3] * 255))
 end
 
 local function build()
@@ -269,6 +358,7 @@ end
 -- Update ----------------------------------------------------------------------------------------
 
 local nav, elapsedText, pulse, focus = nil, 0, 0, 0
+local duplicate
 local lastDistance, lastTime, speed = nil, nil, 0
 
 -- Screen offset of the navigation frame from the screen centre, in UIParent units.
@@ -286,9 +376,8 @@ end
 local adoptedPin
 local function adoptPin()
     if not call(C_Map, "HasUserWaypoint") then adoptedPin = nil return end
-    local point = call(C_Map, "GetUserWaypoint")
-    local key = type(point) == "table" and point.position
-        and tostring(point.uiMapID) .. ":" .. tostring(point.position.x) .. ":" .. tostring(point.position.y)
+    local map, x, y = userPoint()
+    local key = map and map .. ":" .. x .. ":" .. y
     if not key or key == adoptedPin then return end
     adoptedPin = key
     if call(C_SuperTrack, "IsSuperTrackingUserWaypoint") then return end
@@ -330,6 +419,13 @@ local function onUpdate(_, delta)
         valid = call(C_Navigation, "HasValidScreenPosition") and true or false
     end
     if not valid then root:SetAlpha(0) return end
+    elapsedText = elapsedText + delta
+    local refresh = elapsedText >= TEXT_INTERVAL
+    if refresh then
+        elapsedText = 0
+        duplicate = forever and duplicateArrow()
+    end
+    if duplicate then root:SetAlpha(0) return end
     local clamped = call(C_Navigation, "WasClampedToScreen") and true or false
     local arrived = state == IN_RANGE
     local occluded = state == OCCLUDED
@@ -361,11 +457,7 @@ local function onUpdate(_, delta)
     parts.title:SetAlpha(focus)
     root:SetAlpha(arrived and .55 or (occluded and .8 or 1))
 
-    elapsedText = elapsedText + delta
-    if elapsedText >= TEXT_INTERVAL then
-        elapsedText = 0
-        updateText(now)
-    end
+    if refresh then updateText(now) end
 end
 
 -- Blizzard's marker sets its own alpha every frame (state, mouse distance), so a single SetAlpha(0)
@@ -405,7 +497,7 @@ function Beacon.Refresh()
     root:ClearAllPoints()
     root:SetPoint("CENTER", nav, "CENTER")
     lastDistance, lastTime, speed, elapsedText = nil, nil, 0, TEXT_INTERVAL
-    root:SetAlpha(1)
+    root:SetAlpha(forever and 0 or 1) -- first update resolves the current arrow before drawing
     root:Show()
     root:SetScript("OnUpdate", onUpdate)
     blizzardPin(db.blizzard == true)
@@ -467,7 +559,7 @@ local function debug()
     end
     show("nav", call(C_Navigation, "GetFrame") ~= nil, "state", call(C_Navigation, "GetTargetState"),
         "pin", call(C_Map, "HasUserWaypoint"), "tracking", call(C_SuperTrack, "IsSuperTrackingUserWaypoint"))
-    if call(C_Map, "HasUserWaypoint") then
+    if call(C_Map, "HasUserWaypoint") and mayPlacePin() then
         local ok, err = pcall(C_SuperTrack.SetSuperTrackedUserWaypoint, true)
         show("track pin", ok and "ok" or err)
         C_Timer.After(.5, function()
@@ -477,23 +569,21 @@ local function debug()
             Beacon.Refresh()
         end)
     end
-    local point = call(C_Map, "GetUserWaypoint")
-    if type(point) == "table" and point.position then
-        show("pin map", point.uiMapID, "x", point.position.x, "y", point.position.y)
-    end
+    local pinMap, pinX, pinY = userPoint()
+    if pinMap then show("pin map", pinMap, "x", pinX, "y", pinY) end
     local pointer = type(ZGV) == "table" and ZGV.Pointer
-    local waypoint = type(pointer) == "table" and type(pointer.ArrowFrame) == "table" and pointer.ArrowFrame.waypoint
-    show("zygor hooked", zygor.hooked, "step", waypoint and waypoint.title, "own pin", zygor.pin and table.concat(zygor.pin, "/"))
-    if type(waypoint) ~= "table" then return end
-    local map, x, y = tonumber(waypoint.m), tonumber(waypoint.x), tonumber(waypoint.y)
-    show("step map", waypoint.m, "x", waypoint.x, "y", waypoint.y,
+    local waypoint = currentWaypoint(pointer)
+    show("zygor hooked", zygor.hooked, "step", zygor.title, "own pin", zygor.pin and table.concat(zygor.pin, "/"))
+    local map, x, y = coordinates(waypoint)
+    if not map then return end
+    show("step map", map, "x", x, "y", y,
         "allowed", map and call(C_Map, "CanSetUserWaypointOnMap", map))
-    if not (map and x and y and UiMapPoint and C_Map and C_Map.SetUserWaypoint) then return end
+    if not (map and x and y and UiMapPoint and C_Map and C_Map.SetUserWaypoint and mayPlacePin()) then return end
     local ok, result = pcall(UiMapPoint.CreateFromCoordinates, map, x, y)
     if not ok then return show("CreateFromCoordinates error", result) end
     local set, err = pcall(C_Map.SetUserWaypoint, result)
     show("SetUserWaypoint", set and "ok" or err, "pin now", call(C_Map, "HasUserWaypoint"))
-    if set then
+    if set and (not forever or samePoint(map, x, y)) then
         call(C_SuperTrack, "SetSuperTrackedUserWaypoint", true)
         zygor.pin, zygor.key = {map, x, y}, map .. ":" .. x .. ":" .. y
         Beacon.Refresh()
@@ -515,8 +605,9 @@ function Beacon.Command(input)
     elseif (command == "zygor" or command == "blizzard") and (value == "on" or value == "off") then
         db[command] = value == "on"
         if command == "zygor" and not db.zygor then Beacon.ZygorCleared() end
-        if command == "zygor" and db.zygor and type(ZGV) == "table" and ZGV.Pointer
-            and ZGV.Pointer.ArrowFrame then Beacon.ZygorStep(ZGV.Pointer.ArrowFrame.waypoint) end
+        if command == "zygor" and db.zygor and type(ZGV) == "table" and ZGV.Pointer then
+            Beacon.ZygorStep(currentWaypoint(ZGV.Pointer))
+        end
     else
         return status()
     end

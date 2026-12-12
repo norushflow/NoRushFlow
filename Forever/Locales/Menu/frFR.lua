@@ -210,4 +210,6 @@ L["keine Vorlage"] = "aucun modèle"
 L["ungültige Kennung"] = "identifiant invalide"
 L["Änderungen automatisch gespeichert"] = "Modifications enregistrées automatiquement"
 L["Übersicht"] = "Aperçu"
+addon.L["Eigenes Taschenfenster verwenden (nach /reload)"] = "Utiliser la fenêtre de sacs propre à NoRushFlow (après /reload)"
+addon.L["Minimap-Knopfleiste (nach /reload)"] = "Barre de boutons de la minicarte (après /reload)"
 end)

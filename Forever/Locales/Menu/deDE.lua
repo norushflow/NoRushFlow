@@ -214,4 +214,6 @@ addon.L["Gruppenfenster gespeichert. Mit /reload anwenden."] = "Gruppenfenster g
 addon.L["Eigene Gruppen- und Raidfenster"] = "Eigene Gruppen- und Raidfenster"
 addon.L["Raidtest"] = "Raidtest"
 addon.L["Aus"] = "Aus"
+addon.L["Eigenes Taschenfenster verwenden (nach /reload)"] = "Eigenes Taschenfenster verwenden (nach /reload)"
+addon.L["Minimap-Knopfleiste (nach /reload)"] = "Minimap-Knopfleiste (nach /reload)"
 end)

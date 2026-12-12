@@ -210,4 +210,6 @@ L["keine Vorlage"] = "nessun modello"
 L["ungültige Kennung"] = "identificatore non valido"
 L["Änderungen automatisch gespeichert"] = "Modifiche salvate automaticamente"
 L["Übersicht"] = "Panoramica"
+addon.L["Eigenes Taschenfenster verwenden (nach /reload)"] = "Usa la finestra delle borse di NoRushFlow (dopo /reload)"
+addon.L["Minimap-Knopfleiste (nach /reload)"] = "Barra dei pulsanti della minimappa (dopo /reload)"
 end)

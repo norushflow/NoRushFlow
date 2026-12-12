@@ -210,4 +210,6 @@ L["keine Vorlage"] = "템플릿 없음"
 L["ungültige Kennung"] = "잘못된 식별자"
 L["Änderungen automatisch gespeichert"] = "변경 사항이 자동으로 저장됩니다"
 L["Übersicht"] = "개요"
+addon.L["Eigenes Taschenfenster verwenden (nach /reload)"] = "NoRushFlow 자체 가방 창 사용 (/reload 후)"
+addon.L["Minimap-Knopfleiste (nach /reload)"] = "미니맵 버튼 모음 (/reload 후)"
 end)

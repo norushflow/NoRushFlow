@@ -33,8 +33,22 @@ local function available()
     return C_DamageMeter and type(C_DamageMeter.GetCombatSessionFromType)=="function"
         and Enum and Enum.DamageMeterType and Enum.DamageMeterSessionType
 end
-local function shown()
-    return M.db.active and M.windows[1] and M.windows[1]:IsShown()
+-- A native total, even if secret, can go straight to a font string. Otherwise only
+-- add public amounts. Never turn a partial sum into a misleading group total.
+local function summary(session)
+    if not record(session) or not record(session.combatSources) then return end
+    local sources=session.combatSources
+    local count=#sources
+    if not number(count) or count==0 then return end
+    local amount=session.totalAmount
+    if not public(amount) or number(amount) then return true,amount end
+    local total=0
+    for i=1,count do
+        local source=sources[i]
+        if not record(source) or not number(source.totalAmount) then return true end
+        total=total+source.totalAmount
+    end
+    return true,total
 end
 function M.Clear(window,message)
     for _,row in ipairs(window.rows) do row:Hide() end
@@ -46,6 +60,7 @@ function M.Paint(window,session)
     end
     local sources=session.combatSources
     local count=#sources
+    if not number(count) then M.Clear(window,L["Daten derzeit nicht verfügbar"]);return end
     window.offset=math.max(0,math.min(window.offset,math.max(0,count-ROWS)))
     if count==0 then M.Clear(window,L["Noch keine Kampfdaten"]);return end
     window.note:Hide()
@@ -72,21 +87,48 @@ function M.Paint(window,session)
     end
 end
 function M.Refresh()
-    if not shown() then return end
-    if not available() then
-        for _,w in ipairs(M.windows) do M.Clear(w,L["Schadensdaten-API nicht verfügbar"]) end
-        return
+    if not M.running then return end
+    local api=available()
+    local sessions={}
+    local expand=M.details
+    local sessionType=api and (M.db.overall and Enum.DamageMeterSessionType.Overall or Enum.DamageMeterSessionType.Current)
+    for i,w in ipairs(M.windows) do
+        if api then
+            local ok,data=pcall(C_DamageMeter.GetCombatSessionFromType,sessionType,w.kind)
+            if ok and record(data) then sessions[i]=data end
+        end
+        local filled,total=summary(sessions[i])
+        w.filled=filled
+        if filled then
+            if not public(total) or number(total) then
+                setMeterValue(w.total,total,"%s","%.0f")
+            else
+                expand=true -- preserve the original rows when a total cannot be calculated
+            end
+        end
     end
-    local sessionType=M.db.overall and Enum.DamageMeterSessionType.Overall or Enum.DamageMeterSessionType.Current
+    for i,w in ipairs(M.windows) do
+        w.summary:SetShown(w.filled and not expand or false)
+        if expand and (w.filled or M.details=="all" or M.details==i) then
+            w.segment:SetText(M.db.overall and L["Gesamt"] or L["Aktuell"])
+            Style.Select(w.segment,M.db.overall)
+            if api then M.Paint(w,sessions[i]) else M.Clear(w,L["Schadensdaten-API nicht verfügbar"]) end
+            w:Show()
+        else
+            w:Hide()
+        end
+    end
+end
+local function hideWindows()
+    M.generation=M.generation+1
+    M.running,M.queued,M.details=nil,nil,nil
     for _,w in ipairs(M.windows) do
-        w.segment:SetText(M.db.overall and L["Gesamt"] or L["Aktuell"])
-        Style.Select(w.segment,M.db.overall)
-        local ok,data=pcall(C_DamageMeter.GetCombatSessionFromType,sessionType,w.kind)
-        if ok then M.Paint(w,data) else M.Clear(w,L["Daten derzeit nicht verfügbar"]) end
+        w:Hide()
+        w.summary:Hide()
     end
 end
 function M.Schedule()
-    if not shown() or M.queued then return end
+    if not M.running or M.queued then return end
     M.queued=true
     local generation=M.generation
     C_Timer.After(.2,function()
@@ -94,20 +136,57 @@ function M.Schedule()
         M.queued=nil;M.Refresh()
     end)
 end
+local function chevron(button,direction)
+    for index=1,2 do
+        local side=index==1 and 1 or -1
+        local edge=button:CreateTexture(nil,"ARTWORK")
+        edge:SetColorTexture(unpack(Color.muted))
+        edge:SetSize(7,1.5)
+        edge:SetPoint("RIGHT",-6-side*2.25,0)
+        edge:SetRotation(direction*side*math.pi/4)
+    end
+    local hover=button:CreateTexture(nil,"HIGHLIGHT")
+    hover:SetAllPoints(button)
+    hover:SetColorTexture(unpack(Color.highlight))
+end
 function M.Create()
     if M.windows[1] then return end
     local headerHeight = 27
     for index,title in ipairs({L["Schaden"],L["Heilung"]}) do
-        local w=CreateFrame("Frame","ForeverbuddyMeter"..index,UIParent,"BackdropTemplate")
-        M.windows[index]=w;w:Hide();w:SetSize(260,headerHeight+ROWS*31+13)
-        w:SetPoint("BOTTOMRIGHT",UIParent,"BOTTOMRIGHT",index==1 and -272 or -2,47)
-        w:SetClampedToScreen(true);w:SetFrameStrata("MEDIUM")
+        -- The bag window anchors to these names, even while the meters are hidden.
+        -- Keep their geometry fixed. Only our independent, non-secure widgets toggle.
+        local anchor=CreateFrame("Frame","ForeverbuddyMeter"..index,UIParent)
+        anchor:Hide()
+        anchor:SetSize(260,headerHeight+ROWS*31+13)
+        anchor:SetPoint("BOTTOMRIGHT",UIParent,"BOTTOMRIGHT",index==1 and -272 or -2,47)
+        anchor:SetClampedToScreen(true)
+        local w=CreateFrame("Frame",nil,UIParent,"BackdropTemplate")
+        M.windows[index]=w;w:Hide();w:SetAllPoints(anchor);w:SetFrameStrata("MEDIUM")
+        local line=CreateFrame("Button",nil,UIParent)
+        w.summary=line
+        line:Hide();line:SetSize(188,25);line:SetFrameStrata("MEDIUM")
+        line:SetPoint("BOTTOMRIGHT",UIParent,"BOTTOMRIGHT",-36,54+(index-1)*27)
+        local label=Style.Text(line,"body",Color.gold)
+        label:SetPoint("LEFT",6,0);label:SetWidth(76);label:SetWordWrap(false)
+        label:SetJustifyH("LEFT");label:SetText(title)
+        w.total=Style.Text(line,"body",Color.text)
+        w.total:SetPoint("RIGHT",-21,0);w.total:SetWidth(82);w.total:SetWordWrap(false)
+        w.total:SetJustifyH("RIGHT")
+        chevron(line,1)
+        line:SetScript("OnClick",function() M.details=index;M.Refresh() end)
         Style.Window(w,headerHeight)
-        w.title=Style.Text(w,"hud",Color.gold);w.title:SetPoint("TOPLEFT",10,-5);w.title:SetText(title)
+        local collapse=CreateFrame("Button",nil,w)
+        collapse:SetPoint("TOPLEFT",5,-2);collapse:SetHeight(22)
+        w.title=Style.Text(collapse,"hud",Color.gold);w.title:SetPoint("LEFT",5,0);w.title:SetText(title)
+        w.title:SetPoint("RIGHT",collapse,"RIGHT",-19,0);w.title:SetJustifyH("LEFT");w.title:SetWordWrap(false)
+        chevron(collapse,-1)
+        collapse:SetScript("OnClick",function() M.details=nil;M.Refresh() end)
+        w.collapse=collapse
         local switch=Style.Button(CreateFrame("Button",nil,w,"UIPanelButtonTemplate"))
         switch:SetSize(78,16);switch:SetPoint("TOPRIGHT",-6,-4);w.segment=switch
         local combat=Style.Button(CreateFrame("Button",nil,w,"UIPanelButtonTemplate"))
         combat:SetSize(58,16);combat:SetPoint("RIGHT",switch,"LEFT",-4,0);w.combat=combat
+        collapse:SetPoint("TOPRIGHT",combat,"TOPLEFT",-4,2)
         combat:SetScript("OnClick",function() M.SetCombatOnly(not M.db.combatOnly) end)
         combat:SetScript("OnEnter",function(self)
             GameTooltip:SetOwner(self,"ANCHOR_TOP")
@@ -147,6 +226,7 @@ function M.Create()
             w.offset=math.max(0,w.offset-delta*3);M.Refresh()
         end)
     end
+    if Project.RefreshBagAnchor and not InCombatLockdown() then Project.RefreshBagAnchor() end
 end
 function M.SyncVisibility(silent)
     -- Keine CVar-Schreibzugriffe bei Login, Ereignissen oder gespeicherter Aktivierung.
@@ -154,19 +234,17 @@ function M.SyncVisibility(silent)
     local enable=active and native==false and available()
     -- Nur im Kampf: außerhalb nur kurz nach dem Kampf oder nach dem Umschalten zeigen.
     local wanted=not M.db.combatOnly or M.fighting or M.peek
+    if enable then M.Create() end
     if enable and not wanted then
-        M.generation=M.generation+1;M.queued=nil
-        for _,w in ipairs(M.windows) do w:Hide() end
+        hideWindows()
     elseif enable then
-        M.Create()
+        M.running=true
         M.windows[1].kind=Enum.DamageMeterType.DamageDone
         M.windows[2].kind=Enum.DamageMeterType.HealingDone
         M.PaintCombatButtons()
-        for _,w in ipairs(M.windows) do w:Show() end
         M.Schedule()
     else
-        M.generation=M.generation+1;M.queued=nil
-        for _,w in ipairs(M.windows) do w:Hide() end
+        hideWindows()
         -- Hat der Benutzer Blizzards Anzeige wieder eingeschaltet, gilt das eigene
         -- Modul als aus. Sonst würde der nächste /nrf meter ausschalten statt einschalten.
         if active and native==true then
@@ -205,6 +283,13 @@ function M.SetCombatOnly(value)
 end
 function M.Toggle(args)
     local option=type(args)=="string" and args:lower():match("^%s*(%S+)") or nil
+    if option=="details" then
+        if not M.db.active then return end
+        if M.details then M.details=nil else M.details="all" end
+        if M.details and M.db.combatOnly and not M.fighting then M.Peek() end
+        M.Refresh()
+        return
+    end
     if option=="kampf" or option=="combat" then M.SetCombatOnly(not M.db.combatOnly);return end
     if InCombatLockdown() then report(L["Bitte zum Umschalten das Kampfende abwarten."]);return end
     if not available() then report(L["Blizzards Schadensdaten-API ist nicht verfügbar."]);return end
@@ -223,8 +308,14 @@ function M.Toggle(args)
         or L["Schaden und Heilung ausgeschaltet."])
 end
 local function anchorTooltipAboveMeters(tooltip)
-    local window=M.windows[2]
-    if tooltip~=GameTooltip or not window or not window:IsVisible() then return end
+    if tooltip~=GameTooltip or not M.running or (NRFBagWindow and NRFBagWindow:IsShown()) then return end
+    local window
+    for i=2,1,-1 do
+        local w=M.windows[i]
+        if w:IsVisible() then window=w;break end
+        if w.summary:IsVisible() then window=w.summary;break end
+    end
+    if not window then return end
     NRF.Foreign(tooltip, function(frame)
         if frame:GetAnchorType()~="ANCHOR_NONE" then return end
         frame:ClearAllPoints()
@@ -239,7 +330,8 @@ function NRF.LoadMeters()
     M.db.active=M.db.active==true
     M.db.overall=M.db.overall==true
     M.db.combatOnly=M.db.combatOnly==true
-    M.fighting=UnitAffectingCombat and UnitAffectingCombat("player") and true or false
+    local combat=UnitAffectingCombat and UnitAffectingCombat("player")
+    M.fighting=(public(combat) and combat) or InCombatLockdown()
     local e=CreateFrame("Frame");M.events=e
     for _,event in ipairs({"PLAYER_ENTERING_WORLD","DAMAGE_METER_COMBAT_SESSION_UPDATED",
         "DAMAGE_METER_CURRENT_SESSION_UPDATED","DAMAGE_METER_RESET","PLAYER_REGEN_ENABLED","PLAYER_REGEN_DISABLED","CVAR_UPDATE"}) do e:RegisterEvent(event) end

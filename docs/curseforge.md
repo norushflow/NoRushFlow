@@ -46,7 +46,7 @@ Each client keeps its own look: Retail gets the compact **NoRushFlow UI**, Forev
 
 ## Forever
 
-- **Classic Blizzard look** for the hub, setup window, character window and vendor.
+- **Classic Blizzard look** for the hub, setup window and character window.
 - **Cast bars** and **swing timers** in the Blizzard style.
 - **Combo points** for Rogue and Druid on the target nameplate.
 - Consumable bars below the player frame and profession mail.

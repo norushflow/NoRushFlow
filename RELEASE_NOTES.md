@@ -1,26 +1,27 @@
-# NoRushFlow 1.4.0
+# NoRushFlow 1.5.0-beta.1
 
-New (Retail):
+## A quieter HUD for Forever
 
-- Nameplates in the NoRushFlow look: flat bars, thin rim, Aurora colours, flat cast bars.
-- XP and reputation bars are at the top centre.
-- Party frames are 10 % larger and sit slightly further left.
-- Bags: new sections for rings, necks and trinkets, openable items and mounts.
-- Bags and tooltips show the transmog status of gear: collected, missing and learnable, or not learnable.
-- Ring menu editor: "+ Housing" button next to "+ Macro".
-- Delve Helper and Omnium open where the quest panel is.
-- NoRushFlow preset: enemy nameplates stack and Blizzard's tutorials are off.
-- While tutorials are off, Blizzard's yellow help boxes are hidden too.
+- Quiet mode hides the action bars, totem bar and chat when you’re out of combat. Move the pointer over the chat icon to read messages.
+- Player, target, pet, party and raid frames now use the same compact layout and colours. The party preview uses the same colours as your group frames.
+- Choose **Flow**, **Class colours** or **Dark Mode** in `/nrf setup`. Preview the bars side by side and switch at any time under UI options. Your choice applies immediately across your Forever characters.
+- The square minimap has a clearer zone label. Add-on buttons are grouped below the map.
+- The new backpack groups items by category. The bag icon shows free space even when the backpack is closed.
 
-Fixes (Retail):
+## Quests and Zygor
 
-- The bag window opens on the first key press in combat.
-- The pet bar selection no longer turns into a white square.
-- The minimap column realigns after a pet battle.
-- Combo point dots no longer show on friendly targets.
+- The new quest tracker puts objective counts on the right and highlights completed quests. It works without Zygor.
+- With Zygor enabled, the compact guide shows your next step, direction and distance. Click the step to view your quests. Shift-click or right-click to open the full guide, then choose **Back to Flow** to return.
+- Improved guide updates when stepping backwards or forwards manually.
 
-## Known limitations
+## Enemy nameplates
 
-- Retail only; Forever is unchanged.
-- Friendly nameplates in instances and the preview in the game options keep Blizzard's look.
-- If you applied the NoRushFlow preset before, the two new preset options are not applied on their own.
+- Neutral enemies have yellow health bars. Enemies tagged by another player appear grey.
+- Target or hover over a quest enemy to see available objective progress beside its health bar.
+- Smaller debuff icons show remaining time below each icon. A slim cast bar replaces the default glowing bar.
+
+## Beta limitations
+
+- Large raid layouts and manual step changes in Zygor still need more in-game testing.
+- If the free slot counts differ, compare the bag icon with the total inside the backpack.
+- A blocked action involving the pet or action bar occurred once during combat. We have not been able to reproduce it.

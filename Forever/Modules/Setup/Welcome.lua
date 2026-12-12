@@ -6,6 +6,7 @@ local addonName, UI = ...
 local L = UI.L
 local Style = NRF.NativeMenu(UI.Style)
 local headerHeight = 34
+local minHeight, pickerBottom, logoWidth = 490, 158, 112
 local reloadReady
 
 -- Physical game-window dimensions and aspect ratio for layout selection (rules in Shared/Modules/Display.lua).
@@ -30,8 +31,9 @@ local function updateDescription()
         or L["\n\nDiese Bildschirmauflösung wird nicht unterstützt. Das Layout bleibt unverändert."]
     description:SetText("Version " .. UI.VERSION .. L["\n\nDas Layout NoRushFlow wird durch die mitgelieferte Vorlage ersetzt. Eigene Änderungen an diesem Layout gehen verloren. Andere Layouts bleiben erhalten.\n\nBitte vorher den Bearbeitungsmodus schließen."] .. note)
     -- Longer translations need more room for the text above the options.
-    local top = headerHeight + 2 * spacing.gap + 22
-    if description.GetStringHeight then panel:SetHeight(math.max(376, math.ceil(top + description:GetStringHeight() + 144))) end
+    local top = headerHeight + 2 * spacing.gap + math.max(22, panel.warning:GetStringHeight())
+    local reserved = pickerBottom + 68 + logoWidth / 2 + 28
+    panel:SetHeight(math.max(minHeight, math.ceil(top + description:GetStringHeight() + reserved)))
 end
 
 -- Interface CVars from the reference character, in menu order: quality presets come before
@@ -596,11 +598,13 @@ local function fitButton(button, minWidth, maxWidth)
     if button.NRFFitLabel then button:NRFFitLabel() end
 end
 
-local function wrapCheck(check, width)
+local function wrapCheck(check, panel, width)
     local label = check.Text
     if not (label and label.SetWidth) then return end
-    label:SetWidth(width)
-    label:SetJustifyH("LEFT")
+    local textWidth = math.min(width, math.ceil(label:GetStringWidth()) + 4)
+    check:SetPoint("BOTTOM", panel, "BOTTOM", -(textWidth+4)/2, 118)
+    label:SetWidth(textWidth)
+    label:SetJustifyH("CENTER")
     label:SetWordWrap(true)
 end
 
@@ -612,35 +616,39 @@ function UI.ShowWelcome(force)
     if InCombatLockdown() then return end
     if not UI.welcome then
         local spacing = Style.Spacing
-        local width = 452
+        local width = 510
         local panel = CreateFrame("Frame", nil, UIParent)
-        panel:SetSize(width, 376)
-        panel:SetPoint("CENTER", UIParent, "CENTER", 0, 70)
+        panel:SetSize(width, minHeight)
+        panel:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
         panel:SetFrameStrata("DIALOG")
         panel:EnableMouse(true)
         panel:SetClampedToScreen(true)
         Style.Window(panel, headerHeight)
         local title = Style.Text(panel, "heading", Style.Color.gold, "OUTLINE")
-        title:SetPoint("TOPLEFT", panel, "TOPLEFT", spacing.panel, -spacing.gap)
-        -- The header is too low for the logo; it sits in the free middle of the window.
-        local logo = NRF.SetMenuLogo(panel, 128)
+        title:SetPoint("TOP", panel, "TOP", 0, -spacing.gap)
+        title:SetJustifyH("CENTER")
+        panel.framePicker = NRF.BuildForeverFramePicker(panel,Style,width-2*spacing.panel,true)
+        panel.framePicker:SetPoint("BOTTOM",panel,"BOTTOM",0,pickerBottom)
+        local logo = NRF.SetMenuLogo(panel, logoWidth)
         logo:ClearAllPoints()
-        logo:SetPoint("CENTER", panel, "CENTER", 0, -6)
+        logo:SetPoint("BOTTOM", panel.framePicker, "TOP", 0, 14)
         title:SetText(L["NoRushFlow einrichten"])
         local warning = Style.Text(panel, "heading", Style.Color.gold)
         warning:SetPoint("TOPLEFT", panel, "TOPLEFT", spacing.panel, -headerHeight - spacing.gap)
+        warning:SetWidth(width - 2 * spacing.panel)
+        warning:SetJustifyH("CENTER")
         warning:SetText(L["Vorsicht: Layout wird überschrieben!"])
         local description = Style.Text(panel, "body")
         description:SetWidth(width - 2 * spacing.panel)
-        description:SetJustifyH("LEFT")
+        description:SetJustifyH("CENTER")
         description:SetWordWrap(true)
         local setup = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
         setup:SetSize(172, 30)
-        setup:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -spacing.panel, spacing.panel)
+        setup:SetPoint("BOTTOM", panel, "BOTTOM", 0, 36)
         Style.Button(setup)
         local presetButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
         presetButton:SetSize(252, 30)
-        presetButton:SetPoint("BOTTOM", panel, "BOTTOM", 0, 60)
+        presetButton:SetPoint("BOTTOM", panel, "BOTTOM", 0, 76)
         presetButton:SetText(L["Setup mit Norushflow-Preset"])
         fitButton(presetButton, 252, width - 2 * spacing.panel)
         Style.Button(presetButton)
@@ -649,9 +657,8 @@ function UI.ShowWelcome(force)
         local questSpace = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
         Style.Check(questSpace)
         questSpace:SetSize(26, 26)
-        questSpace:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", spacing.panel, 98)
         questSpace.Text:SetText(L["Leertaste bestätigt Quest- und Gesprächsfenster"])
-        wrapCheck(questSpace, width - 2 * spacing.panel - 34)
+        wrapCheck(questSpace, panel, width - 2 * spacing.panel - 34)
         questSpace:SetChecked(not UI.QuestSpace or UI.QuestSpace.IsEnabled())
         questSpace:SetScript("OnClick", function(self)
             if UI.QuestSpace then UI.QuestSpace.SetEnabled(self:GetChecked()) else uiDB.questSpace = self:GetChecked() and true or false end
@@ -665,7 +672,7 @@ function UI.ShowWelcome(force)
             panel:Hide()
         end)
         local hint = Style.Text(panel, "small", Style.Color.muted)
-        hint:SetPoint("LEFT", panel, "BOTTOMLEFT", spacing.panel, spacing.panel + 15)
+        hint:SetPoint("BOTTOM", panel, "BOTTOM", 0, 10)
         hint:SetText(L["Erneut öffnen: /nrf setup"])
         panel.warning = warning
         panel.description = description

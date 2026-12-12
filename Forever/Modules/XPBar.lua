@@ -9,9 +9,9 @@ local Color = Style.Color
 local XP = {}
 UI.XPBar = XP
 
-local SEGMENTS, LINE = 20, 6
-local GOLD, AMBER = {1, .82, .44}, {.93, .58, .34}
-local RESTED, QUESTS = {.55, .80, .94}, {.51, .84, .44}
+local SEGMENTS, LINE = 20, 4
+local GOLD, AMBER = Color.gold or {1, .82, .44}, {.93, .66, .32}
+local RESTED, QUESTS = Color.info or {.55, .80, .94}, Color.success or {.51, .84, .44}
 local de = GetLocale() == "deDE"
 local COMMA = {deDE = true, frFR = true, esES = true, itIT = true, ptBR = true, ruRU = true}
 local function tr(german, english) return de and german or NRF.Inline(german, english) end
@@ -134,7 +134,7 @@ local function create()
     frame = CreateFrame("Frame", "NoRushFlowXPBar", UIParent)
     frame:SetFrameStrata("MEDIUM")
     frame:SetFrameLevel(20)
-    frame:SetHeight(LINE + 18)
+    frame:SetHeight(LINE + 5)
     frame:EnableMouse(true)
     local line = CreateFrame("Frame", nil, frame)
     line:SetPoint("TOPLEFT", 0, -2)
@@ -172,11 +172,14 @@ local function create()
     frame.spark:SetSize(2, LINE + 4)
     frame.text = Style.Text(frame, "small", Color.text)
     frame.text:SetPoint("TOP", line, "BOTTOM", 0, -3)
+    frame.text:Hide()
+    frame:SetScript("OnHide", function(self) self.text:Hide() end)
     frame:SetScript("OnSizeChanged", function() XP.Update() end)
     frame:SetScript("OnEnter", function(self)
         local state = self.state
         if not state then return end
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        self.text:Show()
+        GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
         GameTooltip:SetText(tr("Erfahrung", "Experience"), GOLD[1], GOLD[2], GOLD[3])
         GameTooltip:AddDoubleLine(tr("Aktuell", "Current"), string.format("%d / %d", state.current, state.maximum), 1, 1, 1, 1, 1, 1)
         GameTooltip:AddDoubleLine(tr("Bis zur nächsten Stufe", "To next level"), state.maximum - state.current, 1, 1, 1, 1, 1, 1)
@@ -185,7 +188,7 @@ local function create()
             QUESTS[1], QUESTS[2], QUESTS[3], 1, 1, 1)
         GameTooltip:Show()
     end)
-    frame:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    frame:SetScript("OnLeave", function(self) self.text:Hide(); GameTooltip:Hide() end)
     return frame
 end
 

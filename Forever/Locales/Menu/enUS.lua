@@ -4,6 +4,8 @@ local _, addon = ...
 -- English is the default for enUS, enGB and all unsupported locales.
 addon.L = {
     ["UI-Optionen"] = "UI options",
+    ["Minimap-Knopfleiste (nach /reload)"] = "Minimap button bar (after /reload)",
+    ["Eigenes Taschenfenster verwenden (nach /reload)"] = "Use NoRushFlow's own bag window (after /reload)",
     ["Gruppenfenster gespeichert. Mit /reload anwenden."] = "Group frame setting saved. Apply with /reload.",
     ["Eigene Gruppen- und Raidfenster"] = "NoRushFlow group and raid frames",
     ["Raidtest"] = "Raid preview",

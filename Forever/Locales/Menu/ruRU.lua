@@ -210,4 +210,6 @@ L["keine Vorlage"] = "нет шаблона"
 L["ungültige Kennung"] = "недопустимый идентификатор"
 L["Änderungen automatisch gespeichert"] = "Изменения сохраняются автоматически"
 L["Übersicht"] = "Обзор"
+addon.L["Eigenes Taschenfenster verwenden (nach /reload)"] = "Использовать собственное окно сумок NoRushFlow (после /reload)"
+addon.L["Minimap-Knopfleiste (nach /reload)"] = "Панель кнопок у миникарты (после /reload)"
 end)
