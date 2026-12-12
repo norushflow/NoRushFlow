@@ -1051,6 +1051,15 @@ local function build()
         end
         previous = b
     end
+    -- A removed teleport entry comes back here; the system list only offers it once the house is known,
+    -- so it can be added before that and appears on the ring as soon as the game has sent the house.
+    if RETAIL then
+        local housing = button(panel, "+ Housing", width, function()
+            if not house and C_Housing then call(C_Housing.GetPlayerOwnedHouses) end
+            addAndDraw({kind = "system", id = "housetele"})
+        end)
+        housing:SetPoint("LEFT", previous, "RIGHT", 6, 0)
+    end
 
     -- Footer: own macro text and binding hint
     local macroLabel = label(panel, "small", C.muted)
