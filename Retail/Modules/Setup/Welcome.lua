@@ -96,6 +96,7 @@ local preset = {
     {"nameplateShowFriendlyPlayers", "1"},
     {"nameplateShowOnlyNameForFriendlyPlayerUnits", "1"},
     {"nameplateSize", "3"},
+    {"nameplateStackingTypes", "A"}, -- enemy plates stack (bitfield as the game exports it)
     {"nameplateUseClassColorForFriendlyPlayerUnitNames", "1"},
 
     -- Accessibility > Interface
@@ -343,8 +344,8 @@ local preset = {
     {"lockActionBars", "1"},
     {"minimapTrackingShowAll", "0"},
     {"screenshotQuality", "3"},
-    {"showNPETutorials", "1"},
-    {"showTutorials", "1"},
+    {"showNPETutorials", "0"},
+    {"showTutorials", "0"},
     {"threatWarning", "3"},
     {"UberTooltips", "1"},
     {"floatingCombatTextCombatDamage_v2", "0"},

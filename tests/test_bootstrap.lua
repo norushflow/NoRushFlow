@@ -140,7 +140,7 @@ do
     }
     env.C_VoiceChat = { GetVADSensitivity = function() return 43 end }
     env.SlashCmdList.NORUSHFLOW("ui presetstatus")
-    assert(messages[1] == "Norushflow preset: 2 of 308 options confirmed.")
+    assert(messages[1] == "Norushflow preset: 2 of 309 options confirmed.")
     assert(messages[2]:find("Could not read: deselectOnClick", 1, true))
     assert(messages[3] == "Different value: autoDismountFlying (1 → 0)")
 end
