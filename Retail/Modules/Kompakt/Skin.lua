@@ -825,25 +825,16 @@ function K.PlaceTransmog()
     local badge = transmog and transmog.badge
     if not badge or not Minimap or InCombatLockdown() then return end
     UI.Foreign(Minimap, function(map)
-        local anchor = map
-        local manager = StatusTrackingBarManager
-        if manager and manager.barContainers then
-            for _, container in ipairs(manager.barContainers) do
-                local shown = container:IsShown()
-                if UI.Public(shown) and shown then anchor = container end
-            end
-        end
         skinTransmogBadge(badge)
-        -- As wide as the minimap / the bars above it: left and right edges in line, the same gap as the strips.
-        local mine, parent = anchor:GetEffectiveScale(), UIParent:GetEffectiveScale()
+        -- As wide as the minimap: left and right edges in line, right below it.
+        local mine, parent = map:GetEffectiveScale(), UIParent:GetEffectiveScale()
         if UI.Public(mine) and UI.Public(parent) and type(mine) == "number" and type(parent) == "number" and mine > 0 and parent > 0 then
             badge:SetScale(mine / parent)
         end
-        local gap = anchor == map and -5 or -4
         badge:SetHeight(26)
         badge:ClearAllPoints()
-        badge:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, gap)
-        badge:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, gap)
+        badge:SetPoint("TOPLEFT", map, "BOTTOMLEFT", 0, -5)
+        badge:SetPoint("TOPRIGHT", map, "BOTTOMRIGHT", 0, -5)
     end)
 end
 -- The shared Transmog module calls this when it creates the badge (addon table, not a component).

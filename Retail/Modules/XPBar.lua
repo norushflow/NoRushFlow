@@ -3,7 +3,7 @@ NRF.Register("Retail", "UI", function(...)
 local _, UI, config = ...
 local Style = UI.Style
 local Color = Style.Color
--- XP bar like the Forever one, in the place of Blizzard's first status bar below the minimap (Progress.lua
+-- XP bar like the Forever one, in the place of Blizzard's first status bar at the top centre (Progress.lua
 -- positions it). Current XP, rested bonus and the XP of finished quests; the tooltip names the values.
 local skinOn = not (config and config.account and config.account.ui and config.account.ui.blizzardSkin == false)
 local P = NRF.AuroraMenu and NRF.AuroraMenu(Style).Palette
@@ -187,7 +187,7 @@ local function create()
     frame:SetScript("OnEnter", function(self)
         local state = self.state
         if not state then return end
-        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
         GameTooltip:SetText(tr("Erfahrung", "Experience"), GOLD[1], GOLD[2], GOLD[3])
         GameTooltip:AddLine(XP.Details(state), 1, 1, 1)
         GameTooltip:AddDoubleLine(tr("Aktuell", "Current"), string.format("%d / %d", state.current, state.maximum), 1, 1, 1, 1, 1, 1)
@@ -209,7 +209,7 @@ local function anchor()
         frame:SetPoint("TOPRIGHT", blizzard, "TOPRIGHT", 0, 0)
     else
         frame:SetPoint("TOP", UIParent, "TOP", 0, -2)
-        frame:SetWidth(900)
+        frame:SetWidth(571)
     end
 end
 

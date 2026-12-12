@@ -15,39 +15,32 @@ local function otherColor() return skinOn and soft(P.amber, .85) or Style.Color.
 local function backColor() return skinOn and P.sunken or Style.Color.inset end
 local function edgeColor() return skinOn and P.rim or Style.Color.border end
 local HEIGHT, GAP = 14, 4
+local WIDTH = 571 -- Blizzard's own status bar width
 -- Retain Blizzard's XP, renown, friendship/paragon, visibility and tooltip logic.
--- Only the two native display containers and their artwork are arranged here.
+-- Only the two native display containers and their artwork are arranged here: top centre, like Forever.
 function UI.PositionProgress()
     local manager = StatusTrackingBarManager
-    if not manager or not manager.barContainers or not Minimap or UI.progressBusy or InCombatLockdown() then return end
+    if not manager or not manager.barContainers or UI.progressBusy or InCombatLockdown() then return end
     UI.progressBusy = true
     pcall(function()
-    if manager:IsForbidden() or Minimap:IsForbidden() then return end
-    -- Geometrie erst prüfen, dann rechnen: kein Indexieren/Teilen auf geheimen
-    -- oder fehlenden Widgetwerten, keine Division durch null.
-    local minimapScale, managerScale = Minimap:GetEffectiveScale(), manager:GetEffectiveScale()
-    local width = Minimap:GetWidth()
-    if not UI.Public(minimapScale) or not UI.Public(managerScale) or not UI.Public(width)
-        or type(minimapScale) ~= "number" or type(managerScale) ~= "number" or type(width) ~= "number"
-        or managerScale <= 0 or minimapScale <= 0 or width <= 0 then return end
-    local scale = minimapScale / managerScale
+    if manager:IsForbidden() then return end
     for index, container in ipairs(manager.barContainers) do
         if container:IsForbidden() then return end
-        container:SetScale(scale)
+        container:SetScale(1)
         container:ClearAllPoints()
-        container:SetPoint("TOPLEFT", Minimap, "BOTTOMLEFT", 0, -5-(index-1)*(HEIGHT+GAP))
-        container:SetSize(width, HEIGHT)
+        container:SetPoint("TOP", UIParent, "TOP", 0, -2-(index-1)*(HEIGHT+GAP))
+        container:SetSize(WIDTH, HEIGHT)
         if container.BarFrameTexture then container.BarFrameTexture:SetAlpha(0) end
         for _, bar in pairs(container.bars or {}) do
             if bar:IsForbidden() or (bar.StatusBar and bar.StatusBar:IsForbidden()) then return end
             bar:ClearAllPoints()
             bar:SetPoint("TOPLEFT", container, "TOPLEFT", 0, 0)
-            bar:SetSize(width, HEIGHT)
+            bar:SetSize(WIDTH, HEIGHT)
             local status = bar.StatusBar
             if status then
                 status:ClearAllPoints()
                 status:SetAllPoints(bar)
-                status:SetSize(width, HEIGHT)
+                status:SetSize(WIDTH, HEIGHT)
             end
             if not bar.suiProgressHooked and type(bar.Update) == "function" then
                 bar.suiProgressHooked = true
