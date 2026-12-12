@@ -37,9 +37,11 @@ local items = {
     [3] = {itemID = 12, stackCount = 1, quality = 0, iconFileID = 3, hyperlink = "c"},
 }
 local classes = {[10] = 0, [11] = 2, [12] = 15}
+local tooltipPost
 local env = setmetatable({
     C_Bank = {FetchPurchasedBankTabData = function() return {{}, {}} end, FetchBankLockedReason = function() return nil end},
-    Enum = {PlayerInteractionType = {GuildBanker = 10}, BankType = {Character = 1, Account = 2}, BagIndex = {CharacterBankTab_1 = 6, CharacterBankTab_2 = 7,
+    TooltipDataProcessor = {AddTooltipPostCall = function(_, fn) tooltipPost = fn end},
+    Enum = {TooltipDataType = {Item = 0}, PlayerInteractionType = {GuildBanker = 10}, BankType = {Character = 1, Account = 2}, BagIndex = {CharacterBankTab_1 = 6, CharacterBankTab_2 = 7,
         AccountBankTab_1 = 12, AccountBankTab_2 = 13, Backpack = 0, Bag_1 = 1, Bag_2 = 2, Bag_3 = 3, Bag_4 = 4, ReagentBag = 5}},
     GetLocale = function() return "enUS" end,
     C_AddOns = {IsAddOnLoaded = function() return false end},
@@ -200,6 +202,33 @@ do
     assert(show() == "collected", "known look")
     record = {appearanceIsCollected = false, canDisplayOnPlayer = false}
     assert(show() == "foreign", "no use for this character")
+    -- Mail on a rogue: the account can learn it, so it is missing; learning it repaints without reopening.
+    env.C_TransmogCollection.AccountCanCollectSource = function() return true, true end
+    record = {appearanceIsCollected = false, isAnySourceValidForPlayer = false}
+    assert(show() == "missing", "learnable by using it")
+    record = {appearanceIsCollected = true}
+    for _, f in ipairs(created) do
+        if rawget(f, "scripts") and f.scripts.OnEvent then f.scripts.OnEvent(f, "TRANSMOG_COLLECTION_SOURCE_ADDED", 2) end
+    end
+    flush()
+    local repainted
+    for _, f in ipairs(created) do
+        local mark = rawget(f, "nrfMog")
+        if mark and rawget(mark, "state") then repainted = mark.state; break end
+    end
+    assert(repainted == "collected", "repainted after learning: " .. tostring(repainted))
+    do
+        local lines = {}
+        nrf.Inline = nrf.Inline or function(_, english) return english end
+        local previous, tip = env.GameTooltip, {}
+        env.GameTooltip = tip
+        tip.GetPrimaryTooltipData = function() return {hyperlink = "item:1", id = 1} end
+        tip.AddLine = function(_, text) lines[#lines + 1] = text end
+        tip.AddDoubleLine = function() end
+        tooltipPost(tip)
+        assert(lines[1] == "Transmog: gesammelt" or lines[1] == "Transmog: collected", "tooltip line: " .. tostring(lines[1]))
+        env.GameTooltip = previous
+    end
     env.C_TransmogCollection = nil
 end
 -- A hidden inventory update uses the existing snapshot scan. Changed slots update the layout.

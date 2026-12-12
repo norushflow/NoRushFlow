@@ -391,10 +391,21 @@ local function transmogState(link)
     appearance, source = plain(appearance), plain(source)
     if not (ok and type(appearance) == "number" and appearance > 0 and type(source) == "number" and source > 0) then return nil end
     local okInfo, info = pcall(C_TransmogCollection.GetAppearanceInfoBySource, source)
-    if not okInfo or type(info) ~= "table" then return nil end
-    local collected = plain(info.appearanceIsCollected)
+    if not okInfo or type(info) ~= "table" then info = nil end
+    local collected
+    if info then collected = plain(info.appearanceIsCollected) end
     if collected == true then return "collected" end
-    if collected ~= false then return nil end
+    if C_TransmogCollection.PlayerHasTransmogItemModifiedAppearance then
+        local okHas, has = pcall(C_TransmogCollection.PlayerHasTransmogItemModifiedAppearance, source)
+        if okHas and plain(has) == true then return "collected" end
+    end
+    -- A look the account can learn counts as missing, whatever this class can wear: a rogue learns a mail
+    -- look by using the item.
+    if C_TransmogCollection.AccountCanCollectSource then
+        local okCan, hasData, canCollect = pcall(C_TransmogCollection.AccountCanCollectSource, source)
+        if okCan and plain(hasData) == true and plain(canCollect) == true then return "missing" end
+    end
+    if not info or collected ~= false then return nil end
     -- Fields of the appearance record that say the look is no use for this character
     -- (a bow for a class that cannot use bows).
     if plain(info.canDisplayOnPlayer) == false or plain(info.isAnySourceValidForPlayer) == false
@@ -409,13 +420,15 @@ local function transmogState(link)
     return "missing"
 end
 
+local mogLinks = setmetatable({}, {__mode = "k"}) -- shown gear, repainted when a look is learned
 local function setTransmog(b, link)
+    mogLinks[b] = link
     local mark = b.nrfMog
     if not mark then
         -- A diamond (gem) with a black edge: a shape no other tile mark uses.
         mark = CreateFrame("Frame", nil, b)
         mark:SetSize(22, 22)
-        mark:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", b.nrfOct and 4 or 0, b.nrfOct and 4 or 0)
+        mark:SetPoint("CENTER", b, "BOTTOMLEFT", b.nrfOct and 10 or 9, b.nrfOct and 10 or 9)
         mark.edge = mark:CreateTexture(nil, "OVERLAY", nil, 1)
         mark.edge:SetPoint("CENTER")
         mark.edge:SetColorTexture(0, 0, 0, 1)
@@ -433,6 +446,10 @@ local function setTransmog(b, link)
         mark.centre:SetColorTexture(look.color[1], look.color[2], look.color[3], 1)
     end
     mark:SetShown(look ~= nil)
+end
+
+local function refreshTransmog()
+    for button, link in pairs(mogLinks) do setTransmog(button, link) end
 end
 
 -- Item level of gear (weapons and armor) in the quality colour, empty for everything else.
@@ -1246,8 +1263,26 @@ local function locationNames()
             return guild and ((de and "Gildenbank " or "Guild bank ") .. guild) or nil
         end})
 end
+-- The mark's meaning in words, in the item tooltip.
+local function addTooltipTransmog(tooltip)
+    local data = tooltip.GetPrimaryTooltipData and tooltip:GetPrimaryTooltipData()
+    local link = data and plain(data.hyperlink)
+    if not link and TooltipUtil and TooltipUtil.GetDisplayedItem then
+        link = plain(select(2, TooltipUtil.GetDisplayedItem(tooltip)))
+    end
+    local state = transmogState(link)
+    if not state then return end
+    local text
+    if state == "collected" then text = de and "Transmog: gesammelt" or NRF.Inline("Transmog: gesammelt", "Transmog: collected")
+    elseif state == "missing" then text = de and "Transmog: fehlt, lernbar" or NRF.Inline("Transmog: fehlt, lernbar", "Transmog: missing, learnable")
+    else text = de and "Transmog: nicht lernbar" or NRF.Inline("Transmog: nicht lernbar", "Transmog: cannot be learned") end
+    local color = MOG_MARK[state].color
+    tooltip:AddLine(text, color[1], color[2], color[3])
+end
+
 local function addTooltipCounts(tooltip)
     if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
+    pcall(addTooltipTransmog, tooltip)
     pcall(function()
         if db.tooltipCounts == false or not tooltip.GetPrimaryTooltipData then return end
         local data = tooltip:GetPrimaryTooltipData()
@@ -1272,7 +1307,16 @@ for _, event in ipairs({"PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "BAG_UPDATE_DEL
     "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN"}) do
     events:RegisterEvent(event)
 end
+local LOOK_EVENTS = {TRANSMOG_COLLECTION_UPDATED = true, TRANSMOG_COLLECTION_SOURCE_ADDED = true,
+    TRANSMOG_COSMETIC_COLLECTION_SOURCE_ADDED = true}
+for event in pairs(LOOK_EVENTS) do pcall(events.RegisterEvent, events, event) end
 events:SetScript("OnEvent", guard(function(_, event, arg1, arg2)
+    if LOOK_EVENTS[event] then
+        -- The bag content stays the same, only the marks change; the collection settles a moment later.
+        refreshTransmog()
+        C_Timer.After(.5, refreshTransmog)
+        return
+    end
     if event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
         -- Names the protected function that was blocked, to find what in this module caused it.
         if arg1 == "NoRushFlow" then
