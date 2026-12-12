@@ -201,6 +201,7 @@ function UI.Start()
     UI.CreateUnits()
     if UI.CreateNameplateQuestProgress then UI.CreateNameplateQuestProgress() end
     if UI.CreateNameplates then UI.CreateNameplates() end
+    if UI.CreateHelpTips then UI.CreateHelpTips() end
     UI.CreateLayout()
     UI.ApplyLayout()
     UI.started = true
