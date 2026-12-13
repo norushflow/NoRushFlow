@@ -37,17 +37,18 @@ The editor is also available as the standalone addon [BuddyRotation](https://git
 
 ## NoRushFlow in WoW Forever
 
-German client.
+**Forever UI preview (English client).** These screenshots are from a development build. The layout and features available in the current download may differ.
 
-![Forever HUD in combat with consumable bars and damage meter](docs/forever-combat.jpg)
+![Forever gameplay HUD with health, mana, and ability icons](docs/forever-preview/forever-hud.jpg)
 
-The guide window at the bottom left belongs to Zygor, a separate addon.
-
-![Rotation window next to the Forever spellbook](docs/forever-rotation.jpg)
-
-| One-button setup | Consumable bars below the player frame |
+| Ring Menu | Rotation editor |
 | --- | --- |
-| ![Setup window](docs/forever-setup.png) | ![Consumable bars](docs/forever-consumables.png) |
+| [![Ring Menu open over the gameplay HUD](docs/forever-preview/forever-ring-menu.jpg)](docs/forever-preview/forever-ring-menu.jpg) | [![Rotation editor beside the spellbook](docs/forever-preview/forever-rotation.jpg)](docs/forever-preview/forever-rotation.jpg) |
+
+| Character overview | Backpack |
+| --- | --- |
+| [![Character overview with classes, professions and rested XP](docs/forever-preview/forever-characters.jpg)](docs/forever-preview/forever-characters.jpg) | [![Backpack with items grouped by category](docs/forever-preview/forever-bags.jpg)](docs/forever-preview/forever-bags.jpg) |
+
 
 ## Install
 
