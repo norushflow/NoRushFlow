@@ -8,6 +8,7 @@ local normal = "[petbattle] hide; [vehicleui] hide; show"
 local resting = "[petbattle] hide; [vehicleui] hide; [combat][@target,exists][group] show; hide"
 local restingSelf = "[petbattle] hide; [vehicleui] hide; [combat][group] show; hide"
 local rows = {"MainActionBar", "MultiBarBottomLeft", "MultiBarBottomRight", "MultiBarRight",
+    "StanceBar", "StanceBarFrame",
     "PetActionBar", "PetActionBarFrame", "MultiCastActionBarFrame", "TotemFrame"}
 local petNormal = "[petbattle] hide; [vehicleui] hide; [@pet,exists] show; hide"
 local petRest = "[petbattle][vehicleui] hide; [@pet,exists,combat][@pet,exists,group] show; hide"
@@ -147,6 +148,7 @@ local function over(frame)
 end
 
 local function interacting()
+    for _, frame in ipairs(UI.cooldownFrames or {}) do if over(frame) then return true end end
     local focus = GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
     if not UI.Public(focus) then return true end
     local typing = focus and ChatEdit_GetActiveWindow and ChatEdit_GetActiveWindow() == focus
@@ -206,17 +208,54 @@ local function restore(frame)
     changed[frame] = nil
 end
 
+-- Keep the three linked rows readable but subdued even on a pull. Quiet
+-- mode fades from this level and restores it when the bars wake up.
+local dockOpacity = {}
+local function applyDockAlpha(frame)
+    local alpha = frame:GetAlpha()
+    if not UI.Public(alpha) or type(alpha)~="number" or changed[frame] then return end
+    local previous = dockOpacity[frame]
+    if not previous or math.abs(alpha-previous.dim)>.005 then
+        previous = {original=alpha,dim=math.min(.25,alpha)}
+        dockOpacity[frame] = previous
+    end
+    if alpha~=previous.dim then frame:SetAlpha(previous.dim) end
+end
+local function restoreDockAlpha(frame)
+    local alpha = frame:GetAlpha()
+    local previous = dockOpacity[frame]
+    if UI.Public(alpha) and type(alpha)=="number" and math.abs(alpha-previous.dim)<=.005 then
+        frame:SetAlpha(previous.original)
+    end
+end
+function UI.SetCooldownBarOpacity(enabled)
+    if enabled then
+        UI.Foreign(MainActionBar,applyDockAlpha)
+        UI.Foreign(MultiBarBottomLeft,applyDockAlpha)
+        UI.Foreign(MultiBarBottomRight,applyDockAlpha)
+    else
+        for frame in pairs(dockOpacity) do
+            UI.Foreign(frame,restoreDockAlpha)
+            dockOpacity[frame] = nil
+        end
+    end
+end
+
 local function wake()
     idle, poll = 0, 0
     for frame in pairs(changed) do
         UI.Foreign(frame, restore)
     end
+    if UI.cooldownFrames then UI.SetCooldownBarOpacity(true) end
     if restingDriver and not InCombatLockdown() then
         RegisterStateDriver(UI.player, "visibility", normal)
         if UI.pet then RegisterStateDriver(UI.pet,"visibility",petNormal) end
         restingDriver = nil
     end
 end
+
+UI.WakeCooldowns = wake
+UI.NativeActionBars = ourBars
 
 local function fade(frame)
     dim(frame, DIM)
@@ -235,6 +274,7 @@ local function update(_, elapsed)
     idle, poll = idle + poll, 0
     if idle < WAIT or before >= WAIT + FADE then return end
     if unitRest then UI.Foreign(UI.player, soften) end
+    for _, frame in ipairs(UI.cooldownFrames or {}) do UI.Foreign(frame, fade) end
     if ourBars() then
         for _, name in ipairs(rows) do UI.Foreign(_G[name], fade) end
     end

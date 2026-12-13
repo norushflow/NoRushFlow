@@ -11,19 +11,12 @@ local function partyPreview()
         panel:SetAllPoints(UI.group)
         panel:SetFrameStrata("DIALOG")
         panel.cells = {}
-        local samples = {{"T","Kael",92},{"","Mira",100},{"","Aren",54},{"+","Taro",98},{"","Liora",86}}
+        local samples = {{"T","Kael",92},{"","Mira",100},{"","Aren",54},{"+","Taro",98},{"","Liora",32}}
         for i, sample in ipairs(samples) do
             local cell = CreateFrame("Frame",nil,panel)
-            UI.PartyFace(cell,i,panel)
-            local pct = sample[3]
-            local color = pct < 60 and Color.gold or Color.text
+            UI.PartyFace(cell,i,panel,sample[3])
             cell.role:SetText(sample[1])
             cell.name:SetText(sample[2])
-            cell.percent = UI.Text(cell,12,"CENTER",nil,0,-5,color)
-            cell.percent:SetFormattedText(pct < 60 and "! %d %%" or "%d %%",pct)
-            cell.health:SetMinMaxValues(0,100)
-            cell.health:SetValue(pct)
-            cell.warning = pct < 60
             UI.PaintSample(cell,i)
             panel.cells[i]=cell
         end

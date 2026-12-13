@@ -1,5 +1,4 @@
--- Simulate only the two bars and the map. Any layout change or interception
--- of a native click is a failure, even inside the foreign frame guard.
+-- Simulate only the two bars and the map. Native clicks must stay intact.
 local combat, cursor, secret, frames = true, nil, {}, {}
 local function native(kind, alpha)
     local obj = {alpha = alpha or 1, kind = kind}
@@ -52,8 +51,9 @@ local env = setmetatable({
     GameTimeFrame = native("Button"), MiniMapMailFrame = native("Button"),
 }, {__index = _G})
 env._G = env
+function env.EditModeManagerFrame:HookScript(event, handler) self[event] = handler end
 local settings = {}
-local UI = {Style = {WHITE = "square", Color = {border = {}, gold = {1, .9, .5}, muted = {.8, .9, .9}}}}
+local UI = {Style = {WHITE = "square", Color = {border = {}, text = {.98,.96,.91}, gold = {1, .9, .5}, muted = {.8, .9, .9}}}}
 function UI.Style.Border(frame, color) assert(color == UI.Style.Color.border); frame.rim = true end
 function UI.Public(value) return value ~= secret end
 function UI.Foreign(obj, fn)
@@ -147,7 +147,7 @@ assert(cluster.ZoneTextButton.alpha==0 and env.GameTimeFrame.alpha==0 and env.Mi
 map.over=true;tick()
 assert(caption.shown and strip.alpha==1 and cluster.ZoneTextButton.alpha==0 and env.GameTimeFrame.alpha==0)
 assert(cluster.DielFrame.alpha==0 and map.ZoomIn.alpha==0 and map.ZoomOut.alpha==0)
-assert(env.TimeManagerClockButton.alpha==0 and not cluster.Tracking.mouse)
+assert(env.TimeManagerClockButton.alpha==0 and cluster.Tracking.mouse and cluster.Tracking.alpha==1)
 shift=true;tick()
 assert(cluster.Tracking.mouse)
 assert(not caption.shown and strip.alpha==1 and cluster.ZoneTextButton.alpha==1 and env.GameTimeFrame.alpha==1)
@@ -198,6 +198,60 @@ buffs.y=1199
 combat=true; watcher:OnEvent("DISPLAY_SIZE_CHANGED"); assert(buffs.y==1199)
 combat=false; watcher:OnEvent("PLAYER_REGEN_ENABLED"); assert(math.abs(icon:GetTop()-map:GetTop())<.01)
 buffs.y=800;watcher:OnEvent("EDIT_MODE_LAYOUTS_UPDATED"); assert(buffs.y==800)
+-- The native dropdown and the mail stack share the right gutter, even if
+-- their scales differ from the map's. A mail update must not show empty mail.
+local function tool(scale)
+    local f=native("Frame")
+    function f:GetEffectiveScale() return scale end
+    function f:ClearAllPoints() assert(not combat); self.point=nil end
+    function f:SetPoint(point,parent,relative,x,y)
+        assert(not combat and not self.point and parent==map and relative=="TOPRIGHT")
+        self.point,self.px,self.py=point,x*scale,y*scale
+    end
+    return f
+end
+local tracking,indicators=tool(1.2),tool(1)
+tracking.Button=native("Button")
+tracking.Button.mouse=true
+local search,glass,lines=tracking.Button,native("Texture"),{}
+tracking.Background=native("Texture")
+local function click() return "tracking menu" end
+search.OnClick=click
+function search:GetRegions() return glass end
+function search:HookScript(event,fn) assert(not self[event]); self[event]=fn end
+function search:CreateLine(_,layer)
+    assert(layer=="OVERLAY" and not combat)
+    local l={}
+    function l:SetStartPoint(point,parent,x,y) assert(point=="CENTER" and parent==search); self.x,self.y=x,y end
+    function l:SetEndPoint(point,parent,x,y) assert(point=="CENTER" and parent==search); self.dx,self.dy=x,y end
+    function l:SetThickness(width) self.width=width end
+    function l:SetColorTexture(r,g,b) self.r,self.g,self.b=r,g,b end
+    lines[#lines+1]=l
+    return l
+end
+cluster.Tracking,cluster.IndicatorFrame=tracking,indicators
+indicators.MailFrame=env.MiniMapMailFrame
+indicators.MailFrame.shown=false
+function map:GetRight() return env.UIParent:GetWidth()+self.x end
+watcher:OnEvent("PLAYER_ENTERING_WORLD");tick()
+assert(tracking.point=="CENTER" and math.abs(tracking.px-24)<.01 and tracking.py<0)
+assert(indicators.point=="TOP" and math.abs(indicators.px-tracking.px)<.01 and indicators.py<tracking.py)
+assert(tracking.Button.mouse and tracking.alpha==1 and not indicators.MailFrame.shown)
+assert(tracking.Background.alpha==0 and glass.alpha==0 and indicators.MailFrame.alpha==1)
+assert(#lines==21 and lines[21].dx==8 and lines[21].dy==-8)
+assert(lines[1].g==UI.Style.Color.text[2] and search.OnClick==click)
+search:OnEnter();assert(lines[1].g==UI.Style.Color.gold[2])
+search:OnLeave();assert(lines[21].g==UI.Style.Color.text[2])
+indicators.point=nil
+assert(watcher.events.UPDATE_PENDING_MAIL)
+combat=true;watcher:OnEvent("UPDATE_PENDING_MAIL");tick()
+assert(not indicators.point and tracking.Button.mouse and tracking.alpha==1)
+combat=false;watcher:OnEvent("PLAYER_REGEN_ENABLED")
+assert(indicators.point=="TOP" and #lines==21 and search.OnClick==click)
+cluster.Tracking,cluster.IndicatorFrame=nil,nil
+env.MiniMapTracking,env.MiniMapMailFrame=tool(1),tool(1)
+watcher:OnEvent("MINIMAP_UPDATE_ZOOM")
+assert(env.MiniMapTracking.point=="CENTER" and env.MiniMapMailFrame.point=="TOP")
 UI.combatAnchor = {SetWidth=function(self,w) self.width=w end}
 local framesMade=0
 local function slot()
@@ -221,6 +275,15 @@ function UI.Style.Border(button) button.outline=true end
 path = "Forever/Modules/HUD/Layout.lua"
 chunk = setfenv and setfenv(assert(loadfile(path)),env) or assert(loadfile(path,"t",env))
 chunk("NoRushFlow",project)
+UI.started=true
+UI.ApplyLayout=function() end
+UI.WatchEditMode()
+env.EditModeManagerFrame.shown=true
+function cluster:GetTop() return 700 end
+map.x=0;watcher:OnEvent("UPDATE_PENDING_MAIL")
+assert(env.MiniMapTracking.px>0)
+env.EditModeManagerFrame.shown=false;env.EditModeManagerFrame:OnHide()
+assert(env.MiniMapTracking.px<0 and env.MiniMapMailFrame.px<0)
 combat=true;UI.StyleActionBars()
 assert(not left.outline and left.normal.alpha==1)
 combat=false;UI.StyleActionBars();UI.StyleActionBars()

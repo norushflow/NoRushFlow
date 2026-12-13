@@ -129,7 +129,80 @@ local function positionBuffs()
     if not InCombatLockdown() then UI.Foreign(_G.BuffFrame,alignBuffs) end
 end
 
+-- Match the bag and chat glyphs. Draw on the dropdown itself, leaving its
+-- hit area, menu and tooltip in Blizzard's hands.
+local searchSkins = {}
+local function skinSearch(button)
+    if not button.CreateLine or not button.HookScript or not button.GetRegions then return end
+    local art = searchSkins[button]
+    if not art then
+        art = {button:GetRegions()}
+        local lines = {}
+        local function stroke(x, y, dx, dy, width)
+            local line = button:CreateLine(nil, "OVERLAY")
+            line:SetStartPoint("CENTER", button, x, y)
+            line:SetEndPoint("CENTER", button, dx, dy)
+            line:SetThickness(width)
+            lines[#lines+1] = line
+        end
+        for i = 0, 19 do
+            local a, b = i*math.pi/10, (i+1)*math.pi/10
+            stroke(-2+6*math.cos(a), 2+6*math.sin(a), -2+6*math.cos(b), 2+6*math.sin(b), 1.5)
+        end
+        stroke(2,-2,8,-8,2)
+        local function tint(color)
+            for _, line in ipairs(lines) do line:SetColorTexture(unpack(color)) end
+        end
+        tint(Style.Color.text)
+        button:HookScript("OnEnter", function() tint(Style.Color.gold) end)
+        button:HookScript("OnLeave", function() tint(Style.Color.text) end)
+        searchSkins[button] = art
+    end
+    for _, region in ipairs(art) do UI.Foreign(region, muteRing) end
+    return true
+end
+
+local function styleTracking(frame)
+    local ok, styled = UI.Foreign(frame.Button or _G.MiniMapTrackingButton or frame, skinSearch)
+    if ok and styled then UI.Foreign(frame.Background, muteRing) end
+end
+
+-- Move the native tracking dropdown and the whole indicator stack. Mail
+-- visibility, tooltips and the layout of individual alerts stay with WoW.
+local function dockTools(map)
+    if not UIParent or not map.GetRight then return end
+    local cluster = _G.MinimapCluster
+    local scale = map:GetEffectiveScale()
+    local right = map:GetRight()
+    if not UI.Public(right) or not right then return end
+    local room = UIParent:GetWidth()*UIParent:GetEffectiveScale()/scale - right
+    local x = 18 * textScale
+    -- A custom layout may put the map flush against the screen edge.
+    if room < 2*x-1 then x = -x end
+    local function dock(frame, point, offset)
+        UI.Foreign(frame, function(f)
+            local ratio = scale/f:GetEffectiveScale()
+            f:ClearAllPoints()
+            f:SetPoint(point, map, "TOPRIGHT", x*ratio, -offset*textScale*ratio)
+        end)
+    end
+    local tracking = (cluster and cluster.Tracking) or _G.MiniMapTracking or _G.MiniMapTrackingButton
+    dock(tracking, "CENTER", 13)
+    UI.Foreign(tracking, styleTracking)
+    local indicators = cluster and (cluster.IndicatorFrame or cluster.MailFrame)
+    dock(indicators or _G.MiniMapMailFrame, "TOP", 29)
+end
+
+local function positionTools()
+    if InCombatLockdown() or (_G.EditModeManagerFrame and EditModeManagerFrame:IsShown()) then return end
+    UI.Foreign(_G.Minimap, dockTools)
+end
+
 local function refreshMap(_,event,key)
+    if event == "UPDATE_PENDING_MAIL" then
+        if C_Timer and C_Timer.After then C_Timer.After(0,positionTools) else positionTools() end
+        return
+    end
     if event == "CVAR_UPDATE" and key ~= "rotateMinimap" and key ~= "ROTATE_MINIMAP" then return end
     if not InCombatLockdown() and (event == nil or event == "PLAYER_REGEN_ENABLED"
         or event == "PLAYER_ENTERING_WORLD" or event == "MINIMAP_UPDATE_ZOOM"
@@ -137,10 +210,14 @@ local function refreshMap(_,event,key)
         UI.Foreign(_G.Minimap, square)
         UI.Foreign(_G.Minimap, createCaption)
         positionBuffs()
-        if C_Timer and C_Timer.After then C_Timer.After(.15,positionBuffs) end
+        positionTools()
+        if C_Timer and C_Timer.After then
+            C_Timer.After(.15,function() positionBuffs(); positionTools() end)
+        end
     end
     writeZone()
 end
+UI.RefreshMinimap = refreshMap
 
 -- A small menu glyph follows its bar even if the player moves it. No extra
 -- button, mouse listener, reparenting or replacement of secure menu scripts.
@@ -252,7 +329,6 @@ local function mapTools(open)
     else
         UI.Foreign(header,nativeControl)
         UI.Foreign(cluster.BorderTop,mute)
-        UI.Foreign(cluster.Tracking,nativeControl)
         UI.Foreign(cluster.DielFrame,nativeControl)
         UI.Foreign(_G.TimeManagerClockButton,nativeControl)
         UI.Foreign(_G.GameTimeFrame,nativeControl)
@@ -292,6 +368,7 @@ function UI.StartEdges()
     watcher = CreateFrame("Frame")
     watcher:RegisterEvent("PLAYER_ENTERING_WORLD")
     watcher:RegisterEvent("PLAYER_REGEN_ENABLED")
+    watcher:RegisterEvent("UPDATE_PENDING_MAIL")
     for _, event in ipairs({"UI_SCALE_CHANGED","DISPLAY_SIZE_CHANGED","EDIT_MODE_LAYOUTS_UPDATED","ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA", "MINIMAP_UPDATE_ZOOM", "CVAR_UPDATE"}) do
         pcall(watcher.RegisterEvent, watcher, event)
     end

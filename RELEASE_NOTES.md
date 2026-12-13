@@ -1,27 +1,22 @@
-# NoRushFlow 1.5.0-beta.1
+# NoRushFlow 1.5.0-beta.2
 
-## A quieter HUD for Forever
+## Forever update
 
-- Quiet mode hides the action bars, totem bar and chat when you’re out of combat. Move the pointer over the chat icon to read messages.
-- Player, target, pet, party and raid frames now use the same compact layout and colours. The party preview uses the same colours as your group frames.
-- Choose **Flow**, **Class colours** or **Dark Mode** in `/nrf setup`. Preview the bars side by side and switch at any time under UI options. Your choice applies immediately across your Forever characters.
-- The square minimap has a clearer zone label. Add-on buttons are grouped below the map.
-- The new backpack groups items by category. The bag icon shows free space even when the backpack is closed.
+Setup opens once per character after this update. **Close it with X to keep your current positions.** Confirming a fresh setup backs up the shared positions and replaces the NoRushFlow layout. Both consumable bars return below the current character’s player frame. Other layouts stay intact. If another character already applied the same layout, the automatic setup only resets this character’s consumable bars.
 
-## Quests and Zygor
+## Cooldown Manager
 
-- The new quest tracker puts objective counts on the right and highlights completed quests. It works without Zygor.
-- With Zygor enabled, the compact guide shows your next step, direction and distance. Click the step to view your quests. Shift-click or right-click to open the full guide, then choose **Back to Flow** to return.
-- Improved guide updates when stepping backwards or forwards manually.
+- Choose **Cooldowns** in setup or UI options to put cooldowns between the player and target frames. The three action bars move above chat and stay dim during combat. Swing timers sit above the clock.
+- **Automatic** sorts abilities already assigned by Blizzard. **My layout** follows your own assignments. Use **Show abilities** or `/nrf ui cdm` to see what the manager found.
+- At low levels, the manager may have no core or utility abilities. Action bars stay in the centre until suitable abilities are available. Use `/nrf ui cdm off` to switch back at any time.
 
-## Enemy nameplates
+## Party, friends and navigation
 
-- Neutral enemies have yellow health bars. Enemies tagged by another player appear grey.
-- Target or hover over a quest enemy to see available objective progress beside its health bar.
-- Smaller debuff icons show remaining time below each icon. A slim cast bar replaces the default glowing bar.
+- Party health now fills the area behind each name. The fill turns yellow below 60% and red at 40% or less. The lower bar keeps your chosen colour style. Preview with `/nrf ui raidtest 5` and close with `/nrf ui raidtest off`.
+- Quiet mode adds a Friends button with an online count next to chat. Battle.net pop-ups are off by default. Turn them back on in **UI options**.
+- The tracking button and mail indicator sit beside the minimap. Click the magnifying glass to open tracking.
+- When Zygor supplies the matching item button, its action bar appears beside the compact instruction. The full guide remains available for steps that require other controls.
 
-## Beta limitations
+## Beta testing
 
-- Large raid layouts and manual step changes in Zygor still need more in-game testing.
-- If the free slot counts differ, compare the bag icon with the total inside the backpack.
-- A blocked action involving the pet or action bar occurred once during combat. We have not been able to reproduce it.
+Combat transitions, live parties, character switching and Zygor item steps still need in-game testing. A blocked action involving the pet or action bar was previously reported in combat. Please include your class, level and combat layout when reporting issues.

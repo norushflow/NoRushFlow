@@ -183,10 +183,34 @@ function NRF.BuildUIOptions(parent)
         end
         local stripWrapped = stripLabel.GetStringHeight and (stripLabel:GetStringHeight() or 0) > 20
         local height = -y + (stripWrapped and 44 or 28)
+        if Project.client == "Forever" and Project.SetForeverToasts then
+            local toasts = CreateFrame("CheckButton", nil, section, "UICheckButtonTemplate")
+            style.Check(toasts)
+            toasts:SetSize(28,28)
+            toasts:SetPoint("TOPLEFT",-3,-height)
+            toasts:SetChecked(uiDB.blizzardToasts == true)
+            toasts:SetScript("OnClick",function(self)
+                if not Project.SetForeverToasts(self:GetChecked() and true or false) then
+                    self:SetChecked(uiDB.blizzardToasts == true)
+                    NRF.Message(GetLocale()=="deDE" and "Blizzard-Pop-ups konnten nicht geändert werden."
+                        or "Could not change Blizzard pop-ups.")
+                end
+            end)
+            local text = style.Text(section,"body")
+            text:SetPoint("LEFT",toasts,"RIGHT",6,0)
+            text:SetText(GetLocale()=="deDE" and "Blizzard-Pop-ups für Battle.net" or "Blizzard Battle.net pop-ups")
+            section.toasts = toasts
+            height = height + 28
+        end
         if Project.client == "Forever" and Project.BuildForeverFramePicker then
             section.framePicker = Project.BuildForeverFramePicker(section,style,346)
             section.framePicker:SetPoint("TOPLEFT",0,-height-8)
             height = height + 76
+            if Project.BuildForeverCooldownPicker then
+                section.cooldownPicker = Project.BuildForeverCooldownPicker(section,style,346)
+                section.cooldownPicker:SetPoint("TOPLEFT",0,-height-8)
+                height = height + 88
+            end
         end
         section:SetHeight(height)
         section.extraHeight = height - 78

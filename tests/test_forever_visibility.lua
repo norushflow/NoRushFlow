@@ -70,6 +70,7 @@ local env = setmetatable({
     C_Timer = {After = function(delay, fn) assert(delay == .25); retry = fn end},
     GetCursorInfo = function() return cursor end, GetCurrentKeyBoardFocus = function() return keyboard end,
     MainActionBar = frame(), MultiBarBottomLeft = frame(), MultiBarBottomRight = frame(),
+    StanceBar = frame(), StanceBarFrame = frame(),
     MultiCastActionBarFrame=frame(), TotemFrame=frame(), MultiCastFlyoutFrame=frame(),
     PetActionBar=frame(), MultiBarRight = frame(), BagsBar = frame(), EditModeManagerFrame = frame(),
     ChatFrame1 = frame(), ChatFrame1Background = frame(),
@@ -109,6 +110,7 @@ end
 local function barsOnly()
     wait(5)
     assert(UI.player.shown and UI.player.alpha == 1 and env.MainActionBar.alpha == 0 and food.alpha == 0)
+    assert(env.StanceBar.alpha == 0 and env.StanceBarFrame.alpha == 0)
 end
 local function rest()
     wait(2.95)
@@ -117,6 +119,7 @@ local function rest()
     assert(UI.player.shown and env.MainActionBar.alpha > .30 and env.MainActionBar.alpha < 1)
     wait(.1)
     assert(not UI.player.shown)
+    assert(env.StanceBar.alpha == 0 and env.StanceBarFrame.alpha == 0, "aura and stealth bars must rest")
     for _, row in ipairs({env.MainActionBar, env.MultiBarBottomLeft, env.MultiBarBottomRight, env.MultiBarRight, env.BagsBar, env.PetActionBar, env.MultiCastActionBarFrame, env.TotemFrame, food, moved}) do
         assert(row.alpha == 0)
     end
@@ -131,6 +134,9 @@ UI.combatAnchor.inside = false
 env.BagsBar.inside = true; wait(.005); awake()
 assert(env.BagsBar.alpha == 1 and env.MultiBarRight.alpha == 1)
 env.BagsBar.inside = false; rest()
+env.StanceBar.inside = true; wait(.005); awake()
+assert(env.StanceBar.alpha == 1 and env.StanceBarFrame.alpha == 1)
+env.StanceBar.inside = false; rest()
 
 -- A self-target may be selected while the player is already hidden. Only
 -- secure state drivers can bring the unit buttons back on a surprise pull.
@@ -180,6 +186,7 @@ assert(UI.player.driver:find("%[combat%]"))
 UI.player.shown = true -- native combat driver
 send("PLAYER_REGEN_DISABLED"); awake()
 assert(env.MultiCastActionBarFrame.alpha==1 and env.TotemFrame.alpha==1)
+assert(env.StanceBar.alpha==1 and env.StanceBarFrame.alpha==1)
 assert(not watcher.OnUpdate)
 health = secret; send("UNIT_HEALTH"); awake()
 combat = false; health = 90; send("PLAYER_REGEN_ENABLED")
@@ -275,4 +282,28 @@ assert(env.MultiBarBottomRight.alpha == .55, "restore exact incoming alpha")
 external = true; UI.SetQuietMode(true); wait(4)
 assert(not UI.player.shown and env.MainActionBar.alpha == 1 and env.MultiBarBottomRight.alpha == .55)
 UI.SetQuietMode(false); awake()
+-- A quiet fade is layered on top of the CDM dock's resting opacity.
+external=false
+UI.cooldownFrames={frame()}
+UI.SetCooldownBarOpacity(true)
+local function subdued()
+    assert(env.MainActionBar.alpha==.25 and env.MultiBarBottomLeft.alpha==.25 and env.MultiBarBottomRight.alpha==.25)
+    assert(env.MultiBarRight.alpha==1 and env.PetActionBar.alpha==1)
+end
+subdued()
+UI.SetQuietMode(true);wait(4)
+assert(env.MainActionBar.alpha==0 and UI.cooldownFrames[1].alpha==0)
+assert(env.StanceBar.alpha==0)
+combat=true
+send("PLAYER_REGEN_DISABLED");subdued()
+assert(env.StanceBar.alpha==1, "stance bar must not inherit the 25% action bar opacity")
+assert(UI.cooldownFrames[1].alpha==1,"cooldowns must wake on a surprise pull")
+env.MainActionBar.alpha=1
+send("UPDATE_BONUS_ACTIONBAR");subdued()
+combat=false
+send("PLAYER_REGEN_ENABLED");subdued()
+UI.SetQuietMode(false);subdued()
+UI.SetCooldownBarOpacity(false)
+UI.cooldownFrames=nil
+assert(env.MainActionBar.alpha==1 and env.MultiBarBottomLeft.alpha==1 and env.MultiBarBottomRight.alpha==.55)
 print("test_forever_visibility: ok")

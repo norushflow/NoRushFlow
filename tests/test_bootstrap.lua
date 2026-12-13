@@ -313,7 +313,7 @@ do
     assert(panel.warning.point[5] == -panel.headerHeight - style.Spacing.gap)
     assert(panel.description.point[2] == panel.warning)
     assert(panel.description.align == "CENTER" and panel.warning.align == "CENTER")
-    assert(panel.height == 490)
+    assert(panel.height == 574)
     panel.description.linesHeight = 220
     foreverNS.UI.ShowWelcome(true)
     assert(panel.height >= 220 + 310 + panel.headerHeight)
@@ -325,6 +325,110 @@ do
 
     foreverNS.UI.ShowWelcome(true)
     assert(panel.warning.shown and panel.description.point[2] == panel.warning)
+end
+
+-- Patch setup is acknowledged per character. Only the first confirmation
+-- updates the shared layout, and no positions change on open or failure.
+do
+    local account = {Forever={ui={quietMode=false, unitFrameStyle="class", positions={player={x=10,y=30}}},
+        bags={rx=400,ry=50,overrides={test=true}}}}
+    local function character()
+        return {Forever={ui={welcomeVersion="0.1.0",cooldownMode="own"},
+            buddy={consumables={food={x=8,y=30,bottom=true},usable={x=8,y=10,bottom=true}},actions={test=true}}}}
+    end
+    local saved = {layouts={{layoutName="NoRushFlow",layoutType=1,systems={{old=true}}},
+        {layoutName="Other",layoutType=1,systems={{keep=true}}}},activeLayout=1}
+    local writes = 0
+    local function boot(char,patch)
+        local env,ns,_,_,project = run(16001,{storage={NoRushFlowDB=account,NoRushFlowCharDB=char}})
+        env.GetBuildInfo=function() return patch or "1.60.1", "71346", nil, 16001 end
+        env.GetPhysicalScreenSize=function() return 2560,1440 end
+        env.CreateFrame=widget
+        env.UIParent=widget("Frame")
+        env.Enum={EditModeLayoutType={Preset=0,Account=1}}
+        env.EditModeManagerFrame=widget("Frame")
+        env.EditModeManagerFrame:Hide()
+        env.EditModeManagerFrame.layoutInfo=saved
+        env.C_EditMode={
+            GetLayouts=function() return saved end,
+            SetActiveLayout=function(i) saved.activeLayout=i end,
+            ConvertStringToLayoutInfo=function() return {systems={{updated=true}}} end,
+            SaveLayouts=function(info)
+                writes=writes+1
+                saved=info
+                env.EditModeManagerFrame.layoutInfo=info
+            end,
+        }
+        env.Settings={GetValue=function() return true end,SetValue=function() error("unexpected option change") end}
+        env.C_Timer.After=function(_,fn) fn() end
+        local ui=ns.UI
+        ui.ShowWelcome()
+        return ui,env,project,ns.NRF
+    end
+    local first=character()
+    local ui,env,project,addon=boot(first)
+    local shared=account.Forever
+    local barPositions=first.Forever.buddy.consumables
+    local listener
+    env.CreateFrame=function(kind)
+        local f=widget(kind)
+        function f:SetPoint(...) self.point={...} end
+        function f:GetScript(name) return self.scripts[name] end
+        function f:SetSize(_,height) self.height=height end
+        function f:GetHeight() return self.height end
+        function f:RegisterEvent(event) if event=="BAG_UPDATE_DELAYED" then listener=self end end
+        return f
+    end
+    env.Foreverbuddyui_player=widget("Button")
+    env.C_Container={
+        GetContainerNumSlots=function(bag) return bag==0 and 2 or 0 end,
+        GetContainerItemInfo=function(_,slot) return {itemID=slot} end,
+        GetItemCooldown=function() return 0,0,1 end,
+    }
+    env.GetItemInfoInstant=function(id) return nil,nil,nil,nil,1,0,id==1 and 5 or 1 end
+    env.GetItemSpell=function() return "Use" end
+    addon.Style.Border=function() return {} end
+    addon.Style.Icon=function(button) return button end
+    addon.Style.Text=function() return widget("FontString") end
+    addon.LoadConsumables()
+    listener.scripts.OnEvent(listener,"PLAYER_ENTERING_WORLD")
+    local food,usable=unpack(project.foreverConsumableBars)
+    assert(food.point[2]==env.UIParent and usable.point[2]==env.UIParent)
+    shared.buddy.campfire={x=2,y=5,enabled=false}
+    shared.buddy.minimap={angle=96}
+    assert(ui.welcome and shared.ui.positions.player and barPositions.food and writes==0)
+    env.EditModeManagerFrame:Show()
+    ui.RunSetup()
+    assert(shared.ui.positions.player and barPositions.food and not first.Forever.ui.welcomeSetup)
+    env.EditModeManagerFrame:Hide()
+    ui.welcome.setupButton.scripts.OnClick()
+    assert(writes==1 and saved.layouts[1].systems[1].updated and saved.layouts[2].systems[1].keep)
+    assert(food.point[2]==env.Foreverbuddyui_player and food.point[3]=="BOTTOMLEFT")
+    assert(usable.point[2]==food and usable.point[5]==-34)
+    listener.scripts.OnEvent(listener,"BAG_UPDATE_DELAYED")
+    assert(food.point[2]==env.Foreverbuddyui_player and usable.point[2]==food)
+    assert(shared.ui.editLayoutBackup.systems[1].old and shared.ui.positionBackup.positions.player.x==10)
+    assert(not next(shared.ui.positions) and not barPositions.food and not barPositions.usable)
+    assert(first.Forever.buddy.consumablePositionBackup.usable.y==10)
+    assert(not shared.bags.rx and not shared.bags.ry and shared.bags.overrides.test)
+    assert(not shared.buddy.campfire.x and shared.buddy.campfire.enabled==false and shared.buddy.minimap.angle==220)
+    assert(first.Forever.buddy.actions.test and first.Forever.ui.cooldownMode=="own")
+    assert(shared.ui.quietMode==false and shared.ui.unitFrameStyle=="class")
+    shared.ui.positions.target={x=43,y=77}
+    barPositions.food={x=85,y=10}
+    assert(not boot(first).welcome and barPositions.food.x==85)
+    local alt=character()
+    local second=boot(alt)
+    assert(second.welcome and second.ReuseSetupLayout())
+    second.RunSetup()
+    assert(writes==1 and shared.ui.positions.target.x==43 and barPositions.food.x==85)
+    assert(not alt.Forever.buddy.consumables.food and not boot(alt).welcome)
+    local patched=boot(first,"1.60.2")
+    assert(patched.welcome and not patched.ReuseSetupLayout())
+    patched.welcome.closeButton.scripts.OnClick()
+    assert(not boot(first,"1.60.2").welcome and writes==1 and barPositions.food.x==85)
+    second.ShowWelcome(true)
+    assert(not second.ReuseSetupLayout())
 end
 
 local rotationStarts = 0
@@ -811,6 +915,11 @@ for _, interface in ipairs({ 120105, 16001 }) do
         env.UnitCastingInfo, env.UnitChannelInfo = function() end, function() end
         env.GetZoneText, env.GetSubZoneText = function() return "Zone" end, function() return "" end
         env.PowerBarColor, env.RAID_CLASS_COLORS = {}, {}
+        local toast="1"
+        if profile=="Forever" then
+            env.C_CVar={GetCVar=function(name) if name=="showToastWindow" then return toast end end,
+                SetCVar=function(name,value) if name=="showToastWindow" then toast=value end end}
+        end
         ui.Start()
         assert(ui.started and ui.player and ui.target, profile .. " HUD did not start")
         assert((ui.group ~= nil) == groupFrames and (ui.raid ~= nil) == groupFrames)
@@ -823,14 +932,28 @@ for _, interface in ipairs({ 120105, 16001 }) do
         local options = namespaces.NRF.BuildUIOptions(widget("Frame"))
         if profile == "Forever" then
             local settings = env.NoRushFlowDB.Forever.ui
+            assert(toast=="0" and options.toasts)
+            for _, enabled in ipairs({true,false}) do
+                options.toasts.GetChecked=function() return enabled end
+                options.toasts.scripts.OnClick(options.toasts)
+                assert(settings.blizzardToasts==enabled and toast==(enabled and "1" or "0"))
+            end
             ui.welcome.framePicker.buttons.class.scripts.OnClick()
             assert(settings.unitFrameStyle == "class")
             options.framePicker.buttons.dark.scripts.OnClick()
             assert(settings.unitFrameStyle == "dark")
             ui.welcome.framePicker.buttons.flow.scripts.OnClick()
             assert(settings.unitFrameStyle == "flow")
+            ui.welcome.cooldownPicker.buttons.auto.scripts.OnClick()
+            assert(ui.GetCharacterSettings().cooldownMode == "auto")
+            options.cooldownPicker.buttons.fill.scripts.OnClick()
+            assert(ui.GetCharacterSettings().cooldownMode == "own")
+            env.SlashCmdList.NORUSHFLOW("ui cdm off")
+            assert(not ui.GetCharacterSettings().cooldownMode and settings.unitFrameStyle == "flow")
         else
+            assert(not options.toasts)
             assert(not options.framePicker and not ui.welcome.framePicker)
+            assert(not options.cooldownPicker and not ui.welcome.cooldownPicker)
         end
     end
 end

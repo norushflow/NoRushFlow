@@ -367,6 +367,8 @@ local function currentTemplate()
     return template, type(label) == "string" and label or tr("Standard", "Default"), heal, data
 end
 
+if Project.client == "Forever" then NRF.ForeverCooldownTemplate = currentTemplate end
+
 local function buildSteps(template, mouseover, attack)
     local steps = {}
     local function add(entry, once, activeOnly)

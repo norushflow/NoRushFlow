@@ -10,7 +10,8 @@ local function widget()
     function frame:SetScale(scale) self.scale = scale end
     function frame:GetWidth() return self.width end
     function frame:GetHeight() return self.height end
-    function frame:SetStatusBarColor(r,g,b) self.r, self.g, self.b = r,g,b end
+    function frame:SetStatusBarColor(r,g,b,a) self.r, self.g, self.b, self.opacity = r,g,b,a end
+    function frame:SetMinMaxValues(_,max) self.max=max end
     function frame:SetValue(value) self.value = value end
     function frame:SetAlpha(value) self.alpha = value end
     function frame:SetTimerDuration(duration, _, direction) self.timer, self.direction = duration, direction end
@@ -48,7 +49,9 @@ local env = setmetatable({
     UnitPowerType = function() return 0,"MANA" end, MANA = "Mana",
     UnitHealth = function() return secret end, UnitHealthMax = function() return secret end,
     UnitHealthPercent = function() return secret end, CurveConstants = {ScaleTo100 = {}},
-    C_CurveUtil = {CreateCurve = function() return {SetType = noop, AddPoint = noop} end},
+    C_CurveUtil = {CreateCurve = function()
+        return {SetType = noop, AddPoint = function(self,x,y) self[#self+1]={x,y} end}
+    end},
     UnitName = function(unit) return unit end, UnitLevel = function() return 5 end,
     UnitCanAttack = function(_,unit) return unit == "target" end,
     UnitIsFriend = function() return true end, UnitGroupRolesAssigned = function() return "HEALER" end,
@@ -98,7 +101,7 @@ assert(UI.player.health.r == Color.success[1] and UI.target.health.r == Color.da
 env.UnitExists = function() return true end
 env.UnitClass = function() return "Mage","MAGE" end
 env.UnitIsPlayer = function() return true end
-env.RAID_CLASS_COLORS = {MAGE={r=.23,g=.8,b=1}}
+env.RAID_CLASS_COLORS = {MAGE={r=.23,g=.8,b=1},ROGUE={r=1,g=.96,b=.4}}
 UI.SetUnitFrameStyle("class")
 assert(settings.unitFrameStyle=="class" and UI.player.health.r==.23 and UI.raid[1].health.r==.23)
 assert(UI.target.health.r==Color.danger[1])
@@ -116,13 +119,40 @@ assert(party.role.text == "+" and party.health.height == 8 and UI.raid[40].debuf
 
 assert(UI.group.width==436 and party.width==84 and party.height==56 and not party.power)
 assert(party.partyTints.warn.alpha==secret and party.auraStrip.unit=="party1")
+assert(party.partyTints.high.value==secret and party.partyTints.low.max==secret)
+assert(party.partyTints.low.height==46 and party.partyTints.low.width==party.health.width)
+assert(not UI.raid[1].partyTints and not UI.player.partyTints)
+local hp,maximum,percent=env.UnitHealth,env.UnitHealthMax,env.UnitHealthPercent
+env.UnitHealthMax=function() return 200 end
+env.UnitHealthPercent=function(unit,_,curve)
+    if curve==env.CurveConstants.ScaleTo100 then return env.UnitHealth(unit)/2 end
+    for i=#curve,1,-1 do
+        if env.UnitHealth(unit)/200>=curve[i][1] then return curve[i][2] end
+    end
+end
+UI.SetUnitFrameStyle("class")
+combat=true
+for _,sample in ipairs({{100,"high"},{60,"high"},{59,"warn"},{41,"warn"},{40,"low"},{0,"low"},{85,"high"}}) do
+    env.UnitHealth=function() return sample[1]*2 end
+    party.scripts.OnEvent(party,"UNIT_HEALTH")
+    assert(party.health.r==.23 and party.health.value==sample[1]*2)
+    for k,tint in pairs(party.partyTints) do
+        assert(tint.alpha==(k==sample[2] and 1 or 0) and tint.value==party.health.value and tint.max==200)
+    end
+end
+combat=false
+env.UnitHealth,env.UnitHealthMax,env.UnitHealthPercent=hp,maximum,percent
 assert(frames.Foreverbuddyui_playerGroup.point[4]==352)
 loadModule("UnitFrames/RaidTest")
 UI.RaidTest("5")
 assert(UI.partyPreview.visible and #UI.partyPreview.cells==5 and not UI.raidPreview)
 assert(UI.partyPreview.cells[3].health.value==54 and UI.partyPreview.cells[3].point[4]==176)
 UI.SetUnitFrameStyle("class")
-assert(UI.partyPreview.cells[2].health.r==.23 and UI.partyPreview.cells[3].health.r==Color.gold[1])
+local cells=UI.partyPreview.cells
+assert(cells[2].health.r==.23 and cells[3].health.g==.96)
+assert(cells[3].partyTints.warn.alpha==1 and cells[3].partyTints.warn.r==Color.gold[1])
+assert(cells[5].partyTints.low.alpha==1 and cells[5].partyTints.low.g==Color.danger[2])
+assert(cells[5].partyTints.low.value==32 and cells[5].health.value==32)
 UI.SetUnitFrameStyle("flow")
 UI.RaidTest("off")
 assert(not UI.partyPreview.visible)

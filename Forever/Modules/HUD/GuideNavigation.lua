@@ -43,8 +43,37 @@ local function guardTracker(native, active)
     gated = native
 end
 
+-- The native item and cooldown overlay share this secure bar. Position it
+-- against UIParent, never against the card that moves and hides in combat.
+local itemDock
+local function releaseItem()
+    if not itemDock then return end
+    local f, point = itemDock.frame, itemDock.point
+    itemDock = nil
+    if not usable(f) then return end
+    f:ClearAllPoints()
+    f:SetPoint(unpack(point))
+end
+
+function UI.PositionGuideItem(z, x, y)
+    if InCombatLockdown() then return end
+    local bar = z.ActionBar
+    local f = bar and bar.Frame
+    if not usable(f) or bar.Lockdown or f.Lockdown or f:GetNumPoints() ~= 1 then return end
+    if itemDock and itemDock.frame ~= f then releaseItem() end
+    if not itemDock then itemDock = {frame=f, point={f:GetPoint(1)}} end
+    local r = UIParent:GetEffectiveScale()/f:GetEffectiveScale()
+    local point, parent, relative, left, top = f:GetPoint(1)
+    if point=="LEFT" and parent==UIParent and relative=="TOPLEFT"
+        and math.abs(left-x*r)<.1 and math.abs(top-y*r)<.1 then return end
+    f:ClearAllPoints()
+    f:SetPoint("LEFT", UIParent, "TOPLEFT", x*r, y*r)
+end
+
 local function surfaces(z, active, actions)
     if InCombatLockdown() then return end
+    if not active or actions ~= "item" or UI.guideQuests then releaseItem() end
+    if actions == "item" and UI.guideQuests then actions = nil end
     -- In standalone quest mode, render before consulting any optional
     -- viewer frames. Zygor can hide or replace the Blizzard tracker.
     local standalone = not active and (not z or config.account.ui.compactGuide == false)
