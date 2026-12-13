@@ -279,7 +279,7 @@ tracker.parent=env.UIParent
 function tracker:GetParent() return self.parent end
 function tracker:SetParent(parent) assert(not combat);self.parent=parent end
 function tracker:IsVisible() return self.shown and self.parent.shown end
-z.ActionBar={Frame=bar,Active=true}
+z.ActionBar={Frame=bar,Active=true,ReanchorButtons=noop}
 ctrl:SetPoint("TOP",env.UIParent,"TOP",0,-120)
 ctrl.scale=1.25
 arrow.parent,arrow.scale,arrow.protected=ctrl,.8,true
@@ -400,6 +400,38 @@ assert(ctrl.point[3]=="TOPLEFT" and arrow.desc.alpha==.8)
 combat=false;fire("PLAYER_REGEN_ENABLED")
 assert(ctrl.point[3]=="TOP" and ctrl.scale==1.25)
 arrow.waypoint.type="way";move(102)
+-- The item bar is populated after the text. Keep its actual action while
+-- switching automatically from the fallback to the compact objective.
+local item=line("use","Use Lunar Pendant")
+item.goal.itemid=123
+bar:SetPoint("BOTTOM",env.UIParent,"BOTTOM",0,15)
+bar.scale=.8
+function bar:ClearAllPoints() assert(not combat); self.point=nil end
+local key=widget()
+key.protected=true
+function key:GetAttribute(k) assert(k=="itemid"); return self.itemid end
+z.ActionBar.Buttons={key}
+row.lines={item,line("goal","Place a Sentinel Owl")}
+key.itemid=456
+viewer:ShowSpecialState();original()
+key.itemid=123
+z.ActionBar:ReanchorButtons();compact()
+assert(bar.shown and not tracker:IsVisible() and card.title.text=="Place a Sentinel Owl")
+assert(card.detail.text:find("Use Lunar Pendant",1,true))
+assert(bar.point[1]=="LEFT" and bar.point[2]==env.UIParent and bar.point[3]=="TOPLEFT")
+assert(math.abs(bar.point[4]*bar.scale-(card.point[4]+330+8))<.01)
+local itemAnchor=bar.point
+combat=true;fire("PLAYER_REGEN_DISABLED")
+assert(not card.shown and bar.point==itemAnchor)
+combat=false;fire("PLAYER_REGEN_ENABLED");compact()
+card.scripts.OnClick(card,"RightButton")
+assert(bar.point[1]=="BOTTOM" and bar.point[5]==15)
+card.scripts.OnClick(card,"LeftButton");compact()
+key.itemid=secret;z.ActionBar:ReanchorButtons();original()
+key.itemid=123;z.ActionBar:ReanchorButtons();compact()
+row.lines={npc,tip,turnin}
+viewer:ShowSpecialState();compact()
+assert(not bar.shown and bar.point[1]=="BOTTOM" and bar.point[5]==15)
 flowers.lines[1].goal.useitem=true;viewer:ShowSpecialState();compact()
 assert(bar.shown and not tracker.shown)
 npc.goal.useitem=true;viewer:ShowSpecialState();original()

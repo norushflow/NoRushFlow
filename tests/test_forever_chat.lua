@@ -14,6 +14,7 @@ local function frame()
     function f:ResetAllFadeTimes() self.restored=true end
     f.SetPoint,f.SetSize,f.RegisterEvent,f.EnableMouse=noop,noop,noop,noop
     f.SetAllPoints,f.SetColorTexture,f.CreateTexture=noop,noop,frame
+    f.CreateLine,f.SetStartPoint,f.SetEndPoint,f.SetThickness=frame,noop,noop,noop
     f.SetScale,f.SetFrameStrata,f.SetTextColor=noop,noop,noop
     function f:Show() self.shown=true end
     function f:GetWidth() return 420 end
@@ -26,6 +27,7 @@ local function frame()
     return f
 end
 local settings={}
+local tabOpened, online, toast = nil, 2, "1"
 local UI={Style={Text=frame,Font=function(f,size) f:SetFont("Inter",size) end,
     Color={text={1,1,1},success={0,1,0},gold={1,1,0}}},Public=function() return true end}
 function UI.Foreign(f,fn)
@@ -38,6 +40,12 @@ tab.alpha=.65
 local env=setmetatable({ChatFrame1=chat,ChatFrame1Tab=tab,ChatFrame1EditBox=edit,
     ChatFrameMenuButton=button,ChatFrame1BottomTexture=frame(),ChatFrame1Background=frame(),ChatFrame2=other,GeneralDockManager=frame(),
     QuickJoinToastButton={forbidden=true},NUM_CHAT_WINDOWS=2,unpack=unpack or table.unpack,
+    ToggleFriendsFrame=function(tab) tabOpened=tab end,FRIEND_TAB_FRIENDS=1,
+    BNGetNumFriends=function() return 20,online end,
+    C_FriendList={GetNumOnlineFriends=function() return 1 end},
+    BNToastFrame={SetToastsEnabled=function(self,enabled) self.enabled=enabled end},
+    C_CVar={GetCVar=function(name) assert(name=="showToastWindow");return toast end,
+        SetCVar=function(name,value) assert(name=="showToastWindow"); toast=value end},
     InCombatLockdown=function() return combat end,
     UIParent={GetHeight=function() return 1080 end},ChatFrame2Tab=frame(),
     IsShiftKeyDown=function() return shift end,
@@ -58,6 +66,13 @@ chunk("NoRushFlow",{Register=function(client,id,fn)
     fn("NoRushFlow",UI,{account={ui=settings}})
 end})
 UI.StartChat()
+local friends=table.remove(buttons,1)
+assert(friends.count.label=="3" and toast=="0" and settings.blizzardToasts==false)
+assert(env.BNToastFrame.enabled==false)
+friends:OnClick();assert(tabOpened==1)
+online=3;watcher:OnEvent("BN_FRIEND_ACCOUNT_ONLINE")
+assert(friends.count.label=="4" and chat.alpha==0)
+friends:OnEnter();friends:OnLeave()
 local function folded()
     assert(chat.alpha==0 and button.alpha==0 and tab.alpha==0 and edit.alpha==0 and bubble.shown)
 end

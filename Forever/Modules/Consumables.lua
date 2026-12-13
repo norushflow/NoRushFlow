@@ -104,7 +104,7 @@ function NRF.LoadConsumables()
         bar:SetFrameStrata("MEDIUM")
         bar:SetClampedToScreen(true)
         bar.editBorder = style.Border(bar)
-        bar.positionKey = key
+        bar.positionKey, bar.defaultX = key, defaultX
         bar.buttons, bar.active, bar.legacyPosition = {}, 0, false
         bar:SetSize(190, HEADER + INSET)
         local saved = positions[key]
@@ -112,7 +112,7 @@ function NRF.LoadConsumables()
             if saved.bottom then place(bar, saved.x, saved.y)
             else bar.legacyPosition = saved end
         else
-            bar.defaultAnchor, bar.defaultX = true, defaultX
+            bar.defaultAnchor = true
             anchorDefault(bar)
         end
         bar:Hide()
@@ -352,6 +352,15 @@ function NRF.LoadConsumables()
         setEditing(not editing)
     end
     if not supported then return end
+
+    function Project.ResetConsumableAnchors()
+        if not ready or InCombatLockdown() then return end
+        for _, bar in ipairs(bars) do
+            stopDrag(bar)
+            bar.defaultAnchor, bar.legacyPosition = true, false
+        end
+        setEditing(false)
+    end
 
     local events = CreateFrame("Frame")
     events:RegisterEvent("PLAYER_ENTERING_WORLD")

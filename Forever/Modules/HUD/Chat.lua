@@ -1,7 +1,7 @@
 local _, Project = ...
 Project.Register("Forever", "UI", function(_, UI, config)
 local settings, style = config.account.ui, UI.Style
-local events, bubble, anchor
+local events, bubble, anchor, friends
 local timer, hold = 0, 0
 local saved, fonts, links = {}, {}, {}
 local scale = 1
@@ -11,6 +11,86 @@ local controls = {"GeneralDockManager", "ChatFrameMenuButton", "ChatFrameChannel
 local messages = {"CHAT_MSG_WHISPER", "CHAT_MSG_BN_WHISPER", "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER",
     "CHAT_MSG_RAID", "CHAT_MSG_RAID_LEADER", "CHAT_MSG_RAID_WARNING", "CHAT_MSG_INSTANCE_CHAT",
     "CHAT_MSG_INSTANCE_CHAT_LEADER", "PARTY_INVITE_REQUEST", "READY_CHECK"}
+
+-- Only change the popup window. Keep the individual message categories
+-- (online, offline, friend requests) and the chat log independent.
+function Project.SetForeverToasts(enabled)
+    local get = C_CVar and C_CVar.GetCVar or GetCVar
+    local set = C_CVar and C_CVar.SetCVar or SetCVar
+    if not get or not set then return false end
+    local wanted = enabled and "1" or "0"
+    local ok, applied = pcall(function()
+        local current = get("showToastWindow")
+        if not current then return false end
+        if current ~= wanted then set("showToastWindow",wanted) end
+        return get("showToastWindow") == wanted
+    end)
+    if not ok or not applied then return false end
+    settings.blizzardToasts = enabled
+    UI.Foreign(_G.BNToastFrame,function(frame)
+        if frame.SetToastsEnabled then frame:SetToastsEnabled(enabled) end
+    end)
+    return true
+end
+
+local function friendCount()
+    if not friends then return end
+    local online = 0
+    if BNGetNumFriends then
+        local _, n = BNGetNumFriends()
+        if UI.Public(n) and type(n)=="number" then online=n end
+    end
+    if C_FriendList and C_FriendList.GetNumOnlineFriends and
+        (not C_FriendList.IsLegacyFriendSystemEnabled or C_FriendList.IsLegacyFriendSystemEnabled()) then
+        local n = C_FriendList.GetNumOnlineFriends()
+        if UI.Public(n) and type(n)=="number" then online=online+n end
+    end
+    friends.count:SetText(tostring(online))
+end
+
+local function createFriends()
+    friends = nil
+    if not ToggleFriendsFrame then return end
+    local b = CreateFrame("Button",nil,bubble)
+    b:SetSize(48,22)
+    b:SetPoint("LEFT",bubble,"LEFT",30,0)
+    b.count = style.Text(b,14,style.Color.text)
+    b.count:SetPoint("LEFT",b,"LEFT",23,0)
+    local lines = {}
+    local function stroke(x,y,dx,dy)
+        local line = b:CreateLine(nil,"ARTWORK")
+        line:SetStartPoint("TOPLEFT",b,x,-y)
+        line:SetEndPoint("TOPLEFT",b,dx,-dy)
+        line:SetThickness(1.5)
+        lines[#lines+1]=line
+    end
+    for i=0,15 do
+        local a,d=i*math.pi/8,(i+1)*math.pi/8
+        stroke(10+4*math.cos(a),6+4*math.sin(a),10+4*math.cos(d),6+4*math.sin(d))
+    end
+    local path={{2,20},{2,17},{4,14},{7,13},{13,13},{16,14},{18,17},{18,20},{2,20}}
+    for i=2,#path do stroke(path[i-1][1],path[i-1][2],path[i][1],path[i][2]) end
+    local function tint(color)
+        for _,line in ipairs(lines) do line:SetColorTexture(unpack(color)) end
+        b.count:SetTextColor(unpack(color))
+    end
+    b:SetScript("OnEnter",function()
+        tint(style.Color.gold)
+        if GameTooltip then
+            GameTooltip:SetOwner(b,"ANCHOR_TOP")
+            GameTooltip:SetText(FRIENDS or Project.Inline("Freunde","Friends"))
+            GameTooltip:Show()
+        end
+    end)
+    b:SetScript("OnLeave",function()
+        tint(style.Color.text)
+        if GameTooltip and GameTooltip:IsOwned(b) then GameTooltip:Hide() end
+    end)
+    b:SetScript("OnClick",function() ToggleFriendsFrame(FRIEND_TAB_FRIENDS) end)
+    tint(style.Color.text)
+    friends=b
+    friendCount()
+end
 
 -- A mouse-transparent marker at the existing dock. No duplicate chat log,
 -- filters, saved chat settings or changes to native input and link handlers.
@@ -37,6 +117,7 @@ local function create(f)
     stroke(1,14,4,1.5); stroke(8,14,11,1.5)
     for i=0,3 do stroke(4+i,17-i,1.6,1.6) end
     stroke(4,14,1.5,4); stroke(4,5,12,1.5); stroke(4,9,7,1.5)
+    createFriends()
 end
 
 local function fold(f)
@@ -115,7 +196,7 @@ end
 
 -- Small text controls below the history. Use the actual localized tab names.
 local function navigation()
-    local x,n=32,0
+    local x,n=friends and 84 or 32,0
     local limit=anchor:GetWidth()/scale
     local function add(label,chat,tab)
         if not UI.Public(label) or type(label)~="string" or label=="" then return end
@@ -222,11 +303,16 @@ end
 
 function UI.StartChat()
     if events then return end
+    Project.SetForeverToasts(settings.blizzardToasts == true)
     events = CreateFrame("Frame")
+    local social = {FRIENDLIST_UPDATE=true, BN_FRIEND_INFO_CHANGED=true, BN_FRIEND_ACCOUNT_ONLINE=true,
+        BN_FRIEND_ACCOUNT_OFFLINE=true, BN_CONNECTED=true, BN_DISCONNECTED=true, PLAYER_ENTERING_WORLD=true}
+    for event in pairs(social) do pcall(events.RegisterEvent, events, event) end
     for _, event in ipairs(messages) do pcall(events.RegisterEvent, events, event) end
     events:RegisterEvent("PLAYER_REGEN_DISABLED")
     events:RegisterEvent("PLAYER_REGEN_ENABLED")
     events:SetScript("OnEvent",function(_,event)
+        if social[event] then friendCount(); return end
         if event ~= "PLAYER_REGEN_DISABLED" and event ~= "PLAYER_REGEN_ENABLED" then hold = 10 end
         UI.RefreshChat()
     end)

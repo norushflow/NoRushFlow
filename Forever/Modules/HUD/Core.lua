@@ -205,6 +205,7 @@ function UI.Start()
     UI.CreateLayout()
     UI.ApplyLayout()
     UI.started = true
+    if UI.StartCooldowns then UI.StartCooldowns() end
     if UI.StartVisibility then UI.StartVisibility() end
     if UI.StartChat then UI.StartChat() end
     if UI.StartEdges then UI.StartEdges() end
@@ -246,13 +247,14 @@ function UI.RunSetup(onComplete)
     if InCombatLockdown() then UI.Message(L["Bitte nach dem Kampf erneut versuchen."]); return end
     if UI.editLayoutFinalizing then return end
     if not UI.EnableActionBars() then return end
-    if not UI.EnableEditLayout() then return end
+    local reuse = UI.ReuseSetupLayout()
+    if not UI.EnableEditLayout(reuse) then return end
     UI.CompleteEditLayoutSetup(function()
         if InCombatLockdown() then
             UI.Message(L["Bitte nach dem Kampf erneut versuchen."])
             return
         end
-        UI.GetCharacterSettings().welcomeVersion = UI.VERSION
+        UI.CommitSetupPositions(reuse)
         uiDB.enabled = true
         if NRF.DisableBuddyRotation() then UI.Message(L["BuddyRotation wurde deaktiviert, NoRushFlow enthält die Rotation. Gilt nach /reload."]) end
         if onComplete then onComplete() end
@@ -264,7 +266,9 @@ SlashCmdList.NRFUI = function(message)
     if UI.RevealChat then UI.RevealChat() end
     local command = (message or ""):lower():match("^%s*(.-)%s*$")
     if InCombatLockdown() then UI.Message(L["Bitte nach dem Kampf erneut versuchen."]); return end
-    if command == "restore" then
+    if (command == "cdm" or command:match("^cdm%s")) and UI.CooldownCommand then
+        UI.CooldownCommand(command:match("^cdm%s*(.*)$"))
+    elseif command == "restore" then
         if UI.ActionStorage then UI.ActionStorage.RestoreCharacter(true) end
     elseif command == "ruhe an" or command == "ruhe aus" or command == "quiet on" or command == "quiet off" then
         if UI.SetQuietMode then
@@ -290,6 +294,7 @@ SlashCmdList.NRFUI = function(message)
         end
     elseif command == "blizzard" then
         UI.editLayoutPending = nil
+        if UI.SuspendCooldowns then UI.SuspendCooldowns() end
         uiDB.enabled = false
         UI.Message(L["Neustart ohne UI-Eingriffe. Danach Blizzard-Bearbeitungsmodus normal öffnen; zurück mit /nrf setup."])
         ReloadUI()
@@ -297,6 +302,7 @@ SlashCmdList.NRFUI = function(message)
         UI.ShowWelcome(true)
     elseif command == "off" then
         UI.editLayoutPending = nil
+        if UI.SuspendCooldowns then UI.SuspendCooldowns() end
         uiDB.enabled = false
         ReloadUI()
     elseif not UI.started then

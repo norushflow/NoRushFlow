@@ -40,6 +40,23 @@ local function interactive(goal)
         or goal.petaction or goal.loadguide or goal.next or goal.buttonicon
 end
 
+-- A use step can stay compact if Zygor already provides the matching item
+-- button outside the viewer. Never synthesize or modify a secure action.
+local function hasItemButton(z, goal)
+    if goal.action ~= "use" and goal.action ~= "useany" then return false end
+    local item, bar = goal.itemid or goal.item, z.ActionBar
+    if not item or not bar or not bar.Frame or not bar.Active or z.db.profile.enable_actionbar == false
+        or goal.script or goal.macrosrc or goal.extraaction or goal.petaction or goal.castspell
+        or goal.castspellid or goal.loadguide or goal.next or goal.image then return false end
+    for _, key in ipairs(bar.Buttons or {}) do
+        if not key:IsForbidden() and (key:IsShown() or InCombatLockdown()) then
+            local id = key:GetAttribute("itemid")
+            if UI.Public(id) and id == item then return true end
+        end
+    end
+    return false
+end
+
 -- Consider only the rendered current step. Tooltips are context, stickies are
 -- parallel objectives and subsequent steps must never outrank the active one.
 local function current(z, frame)
@@ -64,7 +81,7 @@ local function current(z, frame)
     end
     diagnostic = "step"
     if not active or not active.lines then return end
-    local task, destination, objective, speaker, hint, info, completed
+    local task, destination, objective, speaker, hint, info, completed, itemText
     for _, line in ipairs(active.lines) do
         if line:IsShown() and not line.isheader and line.special ~= "stickyline" then
             local goal = line.goal
@@ -75,11 +92,15 @@ local function current(z, frame)
                 -- step can consist entirely of already completed lines.
                 if z.pause then completed = completed or publicText(line.label) end
             elseif goal and goal.status ~= "hidden" then
-                if interactive(goal) then diagnostic = "action"; return end
+                local item = hasItemButton(z, goal)
+                if interactive(goal) and not item then diagnostic = "action"; return end
                 local text = publicText(line.label)
                 if not text then return end
                 local action = goal.action
-                if action == "goto" or action == "travel" or action == "arrive" then
+                if item then
+                    if itemText and itemText ~= text then diagnostic = "action"; return end
+                    itemText, actions = text, "item"
+                elseif action == "goto" or action == "travel" or action == "arrive" then
                     destination = destination or text
                 elseif action == "talk" or action == "from" then
                     speaker = speaker or text
@@ -91,12 +112,15 @@ local function current(z, frame)
             end
         end
     end
-    local title = task or speaker or destination or info
+    local title = task or itemText or speaker or destination or info
     if completed and not title then
         local done = GetLocale()=="deDE" and "Erledigt" or "Completed"
         return completed, done, nil, hint, actions
     end
-    local detail = task and (speaker or destination) or (speaker and destination)
+    local detail
+    if task then detail = itemText or speaker or destination
+    elseif itemText then detail = speaker or destination
+    elseif speaker then detail = destination end
     if detail == title then detail = nil end
     return title, detail, objective, hint or (info ~= title and info or nil), actions
 end
@@ -199,7 +223,7 @@ local function makeButton()
     return b
 end
 
-local function place(b, text, detail, distance, hint)
+local function place(b, text, detail, distance, hint, actions)
     local width, x = 370, 36
     b.hint = hint
     if expanded then
@@ -236,6 +260,9 @@ local function place(b, text, detail, distance, hint)
     else
         b:SetFrameStrata("MEDIUM")
         b:SetPoint("TOPLEFT", UIParent, "TOPLEFT", x, -68)
+        if actions == "item" and not UI.guideQuests then
+            UI.PositionGuideItem(_G.ZGV, x+width+8, -68-h/2)
+        end
     end
     return true
 end
@@ -290,7 +317,7 @@ local function draw(z, frame)
     local visible = not combat
     local distance = UI.GuideNavigation(z, true, actions)
     diagnostic = "text"
-    if not place(button, text, detail, distance, hint) then return original() end
+    if not place(button, text, detail, distance, hint, actions) then return original() end
     activeTitle, activeDetail, activeDistance, activeHint, activeActions = text, detail, distance, hint, actions
     activeStep, activePause = z.CurrentStep, not not z.pause
     diagnostic = visible and "compact" or "combat"
@@ -318,7 +345,7 @@ local function tick(_, dt)
     local distance = UI.GuideNavigation(z, true, activeActions)
     if button:IsShown() and activeDistance ~= distance then
         activeDistance = distance
-        if not place(button, activeTitle, activeDetail, distance, activeHint) then original() end
+        if not place(button, activeTitle, activeDetail, distance, activeHint, activeActions) then original() end
     end
 end
 
@@ -370,11 +397,19 @@ refresh = function()
                 -- Zygor can show the toolbar and scroll area again even
                 -- when updating the same step. Reconcile after rendering.
                 local c = owner and owner.Controls
-                if owner ~= z.Frame or not c or activeStep ~= z.CurrentStep
+                if owner ~= z.Frame or not c or activeStep ~= z.CurrentStep or activeActions == "item"
                     or activePause ~= (not not z.pause) or c.Scroll:IsShown() or c.Toolbar:IsShown() then refresh() end
             end)
         end
         diagnostic = "init"
+        -- The action bar can finish building after the step text.
+        local bar = z.ActionBar
+        if bar and not observed[bar] and not InCombatLockdown() and type(bar.ReanchorButtons) == "function" then
+            observed[bar] = true
+            hooksecurefunc(bar, "ReanchorButtons", function()
+                if not expanded and settings.compactGuide ~= false and (diagnostic == "action" or activeActions) then refresh() end
+            end)
+        end
         if not editor and not InCombatLockdown() and safe(_G.EditModeManagerFrame) then
             editor = _G.EditModeManagerFrame
             editor:HookScript("OnShow", refresh)

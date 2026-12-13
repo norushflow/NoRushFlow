@@ -6,8 +6,61 @@ local addonName, UI = ...
 local L = UI.L
 local Style = NRF.NativeMenu(UI.Style)
 local headerHeight = 34
-local minHeight, pickerBottom, logoWidth = 490, 158, 112
-local reloadReady
+local minHeight, pickerBottom, logoWidth = 574, 242, 112
+local reloadReady, shownThisSession, manualSetup
+
+-- Bump when a development patch changes the layout without changing the TOC
+-- version. Client hotfix build numbers and ordinary reloads do not count.
+local layoutRevision = 1
+local function setupKey()
+    local patch = GetBuildInfo()
+    return table.concat({UI.VERSION, patch or "", layoutRevision}, "/")
+end
+local function acknowledge()
+    local character = UI.GetCharacterSettings()
+    character.welcomeVersion, character.welcomeSetup = UI.VERSION, setupKey()
+end
+local function accountKey()
+    return setupKey() .. "/" .. (NRF.Display.Kind(UI.GetDisplayInfo()) or "unknown")
+end
+function UI.ReuseSetupLayout()
+    return not manualSetup and uiDB.appliedLayout == accountKey()
+end
+
+-- Commit only after the client confirms the layout. Store the last positions
+-- separately from preferences, and never touch other characters' item bars.
+function UI.CommitSetupPositions(reuse)
+    if not reuse then
+        local buddy = config.account.buddy or {}
+        local bags, fire, map = config.account.bags, buddy.campfire, buddy.minimap
+        local backup = {}
+        if type(uiDB.positions) == "table" and next(uiDB.positions) then
+            backup.positions = uiDB.positions
+            uiDB.positions = {}
+        end
+        if type(bags) == "table" and (bags.rx or bags.ry) then
+            backup.bags = {rx=bags.rx, ry=bags.ry}
+            bags.rx, bags.ry = nil, nil
+        end
+        if type(fire) == "table" and (fire.x or fire.y) then
+            backup.campfire = {x=fire.x, y=fire.y}
+            fire.x, fire.y = nil, nil
+        end
+        if type(map) == "table" and map.angle and map.angle ~= 220 then
+            backup.minimapAngle, map.angle = map.angle, 220
+        end
+        if next(backup) then uiDB.positionBackup = backup end
+        uiDB.appliedLayout = accountKey()
+    end
+    local buddy = config.character.buddy
+    local bars = buddy and buddy.consumables
+    if type(bars) == "table" and (bars.food or bars.usable) then
+        buddy.consumablePositionBackup = {food=bars.food, usable=bars.usable}
+        bars.food, bars.usable = nil, nil
+    end
+    if NRF.ResetConsumableAnchors then NRF.ResetConsumableAnchors() end
+    acknowledge()
+end
 
 -- Physical game-window dimensions and aspect ratio for layout selection (rules in Shared/Modules/Display.lua).
 function UI.GetDisplayInfo() return NRF.Display.Read(GetPhysicalScreenSize) end
@@ -29,7 +82,19 @@ local function updateDescription()
     -- The template follows the detected screen automatically; only an unsupported screen is mentioned.
     local note = UI.IsSupportedDisplay(UI.GetDisplayInfo()) and ""
         or L["\n\nDiese Bildschirmauflösung wird nicht unterstützt. Das Layout bleibt unverändert."]
-    description:SetText("Version " .. UI.VERSION .. L["\n\nDas Layout NoRushFlow wird durch die mitgelieferte Vorlage ersetzt. Eigene Änderungen an diesem Layout gehen verloren. Andere Layouts bleiben erhalten.\n\nBitte vorher den Bearbeitungsmodus schließen."] .. note)
+    local function tr(de,en) return GetLocale()=="deDE" and de or NRF.Inline(de,en) end
+    local reuse = UI.ReuseSetupLayout()
+    local text
+    if reuse then
+        panel.warning:SetText(tr("Layout für diesen Charakter übernehmen", "Use layout for this character"))
+        text = tr("Das Konto ist bereits eingerichtet. Essen und Verbrauchsgüter werden für diesen Charakter wieder unter dem Spielerrahmen angeordnet.",
+            "The account layout is ready. Food and consumables will return below this character's player frame.")
+    else
+        panel.warning:SetText(L["Vorsicht: Layout wird überschrieben!"])
+        text = tr("Das Setup ersetzt das NoRushFlow-Layout. Es sichert die gemeinsamen Positionen und beide Verbrauchsleisten dieses Charakters und setzt sie zurück. Andere Layouts bleiben erhalten.",
+            "Setup replaces the NoRushFlow layout. It backs up and resets shared positions and both consumable bars for this character. Other layouts are preserved.")
+    end
+    description:SetText("Version " .. UI.VERSION .. "\n\n" .. text .. "\n\n" .. L["Bitte Bearbeitungsmodus schließen"] .. note)
     -- Longer translations need more room for the text above the options.
     local top = headerHeight + 2 * spacing.gap + math.max(22, panel.warning:GetStringHeight())
     local reserved = pickerBottom + 68 + logoWidth / 2 + 28
@@ -389,7 +454,6 @@ local preset = {
     {"showPingsOnRaidFrames", "1"},
 
     -- Erweiterte Optionen
-    {"cooldownViewerEnabled", "0"},
     {"showSwingTimer", "1"},
     {"damageMeterEnabled", "0"},
     {"damageMeterResetOnNewInstance", "0"},
@@ -479,7 +543,7 @@ local preset = {
     -- Voreinstellung
     {"combinedBags", "1"},
     {"questPOI", "1"},
-    {"showToastWindow", "1"},
+    -- The Forever chat option owns showToastWindow across preset imports.
 
     -- Audio
     {"Sound_EnableAllSound", "1"},
@@ -612,8 +676,9 @@ function UI.ShowWelcome(force)
     local db = uiDB
     if not db then return end
     local character = UI.GetCharacterSettings()
-    if not force and (character.welcomeVersion == UI.VERSION or db.enabled == false) then return end
+    if not force and (shownThisSession or character.welcomeSetup == setupKey() or db.enabled == false) then return end
     if InCombatLockdown() then return end
+    manualSetup = force == true
     if not UI.welcome then
         local spacing = Style.Spacing
         local width = 510
@@ -629,6 +694,8 @@ function UI.ShowWelcome(force)
         title:SetJustifyH("CENTER")
         panel.framePicker = NRF.BuildForeverFramePicker(panel,Style,width-2*spacing.panel,true)
         panel.framePicker:SetPoint("BOTTOM",panel,"BOTTOM",0,pickerBottom)
+        panel.cooldownPicker = NRF.BuildForeverCooldownPicker(panel,Style,width-2*spacing.panel,true)
+        panel.cooldownPicker:SetPoint("BOTTOM",panel,"BOTTOM",0,pickerBottom-84)
         local logo = NRF.SetMenuLogo(panel, logoWidth)
         logo:ClearAllPoints()
         logo:SetPoint("BOTTOM", panel.framePicker, "TOP", 0, 14)
@@ -668,7 +735,7 @@ function UI.ShowWelcome(force)
         close:ClearAllPoints()
         close:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -spacing.small, -spacing.small)
         close:SetScript("OnClick", function()
-            skipPreset()
+            acknowledge()
             panel:Hide()
         end)
         local hint = Style.Text(panel, "small", Style.Color.muted)
@@ -685,10 +752,7 @@ function UI.ShowWelcome(force)
     local setup = UI.welcome.setupButton
     setup:SetText(L["One Button Setup"])
     fitButton(setup, 172, 220)
-    setup:SetScript("OnClick", function()
-        skipPreset()
-        UI.RunSetup()
-    end)
+    setup:SetScript("OnClick", function() UI.RunSetup(skipPreset) end)
     setup:Show()
     if force or character.norushflowPreset == nil then
         UI.welcome.presetButton:Show()
@@ -696,7 +760,7 @@ function UI.ShowWelcome(force)
         UI.welcome.presetButton:Hide()
     end
     UI.welcome:Show()
-    character.welcomeVersion = UI.VERSION
+    shownThisSession = true
 end
 
 function UI.ShowSetupComplete()

@@ -79,8 +79,14 @@ local watchedEditModeFrames = setmetatable({}, {__mode = "k"})
 function UI.WatchEditMode()
     UI.Foreign(EditModeManagerFrame, function(frame)
         if watchedEditModeFrames[frame] then return end
+        frame:HookScript("OnShow", function()
+            if UI.started and UI.InstallSwingTimers then UI.InstallSwingTimers() end
+        end)
         frame:HookScript("OnHide", function()
-            if UI.started and not InCombatLockdown() then UI.ApplyLayout() end
+            if UI.started and not InCombatLockdown() then
+                UI.ApplyLayout()
+                if UI.RefreshMinimap then UI.RefreshMinimap() end
+            end
         end)
         watchedEditModeFrames[frame] = true
     end)
@@ -125,7 +131,7 @@ end
 
 function UI.StyleActionBars()
     if InCombatLockdown() then return end
-    if UI.combatAnchor and not uiDB.positions.combatOrigin then
+    if UI.combatAnchor and not UI.cooldownFrames and not uiDB.positions.combatOrigin then
         local ok, width = UI.Foreign(_G.ActionButton1, rowWidth)
         UI.combatAnchor:SetWidth(ok and width or 264)
     end
@@ -201,7 +207,6 @@ function UI.CreateLayout()
     UI.targetCast = UI.CreateCastBar(UI.target, "target", 260)
     UI.focusCast = UI.CreateCastBar(UI.focus, "focus", 220)
     for _, boss in ipairs(UI.bosses) do boss.cast = UI.CreateCastBar(boss, boss.unit, 220) end
-    if UI.InstallSwingTimers then UI.InstallSwingTimers() end
     UI.CreateHolyPower()
     UI.CreateSoulShards()
     UI.CreateClassPower()
@@ -221,11 +226,13 @@ function UI.CreateLayout()
 end
 function UI.ApplyLayout()
     if InCombatLockdown() then return end
+    if UI.InstallSwingTimers then UI.InstallSwingTimers() end
     UI.StyleActionBars()
     styleEdges()
     UI.WatchEditMode()
     if not UI.nativeMaskPending then UI.MaskNativeGroupFrames() end
     UI.PositionUnits()
+    if UI.ScheduleCooldowns then UI.ScheduleCooldowns() end
     UI.Foreign(FramerateFrame, function(frame)
         local placed = UI.Foreign(MicroMenuContainer, function(menu)
             place(frame, "LEFT", menu, "RIGHT", 8, 0)

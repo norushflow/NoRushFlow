@@ -107,7 +107,7 @@ end
 local samples = {"WARRIOR","MAGE","ROGUE","PRIEST","DRUID"}
 function UI.PaintSample(cell, index)
     local class = RAID_CLASS_COLORS and RAID_CLASS_COLORS[samples[(index-1)%5+1]]
-    paint(cell.health,cell.warning and "flow" or currentStyle(),cell.warning and Color.gold or Color.success,class)
+    paint(cell.health,currentStyle(),Color.success,class)
 end
 
 local pickers = {}
@@ -191,6 +191,25 @@ local function updateIdentity(frame)
         end
     end
 end
+-- The accent and the larger face use exactly the same native health values.
+-- Only the preview supplies a fixed band. Live health stays in native widgets.
+local function setHealth(frame, hpMax, hp, previewBand)
+    frame.health:SetMinMaxValues(0, hpMax)
+    frame.health:SetValue(hp)
+    if not frame.partyTints then return end
+    for key, tint in pairs(frame.partyTints) do
+        tint:SetMinMaxValues(0, hpMax)
+        tint:SetValue(hp)
+        if previewBand then
+            tint:SetAlpha(key == previewBand and 1 or 0)
+        elseif partyAlpha[key] and UnitHealthPercent then
+            tint:SetAlpha(UnitHealthPercent(frame.unit, true, partyAlpha[key]))
+        else
+            tint:SetAlpha(key == "high" and 1 or 0)
+        end
+    end
+end
+
 local function update(frame, event)
     local unit = frame.unit
     -- The targettarget alias can change between polls; always refresh it fully.
@@ -200,15 +219,7 @@ local function update(frame, event)
     -- Health and power may be secret in Midnight: pass straight to native widgets.
     if healthChanged then
         local hpMax, hp = UnitHealthMax(unit), UnitHealth(unit)
-        frame.health:SetMinMaxValues(0, hpMax)
-        frame.health:SetValue(hp)
-        if frame.partyTints then
-            for key, tint in pairs(frame.partyTints) do
-                tint:SetMinMaxValues(0, hpMax)
-                tint:SetValue(hp)
-                tint:SetAlpha(UnitHealthPercent(unit, true, partyAlpha[key]))
-            end
-        end
+        setHealth(frame, hpMax, hp)
     end
     if frame.power and event ~= "UNIT_HEALTH" then
         local maximum, current = UnitPowerMax(unit), UnitPower(unit)
@@ -248,19 +259,44 @@ local function update(frame, event)
         end
     end
 end
+-- Text stays above the fills and never anchors to a secret status bar.
+local function textLayer(frame)
+    local overlay = CreateFrame("Frame", nil, frame)
+    overlay:SetAllPoints(frame)
+    overlay:SetFrameLevel(frame.health:GetFrameLevel()+2)
+    return overlay
+end
+
 -- The preview and secure party buttons use the same face and spacing.
-function UI.PartyFace(frame, i, parent)
+function UI.PartyFace(frame, i, parent, sample)
     frame.partyCell = true
     frame:SetSize(84,56)
     frame:SetPoint("TOPLEFT",parent,"TOPLEFT",(i-1)*88,0)
     frame.health = bar(frame,1,-47,82,8)
     UI.StyleUnitSurface(frame,frame.health,true)
     frame.health:SetStatusBarColor(unpack(Color.success))
-    frame.role = UI.Text(frame,11,"TOPLEFT",nil,9,-7,Color.gold)
-    frame.name = UI.Text(frame,14,"TOP",nil,0,-5,Color.text)
+    frame.partyTints = {}
+    for key, color in pairs({high=Color.success, warn=Color.gold, low=Color.danger}) do
+        local tint = bar(frame,1,-1,82,46)
+        tint:SetStatusBarTexture(Style.WHITE)
+        tint:SetStatusBarColor(color[1],color[2],color[3],key == "high" and .22 or key == "warn" and .32 or .46)
+        tint:SetAlpha(0)
+        frame.partyTints[key] = tint
+    end
+    local overlay = textLayer(frame)
+    frame.role = UI.Text(overlay,11,"TOPLEFT",nil,9,-7,Color.gold)
+    frame.name = UI.Text(overlay,14,"TOP",nil,0,-5,Color.text)
     frame.name:SetWidth(51)
     frame.name:SetJustifyH("CENTER")
     frame.name:SetWordWrap(false)
+    if sample then
+        local band = sample <= 40 and "low" or sample < 60 and "warn" or "high"
+        local color = band == "low" and Color.danger or band == "warn" and Color.gold or Color.text
+        frame.percent = UI.Text(overlay,12,"CENTER",nil,0,-5,color)
+        frame.percent:SetFormattedText(band == "high" and "%d %%" or "! %d %%",sample)
+        setHealth(frame,100,sample,band)
+    end
+    return overlay
 end
 
 local function unitFrame(unit, width, height, compact, parent, partyIndex)
@@ -273,19 +309,9 @@ local function unitFrame(unit, width, height, compact, parent, partyIndex)
     frame:RegisterForClicks("AnyUp")
     local small = unit == "pet" or unit == "targettarget"
     local primary = unit == "player" or unit == "target"
+    local overlay
     if partyIndex then
-        UI.PartyFace(frame,partyIndex,parent)
-        if percentAlpha.warn and UnitHealthPercent then
-            frame.partyTints = {}
-            for key, color in pairs({warn=Color.gold,low=Color.danger}) do
-                local tint = bar(frame,1,-47,82,8)
-                tint:SetFrameLevel(frame.health:GetFrameLevel()+1)
-                tint:SetStatusBarTexture(Style.WHITE)
-                tint:SetStatusBarColor(unpack(color))
-                tint:SetAlpha(0)
-                frame.partyTints[key] = tint
-            end
-        end
+        overlay = UI.PartyFace(frame,partyIndex,parent)
     elseif compact then
         -- Preserve the full secure hit box and the bottom row for private debuffs.
         frame.health = bar(frame, 1, -30, width-2, 5)
@@ -299,11 +325,8 @@ local function unitFrame(unit, width, height, compact, parent, partyIndex)
     if not partyIndex then
         UI.StyleUnitSurface(frame, frame.health, compact)
         UI.StyleStatusBar(frame.power)
+        overlay = textLayer(frame)
     end
-    -- Text belongs to a separate overlay, never anchors to a secret status bar.
-    local overlay = CreateFrame("Frame", nil, frame)
-    overlay:SetAllPoints(frame)
-    overlay:SetFrameLevel(frame.health:GetFrameLevel()+2)
     local row = small and 5 or primary and 11 or 9
     local percentPoint = compact and "CENTER" or "RIGHT"
     local percentY = partyIndex and -5 or compact and 8 or row
