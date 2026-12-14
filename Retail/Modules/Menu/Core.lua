@@ -38,14 +38,12 @@ function NRF.OpenModule(module)
         end
     end
 end
-function NRF.Toggle()
+function NRF.Toggle(tab)
     if not NRF.panel then
         local style = Project.AuroraMenu(NRF.Style)
         local panel = CreateFrame("Frame", "AzerothBuddyPanel", UIParent, "BackdropTemplate")
         NRF.panel = panel
-        local barsMenu = NRF.loaded.bars and NRF.Bars and NRF.Bars.BuildMenu
-        local baseHeight = 158 + #NRF.modules * 43
-        panel:SetSize(390, baseHeight)
+        panel:SetSize(390, 500)
         panel:SetPoint("CENTER")
         panel:SetFrameStrata("DIALOG")
         panel:SetClampedToScreen(true)
@@ -61,64 +59,8 @@ function NRF.Toggle()
         local sub = style.Text(panel,"small",style.Color.muted)
         sub:SetPoint("TOPLEFT",90,-44); sub:SetText(L["Dein Begleiter durch Azeroth"])
         style.Close(CreateFrame("Button",nil,panel,"UIPanelCloseButton"))
-        for index,module in ipairs(NRF.modules) do
-            local entry = module
-            local check = CreateFrame("CheckButton",nil,panel,"UICheckButtonTemplate")
-            style.Check(check)
-            check:SetSize(28,28); check:SetPoint("TOPLEFT",19,-76-(index-1)*43)
-            check:SetChecked(NRF.db.enabled[entry.key])
-            check:SetScript("OnClick",function(self)
-                NRF.db.enabled[entry.key] = self:GetChecked() and true or false
-                NRF.Message(L["Modulauswahl gespeichert. Mit /reload anwenden."])
-            end)
-            local button = style.Button(CreateFrame("Button",nil,panel,"UIPanelButtonTemplate"))
-            button:SetSize(312,30); button:SetPoint("TOPLEFT",55,-76-(index-1)*43)
-            if entry.key=="bars" then
-                if NRF.loaded.bars and NRF.Bars then NRF.Bars.menuButton=button end
-                button:SetText(NRF.loaded.bars and NRF.Bars and NRF.Bars.RowText and NRF.Bars.RowText()
-                    or L["Aktionsleisten · Modul aus"])
-                button:SetScript("OnClick",function() NRF.OpenModule(entry) end)
-            else
-                button:SetText(entry.name .. ((entry.key=="meters") and L[" ein / aus"] or L[" öffnen"]))
-                button:SetScript("OnClick",function() NRF.OpenModule(entry) end)
-            end
-        end
-        local hintTop = -83-#NRF.modules*43
-        local hint = style.Text(panel,"small",style.Color.muted)
-        hint:SetWidth(346)
-        hint:SetJustifyH("LEFT")
-        hint:SetWordWrap(true)
-        hint:SetText(L["Häkchen: Modul beim Start laden. Änderungen mit /reload anwenden. Tiefenberater nur innerhalb einer Tiefe. Aktionsleisten-Vorlagen gelten je Klasse und Spezialisierung."])
-        local hintGap = 16
-        local function fitFooter(menuHeight)
-            local hintBottom = -hintTop + (menuHeight > 0 and menuHeight + hintGap or 0)
-                + (hint:GetStringHeight() or 0)
-            local minimum = baseHeight + (menuHeight > 0 and menuHeight + 24 or 0)
-            -- Keep eight points between the text and the 36-point reload area.
-            local total = math.max(minimum, math.ceil(hintBottom + 44))
-            panel:SetHeight(total)
-            local width, availableHeight = UIParent:GetWidth(), UIParent:GetHeight()
-            if width > 40 and availableHeight > 40 then
-                panel:SetScale(math.min(1, (width - 40) / 390, (availableHeight - 40) / total))
-            end
-        end
-        local options = NRF.BuildUIOptions and NRF.BuildUIOptions(panel)
-        local function fitMenu(barsHeight)
-            fitFooter(barsHeight + (options and 90 + (options.extraHeight or 0) or 0))
-        end
-        local anchor, height
-        if barsMenu then
-            height = NRF.Bars.BuildMenu(panel,hintTop,fitMenu)
-            anchor = NRF.Bars.menu
-        end
-        if options then
-            if anchor then options:SetPoint("TOPLEFT",anchor,"BOTTOMLEFT",0,-12)
-            else options:SetPoint("TOPLEFT",22,hintTop) end
-            anchor = options
-        end
-        if anchor then hint:SetPoint("TOPLEFT",anchor,"BOTTOMLEFT",0,-hintGap)
-        else hint:SetPoint("TOPLEFT",22,hintTop) end
-        fitMenu(height or 0)
+        NRF.BuildMenuTabs(panel, style,
+            L["Häkchen: Modul beim Start laden. Änderungen mit /reload anwenden. Tiefenberater nur innerhalb einer Tiefe. Aktionsleisten-Vorlagen gelten je Klasse und Spezialisierung."])
         local reload = style.Button(CreateFrame("Button",nil,panel,"UIPanelButtonTemplate"))
         reload:SetSize(170,24); reload:SetPoint("BOTTOMRIGHT",-16,12)
         -- Second entry point next to the spellbook tab: opens the spellbook with the rotation editor.
@@ -138,7 +80,11 @@ function NRF.Toggle()
             ReloadUI()
         end)
         UISpecialFrames[#UISpecialFrames+1] = "AzerothBuddyPanel"
-    else NRF.panel:SetShown(not NRF.panel:IsShown()) end
+    elseif not tab then NRF.panel:SetShown(not NRF.panel:IsShown()) end
+    if tab then
+        NRF.panel:Show()
+        NRF.panel.SelectTab(tab)
+    end
 end
 function NRF.CreateMinimap()
     local style = NRF.Style

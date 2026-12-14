@@ -114,7 +114,10 @@ do
                     local cooldowns = template.cd or {}
                     local opener = #(template.once or {})
                     local assistantCount = client == "Retail" and 1 or 0
-                    assert(not damage.fallback and not damage.priority)
+                    local moved = client=="Forever" and class=="HUNTER" and spec==3
+                    assert(not damage.fallback)
+                    if moved then assert(#damage.priority==1 and damage.priority[1]==2973)
+                    else assert(not damage.priority) end
                     if template.blocks then
                         -- One step per macro block, the assistant as the last block.
                         assert(#damage.steps == #template.blocks + (template.blocks.assisted and 0 or assistantCount), "block steps")
@@ -122,7 +125,7 @@ do
                             assert(step.macro and #step.macro <= 255 and step.macro:find("/cast ", 1, true))
                         end
                     else
-                        assert(#damage.steps == #template.cycle + opener + #cooldowns + assistantCount)
+                        assert(#damage.steps == #template.cycle + opener + #cooldowns + assistantCount - (moved and 1 or 0))
                     end
                     for i, cooldown in ipairs(template.blocks and {} or cooldowns) do
                         local id = type(cooldown) == "table" and cooldown[1] or cooldown
@@ -575,6 +578,74 @@ do
         local options = {game = game}
         for k, v in pairs(extra or {}) do options[k] = v end
         return Compiler.Compile(record, options)
+    end
+    -- Same key at all ranges. The client decides which attempts can fire.
+    do
+        local spells = {[75]="Auto Shot", [1130]="Hunter's Mark", [1978]="Serpent Sting",
+            [3044]="Arcane Shot", [2643]="Multi-Shot", [2973]="Raptor Strike",
+            [1495]="Mongoose Bite", [19306]="Counterattack", [1317257]="Strider Kick", [2974]="Wing Clip"}
+        local function check(record)
+            local plan = assert(compile(record, {game={spellName=function(id) return spells[id] end}}))
+            assert(#plan.body<=255 and plan.body:find("!Auto Shot",1,true))
+            assert(not plan.body:find("/startattack",1,true) and not plan.body:find("Wing Clip",1,true))
+            return plan
+        end
+        local opts = {class="HUNTER", className="Hunter", names=spells, known={"Raptor Strike"}}
+        local _, records, synced = load("Forever",opts)
+        local record = records[1]
+        local key = record.key
+        local starter=check(record)
+        assert(starter.body:find("!Raptor Strike",1,true) and not starter.body:find("/click",1,true))
+        assert(not record.priority)
+        opts.known={"Arcane Shot","Raptor Strike","Wing Clip"}
+        opts.fire(nil,"SPELLS_CHANGED")
+        local plan=check(record)
+        assert(record.key==key and plan.runner.count==1 and plan.runner.spells[1]=="Arcane Shot")
+        assert(plan.body:find("/cast !Raptor Strike",1,true) and #record.priority==1)
+        local before=synced()
+        opts.inCombat=true
+        opts.known[4]="Mongoose Bite"
+        opts.fire(nil,"SPELLS_CHANGED")
+        assert(synced()==before and #record.priority==1)
+        opts.inCombat=false
+        opts.fire(nil,"PLAYER_REGEN_ENABLED")
+        assert(synced()==before+1 and record.priority[2]==1495)
+        opts.known[5]="Counterattack"
+        opts.fire(nil,"PLAYER_TALENT_UPDATE")
+        assert(record.priority[3]==19306)
+        opts.known[6]="Strider Kick"
+        opts.fire(nil,"PLAYER_TALENT_UPDATE")
+        assert(record.priority[4]==1317257 and record.key==key)
+        opts.known[5]=nil
+        opts.known[6]=nil
+        opts.fire(nil,"PLAYER_TALENT_UPDATE")
+        assert(#record.priority==2)
+        record.presetCustom=true
+        before=synced()
+        opts.known={"Raptor Strike"}
+        opts.fire(nil,"SPELLS_CHANGED")
+        assert(synced()==before and record.steps[1].name=="Arcane Shot")
+        assert(not check(record).body:find("!Raptor Strike",1,true))
+        for spec=1,3 do
+            local trees={{"BM",0},{"MM",0},{"Survival",0}}
+            trees[spec][2]=10
+            local _, list=load("Forever",{class="HUNTER",className="Hunter",names=spells,trees=trees,
+                known={"Hunter's Mark","Serpent Sting","Arcane Shot","Multi-Shot","Raptor Strike",
+                    "Mongoose Bite","Counterattack","Strider Kick","Wing Clip"}})
+            local p=check(list[1])
+            assert(p.runner.count==2 and p.runner.spells[1]=="Arcane Shot" and p.runner.spells[2]=="Multi-Shot")
+            assert(p.body:find("Hunter's Mark, Serpent Sting, null",1,true))
+            for _,name in ipairs({"!Raptor Strike","Mongoose Bite","Counterattack","Strider Kick"}) do
+                local _,last=p.body:find("/cast "..name,1,true)
+                assert(last and not p.body:find(name,last+1,true), p.body)
+            end
+            local de = {[75]="Automatischer Schuss",[2973]="Raptorstoß",[1495]="Mungobiss",
+                [19306]="Gegenangriff",[1317257]="Schreitertritt"}
+            list[1].steps[1].name="Mal des Jägers"
+            list[1].steps[2].name="Schlangenbiss"
+            local german=assert(compile(list[1], {game={spellName=function(id) return de[id] end}}))
+            assert(#german.body<=255 and german.body:find("Schreitertritt",1,true),german.body)
+        end
     end
 
     -- Only NRFRot<n> and BuddyRot<n> are the add-on's own macros.

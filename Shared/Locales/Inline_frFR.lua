@@ -2,6 +2,7 @@ local _, Project = ...
 if not GetLocale or not (GetLocale() == "frFR") then return end
 Project.InlineL = Project.InlineL or {}
 local L = Project.InlineL
+L["Setup öffnen"] = "Ouvrir la configuration"
 L[" Schritt"] = " étape"
 L[" Schritte"] = " étapes"
 L[" ab Stufe "] = " au niveau "
@@ -184,3 +185,4 @@ L["Das Layout „NoRushFlow“ für diesen Charakter bzw. diese Spezialisierung 
 L["Transmog: gesammelt"] = "Transmogrification : collectée"
 L["Transmog: fehlt, lernbar"] = "Transmogrification : manquante, peut être apprise"
 L["Transmog: nicht lernbar"] = "Transmogrification : ne peut pas être apprise"
+L["Module"] = "Modules"

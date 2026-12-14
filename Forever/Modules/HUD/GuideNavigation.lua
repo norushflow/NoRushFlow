@@ -1,10 +1,79 @@
 local _, Project = ...
 Project.Register("Forever", "UI", function(addonName, UI, config)
--- Borrow existing controls only while a readable step is on screen. Never
--- change tracked quests, the guide profile, a waypoint or a secure action.
+-- Leave Zygor's controls and secure actions intact.
 local tracker, tools, dock
 local skins = setmetatable({}, {__mode="k"})
 local art = "Interface\\AddOns\\"..addonName.."\\Shared\\Media\\"
+
+-- Combat events and the client's lockdown flag can change on different frames.
+function UI.GuideLocked()
+    return UI.guideSuspended or InCombatLockdown()
+end
+
+-- A closed viewer has no native item bar. Keep a single fixed item action
+-- independent of the guide and quest frames, which move even in combat.
+local hearth
+local function cooldown()
+    if not hearth or not hearth.active or InCombatLockdown() then return end
+    local start, duration = C_Container.GetItemCooldown(6948)
+    if UI.Public(start) and UI.Public(duration) then
+        hearth.cooldown:SetCooldown(start or 0, duration or 0)
+    end
+end
+
+local function makeHearth()
+    local b = CreateFrame("Button", "NoRushFlowForeverHearth", UIParent, "SecureActionButtonTemplate")
+    b:Hide()
+    UI.Style.Icon(b)
+    b:SetSize(36, 36)
+    b:SetFrameStrata("MEDIUM")
+    b:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
+    b:SetAttribute("type1", "item")
+    b:SetAttribute("item1", "item:6948")
+    local icon = b:CreateTexture(nil, "ARTWORK")
+    icon:SetPoint("TOPLEFT", 2, -2)
+    icon:SetPoint("BOTTOMRIGHT", -2, 2)
+    icon:SetTexCoord(.08, .92, .08, .92)
+    icon:SetTexture(select(5, C_Item.GetItemInfoInstant(6948)) or 134414)
+    b.cooldown = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
+    b.cooldown:SetAllPoints(icon)
+    b:RegisterEvent("BAG_UPDATE_COOLDOWN")
+    b:SetScript("OnEvent", cooldown)
+    b:SetScript("OnEnter", function()
+        GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
+        GameTooltip:SetHyperlink("item:6948")
+        GameTooltip:Show()
+    end)
+    local function leave()
+        if GameTooltip:IsOwned(b) then GameTooltip:Hide() end
+    end
+    b:SetScript("OnLeave", leave)
+    b:SetScript("OnHide", leave)
+    return b
+end
+
+function UI.PositionHearth(x, y)
+    if InCombatLockdown() then return end
+    if not x then
+        if hearth and hearth.active then
+            UnregisterStateDriver(hearth, "visibility")
+            hearth:Hide()
+            hearth.active = false
+        end
+        return
+    end
+    hearth = hearth or makeHearth()
+    if hearth.x ~= x or hearth.y ~= y then
+        hearth:ClearAllPoints()
+        hearth:SetPoint("LEFT", UIParent, "TOPLEFT", x, y)
+        hearth.x, hearth.y = x, y
+    end
+    if not hearth.active then
+        RegisterStateDriver(hearth, "visibility", "[combat] hide; show")
+        hearth.active = true
+    end
+    cooldown()
+end
 
 local function usable(f)
     if not UI.Public(f) or not f or not f.IsForbidden then return false end
@@ -56,7 +125,7 @@ local function releaseItem()
 end
 
 function UI.PositionGuideItem(z, x, y)
-    if InCombatLockdown() then return end
+    if UI.GuideLocked() then return end
     local bar = z.ActionBar
     local f = bar and bar.Frame
     if not usable(f) or bar.Lockdown or f.Lockdown or f:GetNumPoints() ~= 1 then return end
@@ -71,7 +140,6 @@ function UI.PositionGuideItem(z, x, y)
 end
 
 local function surfaces(z, active, actions)
-    if InCombatLockdown() then return end
     if not active or actions ~= "item" or UI.guideQuests then releaseItem() end
     if actions == "item" and UI.guideQuests then actions = nil end
     -- In standalone quest mode, render before consulting any optional
@@ -94,12 +162,23 @@ local function surfaces(z, active, actions)
     if bar and bar.Lockdown then return end
     local enabled = live and profile and profile.enable_actionbar ~= false and profile.enable_viewer ~= false
         and z.CurrentGuide and z.CurrentStep and viewer.specialstate ~= "select" and viewer.specialstate ~= "loading"
-    tools = conceal(tools, active and not actions and enabled and bar and bar.Frame or nil,
+    tools = conceal(tools, active and (not actions or actions == "hearth") and enabled and bar and bar.Frame or nil,
         enabled and bar and bar.Active ~= false)
 end
 
 local function independent(way)
     return way and (way.type == "manual" or way.type == "corpse" or way.source == "findnpc")
+end
+
+-- Zygor 1.6 replaces its direction sprite with a secure sibling button on
+-- teleport legs. Require the live item action, not just a planned route node.
+local function travelHearth(f, way)
+    local icon = f.ArrowIcon
+    local node = way.pathnode
+    if not node or not usable(icon) or not icon:IsVisible() or not UI.Public(icon.item)
+        or icon.item ~= 6948 or (node.item or (node.link and node.link.item)) ~= 6948 then return end
+    local kind = icon:GetAttribute("type")
+    if UI.Public(kind) and kind == "item" then return icon end
 end
 
 local function route(p)
@@ -111,11 +190,14 @@ local function route(p)
     local finish = dest or way
     local goal = finish.goal or (finish.pathnode and finish.pathnode.waypoint and finish.pathnode.waypoint.goal)
     local node = way.pathnode and way.pathnode.waypoint
-    if not goal and way.type ~= "way" and not (node and node.type == "way") and not (dest and dest.type == "way") then return end
-    return f, goal
+    local travel = travelHearth(f, way)
+    if not goal and way.type ~= "way" and not (node and node.type == "way") and not (dest and dest.type == "way")
+        and not (travel and way.type == "route") then return end
+    return f, goal, travel
 end
 
 function UI.GuideDestination(z)
+    if UI.GuideLocked() then return end
     local _, goal = route(z.Pointer)
     return goal
 end
@@ -124,6 +206,7 @@ end
 -- Paint only the sprite textures. The secure button, its parent and all
 -- special icons (stairs, taxi, etc.) keep their native handlers.
 local function rotate(f, _, angle)
+    if UI.GuideLocked() then return end
     local d = dock
     if not d or d.frame ~= f or not d.skin or not UI.Public(angle) or type(angle) ~= "number" then return end
     local skin = d.skin
@@ -160,7 +243,7 @@ end
 
 local function release()
     local d = dock
-    if not d then return end
+    if not d or UI.GuideLocked() then return end
     if d.paint then
         d.skin.needle:Hide()
         d.skin.ring:Hide()
@@ -171,7 +254,6 @@ local function release()
     d.skin = nil
     if d.frame.title:GetAlpha() == 0 then d.frame.title:SetAlpha(d.title) end
     if d.frame.desc:GetAlpha() == 0 then d.frame.desc:SetAlpha(d.desc) end
-    if InCombatLockdown() then return end
     local ctrl = d.ctrl
     if usable(ctrl) then
         ctrl:SetScale(d.scale)
@@ -185,56 +267,65 @@ end
 
 local function navigation(z, active)
     local p = z and z.Pointer
-    local f = active and route(p)
+    local f, _, travel
+    if active then f, _, travel = route(p) end
     local ctrl = p and p.ArrowFrameCtrl
-    if dock and (f ~= dock.frame or ctrl ~= dock.ctrl) then release() end
+    if dock and (f ~= dock.frame or ctrl ~= dock.ctrl or travel ~= dock.travel) then release() end
     if not usable(f) or not usable(ctrl) or not usable(f.arrow) or not usable(f.title)
         or not usable(f.desc) or f.dragging or f.notice then return release() end
     -- Keep the arrival marker and its live hit area beside the step, with
     -- the distance removed. Stairs, vehicles and warnings retain their text.
     local arrived = f.specialmode == "here" and usable(f.special) and f.special:IsVisible()
-    if not arrived and (f.specialmode or not f.arrow:IsVisible()) then return release() end
+    if not travel and not arrived and (f.specialmode or not f.arrow:IsVisible()) then return release() end
     -- The first colored span is Zygor's localized distance. A second line
     -- means an actual travel warning; leave the complete native display then.
     local text = f.desc:GetText()
-    if not UI.Public(text) or type(text) ~= "string" or text:find("|n") or text:find("\n") then return release() end
-    local distance = arrived and "" or text:match("^|c%x%x%x%x%x%x%x%x([^|]+)|r")
+    if not UI.Public(text) then return release() end
+    if travel and not text then text = "" end
+    if type(text) ~= "string" or text:find("|n") or text:find("\n") then return release() end
+    local distance = (travel or arrived) and "" or text:match("^|c%x%x%x%x%x%x%x%x([^|]+)|r")
     if not distance then return release() end
-    if InCombatLockdown() then
-        if dock and f == dock.frame and f.desc:GetAlpha() == 0 then return distance end
-        return
-    end
     if not dock then
         local points = {}
         for i = 1, ctrl:GetNumPoints() do points[i] = {ctrl:GetPoint(i)} end
         if not points[1] then return end
         local scale = ctrl:GetScale()
-        local ratio = UIParent:GetEffectiveScale() / f:GetEffectiveScale()
-        local skin = makeSkin(f)
-        dock = {frame=f, ctrl=ctrl, title=f.title:GetAlpha(), desc=f.desc:GetAlpha(),
+        local ratio = UIParent:GetEffectiveScale() / f:GetEffectiveScale() * .72
+        local skin
+        if travel then
+            -- Move the common controller. The original click target and its
+            -- cooldown follow the artwork, leaving no hit area at the old spot.
+            local width = travel:GetWidth()
+            if not UI.Public(width) or not width or width <= 0 or travel:GetParent() ~= ctrl then return end
+            ratio = 36 * UIParent:GetEffectiveScale() / (width * travel:GetEffectiveScale())
+        else
+            skin = makeSkin(f)
+        end
+        dock = {frame=f, ctrl=ctrl, travel=travel, title=f.title:GetAlpha(), desc=f.desc:GetAlpha(),
             points=points, scale=scale, skin=skin, sprite=skin and skin.arr:GetAlpha(),
             gloss=skin and skin.gloss and skin.gloss:GetAlpha()}
-        ctrl:SetScale(scale * ratio * .72)
+        ctrl:SetScale(scale * ratio)
         local r = UIParent:GetEffectiveScale() / ctrl:GetEffectiveScale()
         ctrl:ClearAllPoints()
-        ctrl:SetPoint("CENTER", UIParent, "TOPLEFT", 54*r, -94*r)
-    elseif not dock.skin then
+        ctrl:SetPoint("CENTER", UIParent, "TOPLEFT", (travel and 50 or 54)*r, (travel and -88 or -94)*r)
+    elseif not travel and not dock.skin then
         dock.skin = skins[f]
     end
     f.title:SetAlpha(0)
     f.desc:SetAlpha(0)
-    return distance
+    return distance, travel and f.title
 end
 
 function UI.GuideNavigation(z, active, actions)
+    if UI.GuideLocked() then return end
     -- A changed optional widget must not take down the step itself.
     local good = pcall(surfaces, z, active, actions)
-    local ok, distance = pcall(navigation, z, active)
+    local ok, distance, travelTitle = pcall(navigation, z, active)
     if not ok then pcall(release) end
     local de = GetLocale() == "deDE"
     UI.GuideNavState = (not good or not ok) and "  ·  API" or not active and "" or
         ((tracker and (de and "  ·  Liste zu" or "  ·  Tracker folded") or "")
         ..(distance and (de and "  ·  Pfeil links" or "  ·  Arrow docked") or ""))
-    if ok then return distance end
+    if ok then return distance, travelTitle end
 end
 end)

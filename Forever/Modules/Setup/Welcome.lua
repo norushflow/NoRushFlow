@@ -293,6 +293,7 @@ local preset = {
     {"maxFPSBk", "30"},
     {"useTargetFPS", "1"},
     {"targetFPS", "60"},
+    {"RenderScale", "0.83333331346512"},
     {"ResampleSharpness", "0.10000002384186"},
 
     -- System > Audio > General (aus Retail)

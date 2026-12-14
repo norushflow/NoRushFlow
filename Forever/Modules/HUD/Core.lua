@@ -258,6 +258,7 @@ function UI.RunSetup(onComplete)
         uiDB.enabled = true
         if NRF.DisableBuddyRotation() then UI.Message(L["BuddyRotation wurde deaktiviert, NoRushFlow enthält die Rotation. Gilt nach /reload."]) end
         if onComplete then onComplete() end
+        UI.ApplySetupCooldownMode()
         UI.ShowSetupComplete()
     end)
 end

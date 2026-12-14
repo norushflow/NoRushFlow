@@ -2,6 +2,7 @@ local _, Project = ...
 if not GetLocale or not (GetLocale() == "koKR") then return end
 Project.InlineL = Project.InlineL or {}
 local L = Project.InlineL
+L["Setup öffnen"] = "설정 열기"
 L[" Schritt"] = " 단계"
 L[" Schritte"] = " 단계"
 L[" ab Stufe "] = " 레벨 "
@@ -184,3 +185,4 @@ L["Das Layout „NoRushFlow“ für diesen Charakter bzw. diese Spezialisierung 
 L["Transmog: gesammelt"] = "형상변환: 수집함"
 L["Transmog: fehlt, lernbar"] = "형상변환: 미수집, 배울 수 있음"
 L["Transmog: nicht lernbar"] = "형상변환: 배울 수 없음"
+L["Module"] = "모듈"

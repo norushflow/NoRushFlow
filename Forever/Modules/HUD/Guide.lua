@@ -1,6 +1,5 @@
 local _, Project = ...
--- An optional, presentation-only adapter. No guide data is parsed from files or
--- stored. Zygor still chooses the current step, its route and all quest actions.
+-- Zygor chooses the current step and route. No guide files or saved data are read.
 Project.Register("Forever", "UI", function(_, UI, config)
 local Style, settings = UI.Style, config.account.ui
 local color = Style.Color
@@ -34,14 +33,43 @@ local function publicText(label)
     return (s:gsub("(%d+%s*/%s*%d+)", Style.Hex(color.gold).."%1|r"))
 end
 
-local function interactive(goal)
-    return not primary[goal.action] or goal.useitem or goal.script or goal.macrosrc
+local function extraAction(goal)
+    return goal.useitem or goal.script or goal.macrosrc
         or goal.image or goal.button or goal.castspell or goal.castspellid or goal.extraaction
         or goal.petaction or goal.loadguide or goal.next or goal.buttonicon
 end
 
--- A use step can stay compact if Zygor already provides the matching item
--- button outside the viewer. Never synthesize or modify a secure action.
+local function interactive(goal)
+    return not primary[goal.action] or extraAction(goal)
+end
+
+-- The guide can pair a passive "use" with a separate arrival condition.
+-- A hidden viewer stops rendering rows, so use only its current live goals.
+local function hearthGoal(z)
+    local step = z.CurrentGuide and z.CurrentStep
+    if not step or step.score or (z.loading and z.loading ~= "") then return end
+    local hearth, arrival
+    for _, goal in ipairs(step.goals or {}) do
+        if goal.action == "hearth" or (goal.action == "use" and goal.itemid == 6948) then
+            if not extraAction(goal) and not goal.hidden and goal.status ~= "hidden" and goal.status ~= "complete" then
+                hearth = goal
+            end
+        elseif goal.condition_complete and (goal.action == "complete" or goal.action == "text") then
+            arrival = goal
+        end
+    end
+    if not hearth or (arrival and arrival.status == "complete") then return end
+    -- Zygor stops updating the step's cached status with its window closed.
+    -- Ask only about the destination, never advance or reopen the viewer.
+    local target = arrival or hearth
+    if not z.Frame:IsVisible() and not InCombatLockdown() and target.GetStatus then
+        local status = target:GetStatus()
+        if status == "complete" or status == "hidden" then return end
+    end
+    return hearth
+end
+
+-- Other items still require the matching native button.
 local function hasItemButton(z, goal)
     if goal.action ~= "use" and goal.action ~= "useany" then return false end
     local item, bar = goal.itemid or goal.item, z.ActionBar
@@ -49,7 +77,7 @@ local function hasItemButton(z, goal)
         or goal.script or goal.macrosrc or goal.extraaction or goal.petaction or goal.castspell
         or goal.castspellid or goal.loadguide or goal.next or goal.image then return false end
     for _, key in ipairs(bar.Buttons or {}) do
-        if not key:IsForbidden() and (key:IsShown() or InCombatLockdown()) then
+        if not key:IsForbidden() and key:IsShown() then
             local id = key:GetAttribute("itemid")
             if UI.Public(id) and id == item then return true end
         end
@@ -59,7 +87,7 @@ end
 
 -- Consider only the rendered current step. Tooltips are context, stickies are
 -- parallel objectives and subsequent steps must never outrank the active one.
-local function current(z, frame)
+local function current(z, frame, hearth)
     local step = z.CurrentStep
     local profile = z.db and z.db.profile
     if not profile or (z.loading and z.loading ~= "") or z.framemoving or profile.enable_viewer == false then
@@ -92,14 +120,16 @@ local function current(z, frame)
                 -- step can consist entirely of already completed lines.
                 if z.pause then completed = completed or publicText(line.label) end
             elseif goal and goal.status ~= "hidden" then
-                local item = hasItemButton(z, goal)
-                if interactive(goal) and not item then diagnostic = "action"; return end
+                local item = goal == hearth or (goal.itemid ~= 6948 and hasItemButton(z, goal))
+                local arrival = hearth and (goal.action == "complete" or goal.action == "text")
+                    and goal.condition_complete and not extraAction(goal)
+                if interactive(goal) and not item and not arrival then diagnostic = "action"; return end
                 local text = publicText(line.label)
                 if not text then return end
                 local action = goal.action
                 if item then
                     if itemText and itemText ~= text then diagnostic = "action"; return end
-                    itemText, actions = text, "item"
+                    itemText, actions = text, goal == hearth and "hearth" or "item"
                 elseif action == "goto" or action == "travel" or action == "arrive" then
                     destination = destination or text
                 elseif action == "talk" or action == "from" then
@@ -112,6 +142,7 @@ local function current(z, frame)
             end
         end
     end
+    if hearth and task and not itemText then actions = "hearth" end
     local title = task or itemText or speaker or destination or info
     if completed and not title then
         local done = GetLocale()=="deDE" and "Erledigt" or "Completed"
@@ -223,14 +254,25 @@ local function makeButton()
     return b
 end
 
-local function place(b, text, detail, distance, hint, actions)
+local function guideRoute(z, actions)
+    local distance, label = UI.GuideNavigation(z, true, actions)
+    return distance, label and (publicText(label) or "")
+end
+
+local function place(b, text, detail, distance, hint, actions, travel)
     local width, x = 370, 36
     b.hint = hint
     if expanded then
         width = 204
     elseif distance then
         x, width = 76, 330
-        if distance ~= "" then
+        if travel and travel ~= "" and travel ~= text and travel ~= detail then
+            if not detail and actions ~= "hearth" then
+                detail = travel
+            else
+                b.hint = hint and (hint.."\n"..travel) or travel
+            end
+        elseif distance ~= "" then
             detail = (detail and detail.."  ·  " or "")..Style.Hex(color.success)..distance.."|r"
         end
     end
@@ -262,27 +304,154 @@ local function place(b, text, detail, distance, hint, actions)
         b:SetPoint("TOPLEFT", UIParent, "TOPLEFT", x, -68)
         if actions == "item" and not UI.guideQuests then
             UI.PositionGuideItem(_G.ZGV, x+width+8, -68-h/2)
+        elseif actions == "hearth" and not UI.guideQuests then
+            -- The native travel button already covers this exact action.
+            if travel then UI.PositionHearth() else UI.PositionHearth(x+width+8, -68-h/2) end
         end
     end
     return true
 end
 
-local activeTitle, activeDetail, activeDistance, activeHint, activeActions, activeStep, activePause
+local activeTitle, activeDetail, activeDistance, activeHint, activeActions, activeStep, activePause, activeTravel
 local function closeQuests()
     if not UI.guideQuests then return end
     UI.guideQuests = false
     UI.ShowQuestSummary(false)
 end
 
+local function openViewer()
+    local z = _G.ZGV
+    if not z or z.name ~= viewerName or not z.IsForever or not safe(z.Frame) then return end
+    local profile = z.db and z.db.profile
+    if not z.Frame:IsShown() or (profile and profile.enable_viewer == false) then
+        if not z.SetVisible or not pcall(z.SetVisible,z,nil,true) then return end
+    end
+    return z.Frame:IsShown()
+end
+
+-- Mirror Zygor's own navigation without moving its toolbar.
+local nav
+local function positionSteps()
+    -- The whole top-left micro menu reacts to hover, even when faded.
+    -- Reserve two lines so ordinary step changes don't move the buttons.
+    local list = UI.QuestSummaryFrame()
+    nav:ClearAllPoints()
+    if list then
+        nav:SetPoint("TOPLEFT", list, "BOTTOMLEFT", 0, -10)
+    else
+        local height = button and button:IsShown() and button:GetHeight() or 0
+        nav:SetPoint("TOPLEFT", UIParent, "TOPLEFT", 76, -68 - math.max(58, height) - 10)
+    end
+end
+
+local function stepControl(z, key)
+    if not z or not z.CurrentGuide or not z.CurrentStep or z.CurrentStep.score
+        or (z.loading and z.loading ~= "") or not safe(z.Frame) then return end
+    local frame = z.Frame
+    local control = frame.Controls and frame.Controls[key]
+    local handler = frame[key.."_OnClick"]
+    if safe(control) and control:IsEnabled() and type(handler) == "function" then
+        return control, handler
+    end
+end
+
+local function stepButton(parent, key, x, glyph, tooltip)
+    local b = CreateFrame("Button", "NoRushFlowForever"..key, parent)
+    b:SetSize(34, 28)
+    b:SetPoint("TOPLEFT", parent, "TOPLEFT", x, 0)
+    b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    b.label = Style.Text(b, 23, color.gold)
+    b.label:SetPoint("CENTER", 0, 1)
+    b.label:SetText(glyph)
+    local highlight = b:CreateTexture(nil, "HIGHLIGHT")
+    highlight:SetAllPoints()
+    highlight:SetColorTexture(1, .83, .46, .18)
+    b:SetScript("OnEnter", function()
+        local labels = _G.ZGV and _G.ZGV.L
+        if not GameTooltip or not labels or not labels[tooltip] then return end
+        GameTooltip:SetOwner(b, "ANCHOR_BOTTOM")
+        GameTooltip:SetText(labels[tooltip])
+        GameTooltip:Show()
+    end)
+    local function leave()
+        if GameTooltip and GameTooltip:IsOwned(b) then GameTooltip:Hide() end
+    end
+    b:SetScript("OnLeave", leave)
+    b:SetScript("OnHide", leave)
+    b:SetScript("OnClick", function(_, mouse)
+        local z = _G.ZGV
+        if UI.GuideLocked() or not parent:IsVisible() or settings.compactGuide == false
+            or not stepControl(z, key) then return end
+        leave()
+        local step = z.CurrentStep
+        if not openViewer() then return end
+        closeQuests()
+        local control, handler = stepControl(z, key)
+        if control and z.CurrentStep == step then handler(control, mouse) end
+        refresh()
+    end)
+    return b
+end
+
+local function syncSteps(z)
+    -- Zygor may apply step boundaries and group sync after drawing a row.
+    for _, key in ipairs({"PrevButton", "NextButton"}) do
+        local b = nav[key]
+        local enabled = stepControl(z, key) ~= nil
+        if b:IsEnabled() ~= enabled then
+            b:SetEnabled(enabled)
+            b.label:SetAlpha(enabled and 1 or .35)
+        end
+    end
+end
+
+local function updateSteps(z)
+    local visible = diagnostic == "compact" or diagnostic == "quests"
+        or (diagnostic == "viewer" and z and safe(z.Frame) and not z.Frame:IsVisible())
+    if not visible or InCombatLockdown() or (editor and editor:IsShown())
+        or not z.CurrentGuide or not z.CurrentStep or z.CurrentStep.score or (z.loading and z.loading ~= "")
+        or not z.Frame.Controls or not z.Frame.Controls.PrevButton or not z.Frame.Controls.NextButton then
+        if nav then nav:Hide() end
+        return
+    end
+    if not nav then
+        nav = CreateFrame("Frame", nil, UIParent)
+        nav:SetFrameStrata("MEDIUM")
+        nav:SetSize(110, 28)
+        local background = nav:CreateTexture(nil, "BACKGROUND")
+        background:SetAllPoints()
+        background:SetColorTexture(.03, .05, .06, .65)
+        nav.number = Style.Text(nav, 14, color.text)
+        nav.number:SetPoint("CENTER")
+        nav.PrevButton = stepButton(nav, "PrevButton", 0, "‹", "frame_stepnav_prev")
+        nav.NextButton = stepButton(nav, "NextButton", 76, "›", "frame_stepnav_next")
+    end
+    positionSteps()
+    nav.number:SetText(tostring(z.CurrentStep.num or z.CurrentStepNum or ""))
+    syncSteps(z)
+    nav:Show()
+end
+
+-- During combat only hide our own controls. Keep the saved viewer state,
+-- anchors and input settings intact until the first unlocked update.
+local resumePending
+local function suspend()
+    diagnostic = "combat"
+    closeQuests()
+    if nav and nav:IsShown() then nav:Hide() end
+    if button and button:IsShown() then button:Hide() end
+end
+
 local function original(special)
     closeQuests()
+    if nav and diagnostic ~= "viewer" then nav:Hide() end
     if button then button:Hide() end
-    activeTitle, activeDetail, activeDistance, activeHint, activeActions, activeStep = nil, nil, nil, nil, nil, nil
+    activeTitle, activeDetail, activeDistance, activeHint, activeActions, activeStep, activeTravel = nil, nil, nil, nil, nil, nil, nil
     UI.GuideNavigation(_G.ZGV, false)
     restore(special)
 end
 
-local function draw(z, frame)
+local function draw(z, frame, hearth)
     if owner and owner ~= frame then original() end
     diagnostic = "viewer"
     if not frame or not safe(frame) or not frame:IsVisible() or not frame.Controls then
@@ -304,48 +473,57 @@ local function draw(z, frame)
         return
     end
     if special then return original(frame.specialstate == "select" or frame.specialstate == "loading") end
-    local combat = InCombatLockdown()
-    if not owner and combat then return original() end
-    local text, detail, _, hint, actions = current(z, frame)
+    local text, detail, _, hint, actions = current(z, frame, hearth)
     if not text then return original() end
     diagnostic = "controls"
     button = button or makeButton()
     if not fold(frame) then return original() end
-    -- Combat always clears the step, even for an unrelated enemy. Leave
-    -- native routing docked so its title does not reappear over the tracker.
-    if combat then closeQuests() end
-    local visible = not combat
-    local distance = UI.GuideNavigation(z, true, actions)
+    if UI.guideQuests and actions == "hearth" and activeStep ~= z.CurrentStep then closeQuests() end
+    local distance, travel = guideRoute(z, actions)
     diagnostic = "text"
-    if not place(button, text, detail, distance, hint, actions) then return original() end
+    if not place(button, text, detail, distance, hint, actions, travel) then return original() end
     activeTitle, activeDetail, activeDistance, activeHint, activeActions = text, detail, distance, hint, actions
-    activeStep, activePause = z.CurrentStep, not not z.pause
-    diagnostic = visible and "compact" or "combat"
+    activeStep, activePause, activeTravel = z.CurrentStep, not not z.pause, travel
+    diagnostic = "compact"
     if UI.guideQuests then
         if UI.ShowQuestSummary(true,true) then
             diagnostic = "quests"
-            visible = false
         else
             closeQuests()
         end
     end
-    button:SetShown(visible)
+    button:SetShown(not UI.guideQuests)
 end
 
 -- Waypoint distance and Blizzard tracker visibility can change between step
 -- events. Update just these surfaces and only redraw text if distance changed.
-local elapsed = 0
+local elapsed, lastStep = 0, nil
 local function tick(_, dt)
-    if not activeTitle or busy then return end
+    if resumePending and not InCombatLockdown() then
+        resumePending, UI.guideSuspended = nil, nil
+        return refresh()
+    end
+    if UI.GuideLocked() then return end
+    if busy or (not activeTitle and diagnostic ~= "viewer") then return end
     elapsed = elapsed + dt
     if elapsed < .15 then return end
     elapsed = 0
     local z = _G.ZGV
+    if nav and nav:IsShown() and not pcall(syncSteps, z) then nav:Hide() end
+    if not activeTitle then
+        if not z or z.CurrentStep ~= lastStep then refresh() end
+        return
+    end
     if not z or z.Frame ~= owner or z.CurrentStep ~= activeStep or activePause ~= (not not z.pause) or settings.compactGuide == false then return refresh() end
-    local distance = UI.GuideNavigation(z, true, activeActions)
-    if button:IsShown() and activeDistance ~= distance then
-        activeDistance = distance
-        if not place(button, activeTitle, activeDetail, distance, activeHint, activeActions) then original() end
+    local distance, travel = guideRoute(z, activeActions)
+    if button:IsShown() and (activeDistance ~= distance or activeTravel ~= travel) then
+        activeDistance, activeTravel = distance, travel
+        if not place(button, activeTitle, activeDetail, distance, activeHint, activeActions, travel) then
+            UI.PositionHearth()
+            original()
+        elseif nav and nav:IsShown() then
+            positionSteps()
+        end
     end
 end
 
@@ -367,7 +545,7 @@ local function watch(frame)
     frame:HookScript("OnHide", refresh)
     if frame.ThinFlash and safe(frame.ThinFlash) then
         frame.ThinFlash:HookScript("OnShow", function(f)
-            if owner == frame and safe(f) then f:Hide() end
+            if not UI.GuideLocked() and owner == frame and safe(f) then f:Hide() end
         end)
     end
     for _, method in ipairs({"ShowSpecialState", "ApplySkin", "AlignFrame", "UpdateLocking"}) do
@@ -377,7 +555,9 @@ end
 
 refresh = function()
     if busy then return end
+    if UI.GuideLocked() then return suspend() end
     busy = true
+    local showHearth = false
     local ok = pcall(function()
         diagnostic = "off"
         local z = _G.ZGV
@@ -393,11 +573,11 @@ refresh = function()
             observed[z] = true
             hooksecurefunc(z, "DoUpdateFrame", function()
                 -- Step rows can be rendered after the first OnShow.
-                if expanded or settings.compactGuide == false then return end
+                if UI.GuideLocked() or expanded or settings.compactGuide == false then return end
                 -- Zygor can show the toolbar and scroll area again even
                 -- when updating the same step. Reconcile after rendering.
                 local c = owner and owner.Controls
-                if owner ~= z.Frame or not c or activeStep ~= z.CurrentStep or activeActions == "item"
+                if owner ~= z.Frame or not c or activeStep ~= z.CurrentStep or activeActions == "item" or activeActions == "hearth"
                     or activePause ~= (not not z.pause) or c.Scroll:IsShown() or c.Toolbar:IsShown() then refresh() end
             end)
         end
@@ -418,19 +598,30 @@ refresh = function()
         local frame = z.Frame
         if not observed[frame] and not InCombatLockdown() then watch(frame) end
         if not observed[frame] then return original() end
-        draw(z, frame)
+        lastStep = z.CurrentStep
+        local hearth = hearthGoal(z)
+        draw(z, frame, hearth)
+        if hearth and diagnostic == "viewer" and safe(frame) and not frame:IsVisible()
+            and not (editor and editor:IsShown()) and not InCombatLockdown() then
+            UI.PositionHearth(UI.QuestItemPosition())
+            showHearth = true
+        elseif diagnostic == "compact" and activeActions == "hearth" then
+            showHearth = true
+        end
     end)
+    if not ok or not showHearth then UI.PositionHearth() end
     if not ok then
         -- A changed viewer API must never leave the player with an empty guide.
         expanded = false
         diagnostic = diagnostic.." / API"
         pcall(original)
     end
+    if ok and not pcall(updateSteps, _G.ZGV) and nav then nav:Hide() end
     busy = false
 end
 
 function UI.ToggleGuideQuests()
-    if InCombatLockdown() then return end
+    if UI.GuideLocked() then return end
     if UI.guideQuests then
         closeQuests()
     elseif owner and UI.ShowQuestSummary then
@@ -441,25 +632,16 @@ function UI.ToggleGuideQuests()
     refresh()
 end
 
-local function openViewer()
-    local z = _G.ZGV
-    if not z or z.name ~= viewerName or not z.IsForever or not safe(z.Frame) then return end
-    local profile = z.db and z.db.profile
-    if not z.Frame:IsShown() or (profile and profile.enable_viewer == false) then
-        if not z.SetVisible or not pcall(z.SetVisible,z,nil,true) then return end
-    end
-    return z.Frame:IsShown()
-end
-
 function UI.OpenGuideDetails()
-    if InCombatLockdown() or not openViewer() then return end
+    if UI.GuideLocked() or not openViewer() then return end
     settings.compactGuide = true
     expanded = true
     refresh()
 end
 
 function UI.ToggleGuide()
-    if not owner and not expanded and _G.ZGV and not InCombatLockdown() then
+    if UI.GuideLocked() then return end
+    if not owner and not expanded and _G.ZGV then
         UI.SetGuideMode(true)
         if owner then return end
     end
@@ -472,7 +654,7 @@ function UI.ToggleGuide()
 end
 
 function UI.SetGuideMode(enabled)
-    if InCombatLockdown() then return end
+    if UI.GuideLocked() then return end
     settings.compactGuide = enabled == true
     if enabled then openViewer() end
     if not enabled and UI.UseQuestSummary then UI.UseQuestSummary() end
@@ -484,12 +666,23 @@ function UI.StartGuide()
     if events then return end
     events = CreateFrame("Frame")
     for _, name in ipairs({"PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_ENTERING_WORLD",
-        "ADDON_LOADED", "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED", "QUEST_WATCH_UPDATE"}) do
+        "ADDON_LOADED", "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED", "QUEST_WATCH_UPDATE",
+        "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA"}) do
         pcall(events.RegisterEvent, events, name)
     end
     events:SetScript("OnUpdate", tick)
     events:SetScript("OnEvent", function(_, event, name)
         if event == "ADDON_LOADED" and name ~= viewerName and name ~= "ZygorForeverSkin" and name ~= "Blizzard_EditMode" then return end
+        if event == "PLAYER_REGEN_DISABLED" then
+            UI.guideSuspended, resumePending = true, nil
+            return suspend()
+        end
+        if event == "PLAYER_REGEN_ENABLED" or (event == "PLAYER_ENTERING_WORLD" and UI.guideSuspended and not InCombatLockdown()) then
+            -- Let all combat-end handlers finish. Re-read the current step
+            -- once, never replay clicks or stale intermediate guide updates.
+            UI.guideSuspended, resumePending = true, true
+            return
+        end
         refresh()
         if event == "ADDON_LOADED" or event == "PLAYER_ENTERING_WORLD" then
             -- The skin and its viewer may be built after ADDON_LOADED.
