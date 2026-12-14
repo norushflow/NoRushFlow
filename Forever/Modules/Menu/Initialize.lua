@@ -23,7 +23,7 @@ function NRF.Initialize()
         local aliases={mail=5,post=5,chars=1,charaktere=1,transmog=2,meter=3,schadensmeter=3,bars=4,leisten=4,aktionsleisten=4,consumables=6,verbrauchsgueter=6,["verbrauchsgüter"]=6,ring=7,ringe=7}
         if aliases[command] then
             local module=NRF.modules[aliases[command]]
-            if module and module.key=="bars" then NRF.Toggle()
+            if module and module.key=="bars" then NRF.Toggle("bars")
             else NRF.OpenModule(module) end
         else NRF.Toggle() end
     end

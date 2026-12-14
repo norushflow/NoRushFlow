@@ -2,6 +2,7 @@ local _, Project = ...
 if not GetLocale or not (GetLocale() == "zhTW") then return end
 Project.InlineL = Project.InlineL or {}
 local L = Project.InlineL
+L["Setup öffnen"] = "開啟設定精靈"
 L[" Schritt"] = " 步"
 L[" Schritte"] = " 步"
 L[" ab Stufe "] = " 於等級 "
@@ -184,3 +185,4 @@ L["Das Layout „NoRushFlow“ für diesen Charakter bzw. diese Spezialisierung 
 L["Transmog: gesammelt"] = "塑形：已收藏"
 L["Transmog: fehlt, lernbar"] = "塑形：未收藏，可學習"
 L["Transmog: nicht lernbar"] = "塑形：無法學習"
+L["Module"] = "模組"

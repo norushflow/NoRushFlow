@@ -1,22 +1,24 @@
-# NoRushFlow 1.5.0-beta.2
+# NoRushFlow 1.5.0-beta.3
 
-## Forever update
+## Retail and Forever
 
-Setup opens once per character after this update. **Close it with X to keep your current positions.** Confirming a fresh setup backs up the shared positions and replaces the NoRushFlow layout. Both consumable bars return below the current character’s player frame. Other layouts stay intact. If another character already applied the same layout, the automatic setup only resets this character’s consumable bars.
+- Open `/nrf` to switch between **Modules**, **Action Bars** and, when available, **UI options**. Use `/nrf bars` to go straight to action bar templates.
+- When UI options are available, **Open setup** is accessible from every tab outside combat.
+- Setup may appear again on each character after the update. **Close it with X to keep your current layout.**
 
-## Cooldown Manager
+## Forever
 
-- Choose **Cooldowns** in setup or UI options to put cooldowns between the player and target frames. The three action bars move above chat and stay dim during combat. Swing timers sit above the clock.
-- **Automatic** sorts abilities already assigned by Blizzard. **My layout** follows your own assignments. Use **Show abilities** or `/nrf ui cdm` to see what the manager found.
-- At low levels, the manager may have no core or utility abilities. Action bars stay in the centre until suitable abilities are available. Use `/nrf ui cdm off` to switch back at any time.
-
-## Party, friends and navigation
-
-- Party health now fills the area behind each name. The fill turns yellow below 60% and red at 40% or less. The lower bar keeps your chosen colour style. Preview with `/nrf ui raidtest 5` and close with `/nrf ui raidtest off`.
-- Quiet mode adds a Friends button with an online count next to chat. Battle.net pop-ups are off by default. Turn them back on in **UI options**.
-- The tracking button and mail indicator sit beside the minimap. Click the magnifying glass to open tracking.
-- When Zygor supplies the matching item button, its action bar appears beside the compact instruction. The full guide remains available for steps that require other controls.
+- Hunters can keep using the same default rotation key up close. It also tries **Raptor Strike**, **Mongoose Bite**, **Counterattack** and **Strider Kick** as you learn them. The game decides which attacks can fire. Wing Clip stays manual. Custom sequences and key bindings are preserved.
+- Use the arrows below the compact Zygor guide to go back or forward. The number between them shows the current step. Left-click for a single step or right-click for fast navigation.
+- Click the Hearthstone beside the current instruction when a step or travel recommendation calls for it. The compact view hides the large duplicate travel icon.
+- NoRushFlow waits until combat ends before changing Zygor windows and then refreshes the current step.
+- Choosing **Action Bars** in setup now turns off Blizzard’s Cooldown Manager even if it was already enabled.
+- The optional NoRushFlow graphics preset now sets render scale to about 83%.
 
 ## Beta testing
 
-Combat transitions, live parties, character switching and Zygor item steps still need in-game testing. A blocked action involving the pet or action bar was previously reported in combat. Please include your class, level and combat layout when reporting issues.
+In-game checks for the updated menu on both clients and the Forever combat changes are still open. In languages with long spell names, the macro length limit can leave out the last melee attempts.
+
+Hunters, try the default rotation at shooting distance, move into melee, then step back out. Please check whether Raptor Strike lands and Auto Shot resumes on the same key.
+
+Please try changing steps around consecutive fights. Check that the correct instruction and item button return after combat. Blocked actions reported by Zygor are still under investigation. If one occurs, please include the guide step, what you clicked and whether you were entering or leaving combat.

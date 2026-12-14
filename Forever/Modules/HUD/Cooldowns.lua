@@ -403,6 +403,22 @@ function UI.SuspendCooldowns()
     busy = false
 end
 
+-- Setup explicitly selects Blizzard's action bars even if the viewer was
+-- already enabled before NRF took over. Ordinary suspension still restores it.
+function UI.ApplySetupCooldownMode()
+    if mode()~="off" or InCombatLockdown() then return end
+    local ok = pcall(function()
+        local value = enabled()
+        assert(UI.Public(value) and (value=="0" or value=="1"))
+        if value=="1" then
+            enable("0")
+            value = enabled()
+            assert(UI.Public(value) and value=="0")
+        end
+    end)
+    if not ok then UI.Message(tr("Managerfehler, Aktionsleisten aktiv","Viewer error, using action bars")) end
+end
+
 local function choose(key)
     if InCombatLockdown() then return end
     db.cooldownMode = key~="off" and key or nil
@@ -483,7 +499,10 @@ function Project.BuildForeverCooldownPicker(parent,style,width,centered)
     local right = button("auto",tr("Abklingzeiten","Cooldowns"),half,half+6,-21)
     local fill = button("fill","",half,0,-51)
     local content = button("details",tr("Belegung anzeigen","Show abilities"),half,half+6,-51)
-    left:SetScript("OnClick",function() choose("off") end)
+    left:SetScript("OnClick",function()
+        choose("off")
+        if parent==UI.welcome then UI.ApplySetupCooldownMode() end
+    end)
     right:SetScript("OnClick",function() if mode()=="off" then choose("auto") end end)
     fill:SetScript("OnClick",function() choose(mode()=="auto" and "own" or "auto") end)
     content:SetScript("OnClick",details)

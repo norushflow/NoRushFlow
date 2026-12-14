@@ -54,7 +54,7 @@ local function replace(object, key, value)
 end
 
 function UI.GuideTheme(z, enabled)
-    if InCombatLockdown() then return end
+    if UI.GuideLocked() then return end
     -- A separately installed skin remains the owner of the detailed viewer.
     local loaded = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
     local separate = loaded and loaded("ZygorForeverSkin")

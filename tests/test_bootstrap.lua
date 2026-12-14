@@ -339,6 +339,7 @@ do
     local saved = {layouts={{layoutName="NoRushFlow",layoutType=1,systems={{old=true}}},
         {layoutName="Other",layoutType=1,systems={{keep=true}}}},activeLayout=1}
     local writes = 0
+    local viewer = "1"
     local function boot(char,patch)
         local env,ns,_,_,project = run(16001,{storage={NoRushFlowDB=account,NoRushFlowCharDB=char}})
         env.GetBuildInfo=function() return patch or "1.60.1", "71346", nil, 16001 end
@@ -360,6 +361,10 @@ do
             end,
         }
         env.Settings={GetValue=function() return true end,SetValue=function() error("unexpected option change") end}
+        env.C_CVar={
+            GetCVar=function(name) if name=="cooldownViewerEnabled" then return viewer end end,
+            SetCVar=function(name,value) assert(name=="cooldownViewerEnabled"); viewer=value end,
+        }
         env.C_Timer.After=function(_,fn) fn() end
         local ui=ns.UI
         ui.ShowWelcome()
@@ -413,14 +418,18 @@ do
     assert(not shared.bags.rx and not shared.bags.ry and shared.bags.overrides.test)
     assert(not shared.buddy.campfire.x and shared.buddy.campfire.enabled==false and shared.buddy.minimap.angle==220)
     assert(first.Forever.buddy.actions.test and first.Forever.ui.cooldownMode=="own")
+    assert(viewer=="1","setup must keep the selected cooldown layout")
     assert(shared.ui.quietMode==false and shared.ui.unitFrameStyle=="class")
     shared.ui.positions.target={x=43,y=77}
     barPositions.food={x=85,y=10}
     assert(not boot(first).welcome and barPositions.food.x==85)
     local alt=character()
-    local second=boot(alt)
+    alt.Forever.ui.cooldownMode=nil
+    local second,altEnv=boot(alt)
     assert(second.welcome and second.ReuseSetupLayout())
+    assert(viewer=="1","opening setup must not change the manager")
     second.RunSetup()
+    assert(viewer=="0","confirming the default Action bars layout must disable the manager")
     assert(writes==1 and shared.ui.positions.target.x==43 and barPositions.food.x==85)
     assert(not alt.Forever.buddy.consumables.food and not boot(alt).welcome)
     local patched=boot(first,"1.60.2")
@@ -429,6 +438,23 @@ do
     assert(not boot(first,"1.60.2").welcome and writes==1 and barPositions.food.x==85)
     second.ShowWelcome(true)
     assert(not second.ReuseSetupLayout())
+    viewer="1"
+    local buttons=second.welcome.cooldownPicker.buttons
+    buttons.auto.scripts.OnClick()
+    buttons.off.scripts.OnClick()
+    assert(viewer=="0" and not alt.Forever.ui.cooldownMode,"Action bars must disable a pre-enabled manager immediately")
+
+    -- Render scale belongs to the opt-in preset only. Leave UI scale alone.
+    local values={RenderScale="1",useUiScale="1",uiScale="0.8",cooldownViewerEnabled="1"}
+    altEnv.C_CVar={GetCVar=function(name) return values[name] end,
+        SetCVar=function(name,value) values[name]=value end}
+    altEnv.StaticPopupDialogs={}
+    altEnv.StaticPopup_Show=function() end
+    second.welcome.presetButton.scripts.OnClick()
+    assert(values.RenderScale=="1")
+    altEnv.StaticPopupDialogs.NRF_NORUSHFLOW_PRESET.OnAccept()
+    assert(values.RenderScale=="0.83333331346512" and values.cooldownViewerEnabled=="0")
+    assert(values.useUiScale=="1" and values.uiScale=="0.8")
 end
 
 local rotationStarts = 0
@@ -860,26 +886,77 @@ rotated.SlashCmdList.NRFUI("off")
 
 -- Open the whole /nrf menu through the real TOC load order. Locales load after
 -- the shared files, so anything captured at load time would still be missing.
-for _, interface in ipairs({ 120105, 16001 }) do
-    local env, namespaces = run(interface)
+local function checkMenu(interface, enabled)
+    local flavor = interface == 16001 and "Forever" or "Retail"
+    local env, namespaces = run(interface, {storage={
+        NoRushFlowDB={[flavor]={buddy={enabled={bars=enabled,characters=false,delves=false,omnium=false,
+            transmog=false,meters=false,mail=false,consumables=false,rings=false}}}}
+    }})
     local created = {}
-    env.CreateFrame = function(kind)
+    env.CreateFrame = function(kind, _, parent)
         local frame = widget(kind)
+        frame.parent = parent
         created[#created + 1] = frame
         return frame
     end
     env.CreateFont = function() return widget("Font") end
     env.UIParent, env.UISpecialFrames = widget("Frame"), {}
     namespaces.NRF.Toggle()
-    local labels = {}
+    local addon, labels, buttons, content = namespaces.NRF, {}, {}, {}
     for _, frame in ipairs(created) do
         local label = rawget(frame, "label")
         if label then labels[label] = true end
+        if label and frame.kind=="Button" then
+            local group = frame.parent==addon.panel and buttons or content
+            group[label]=frame
+        end
     end
     for _, label in ipairs({ "5", "10", "20", "-", "+", "Off", "Open rotation", "Reload interface" }) do
         assert(labels[label], interface .. " menu is missing " .. label)
     end
     assert(interface ~= 16001 or labels["Herbs / Ore: Off"])
+    local modules = content["Action bar templates"].parent
+    local bars = enabled and addon.Bars.menuButton.parent or content.Modules.parent
+    local ui = content["20"].parent.parent
+    assert(modules.shown and not bars.shown and not ui.shown)
+    buttons["UI options"].scripts.OnClick()
+    assert(ui.shown and not modules.shown and not bars.shown)
+    buttons["Action bars"].scripts.OnClick()
+    assert(bars.shown and not modules.shown and not ui.shown)
+    assert(buttons["Open rotation"].shown and buttons["Reload interface"].shown)
+    buttons.Modules.scripts.OnClick()
+    assert(modules.shown and not bars.shown and not ui.shown)
+    env.SlashCmdList.NRFMENU("bars")
+    assert(bars.shown and addon.panel.shown)
+    if enabled then
+        assert(addon.db.bars.automatic)
+        addon.Bars.menuButton.scripts.OnClick()
+        assert(not addon.db.bars.automatic)
+        addon.Toggle()
+        env.SlashCmdList.NRFBARS("")
+        assert(bars.shown and addon.panel.shown and not addon.db.bars.automatic)
+    else
+        content.Modules.scripts.OnClick()
+        assert(modules.shown and not bars.shown)
+    end
+    local setup = buttons["Open setup"]
+    env.InCombatLockdown = function() return true end
+    setup.scripts.OnClick()
+    assert(addon.panel.shown and not namespaces.UI.welcome)
+    env.InCombatLockdown = function() return false end
+    env.GetPhysicalScreenSize = function() return 2560, 1440 end
+    namespaces.UI.RunSetup = function() error("opening setup must not apply it") end
+    setup.scripts.OnClick()
+    local welcome = namespaces.UI.welcome
+    assert(not addon.panel.shown and welcome.shown and welcome.setupButton.shown)
+    welcome:Hide()
+    addon.Toggle()
+    setup.scripts.OnClick()
+    assert(welcome.shown and not addon.panel.shown)
+end
+for _, interface in ipairs({ 120105, 16001 }) do
+    checkMenu(interface, true)
+    checkMenu(interface, false)
 end
 
 -- Start the whole HUD through the real TOC load order, with the group frames on

@@ -338,7 +338,7 @@ function NRF.LoadBars()
         elseif command=="status" then
             local state,label,suffix=B.Status()
             NRF.Message(state.." · "..label.." · "..suffix)
-        else NRF.Toggle() end
+        else NRF.Toggle("bars") end
     end
     SlashCmdList.NRFBARS=B.Command
 

@@ -192,6 +192,8 @@ Forever = {
     },
     HUNTER = {
         attack = "ranged",
+        -- Extra attempts on the same press, in order. Wing Clip stays manual.
+        melee = {2973, 1495, 19306, 1317257},
         start = {once = {1130, 1978}, cycle = {{3044, 2973}, 2643}},
         {once = {1130, 1978}, cycle = {1293241, 19434, 3044, 2643}, cd = {19574}},
         {cd = {3045}, once = {1130, 1978}, cycle = {1310687, 19434, 3044, 2643}},
@@ -514,6 +516,7 @@ local function signature(want)
             .. (s.macro and ":block:" .. s.macro or "")
     end
     if want.attack then parts[#parts + 1] = want.attack end
+    if want.priority then parts[#parts + 1] = "melee:" .. table.concat(want.priority, ",") end
     return table.concat(parts, "|")
 end
 
@@ -530,6 +533,28 @@ local function scanSpellbook()
         end
     end
     return Project.client == "Retail" and assistant or nil
+end
+
+-- Leave the HUD's spell catalog intact. As soon as a shot is learned,
+-- Raptor Strike must no longer take a press away from the ranged cycle.
+local function hunterMelee(steps, ids)
+    local priority = {}
+    for _, id in ipairs(ids) do
+        local name = knownSpell(id, true)
+        if name then
+            local slot, other
+            for i, step in ipairs(steps) do
+                if step.name == name then slot = i
+                elseif not step.oncePerTarget then other = true end
+            end
+            -- At level one Raptor Strike itself may be the only cycle step.
+            if not slot or other then
+                if slot then table.remove(steps, slot) end
+                priority[#priority + 1] = id
+            end
+        end
+    end
+    return #priority > 0 and priority or nil
 end
 
 -- Builds the damage and optional mouseover heal sequence for the current specialization.
@@ -554,6 +579,7 @@ local function wanted()
                 mouseover = template.mouseover}
         end
         result.damage = {label = label, steps = steps, resetMode = "combat", attack = attack}
+        if data.melee then result.damage.priority = hunterMelee(steps, data.melee) end
     end
     if heal then
         -- Healing: friendly mouseover, then friendly target, then the player.
@@ -700,7 +726,7 @@ local function refresh()
             local sig = signature(want)
             if record and not record.presetCustom and (record.presetSig ~= sig or record.resetMode ~= want.resetMode) then
                 record.label, record.steps, record.resetMode = want.label, want.steps, want.resetMode
-                record.fallback, record.priority, record.combatPriority = nil, nil, nil
+                record.fallback, record.priority, record.combatPriority = nil, want.priority, nil
                 record.native = nil
                 record.attack = want.attack
                 record.presetSig = sig
@@ -711,7 +737,7 @@ local function refresh()
                 local key = slotKey(slot, records)
                 if key then
                     record = {label = want.label, steps = want.steps, key = key, resetMode = want.resetMode,
-                        preset = slot, presetSig = sig, attack = want.attack}
+                        preset = slot, presetSig = sig, attack = want.attack, priority = want.priority}
                     records[#records + 1] = record
                     local problem = api.sync(record)
                     if problem then

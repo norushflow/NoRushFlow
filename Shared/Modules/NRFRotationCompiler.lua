@@ -168,6 +168,10 @@ local function launcher(g, record, options)
     end
     local fallback = g.spellName(record.fallback)
     local priority = priorityNames(g, record.priority)
+    -- Raptor Strike queues the next swing. Repeated presses must not
+    -- toggle it off. A permanent /startattack would interrupt Auto Shot.
+    local queued = record.attack == "ranged" and record.preset == "damage" and not record.presetCustom
+        and g.spellName(2973)
     -- A channeled spell anywhere in the sequence, its cooldowns or the fallback guards all lines.
     local guard = g.channeled(fallback)
     for _, name in ipairs(priority) do guard = guard or g.channeled(name) end
@@ -189,7 +193,7 @@ local function launcher(g, record, options)
         or nc and "[nochanneling] " or ""
     for _, name in ipairs(priority) do
         lines[#lines + 1] = g.ground(name) and groundLine(g, name, priorityCondition, guard)
-            or "/cast " .. priorityCondition .. name
+            or "/cast " .. priorityCondition .. (name == queued and "!" or "") .. name
         count = count + 1
     end
     -- Ground steps leave the sequence and get their own line, cast whenever they are ready.
@@ -227,7 +231,12 @@ local function launcher(g, record, options)
     elseif mode ~= "target" then
         for _, step in ipairs(steps) do
             if not step.oncePerTarget then
-                lines[#lines + 1] = "/click " .. (guard and "[nochanneling] " or "") .. sequenceButtonName(key)
+                if queued and step.name == queued and step == steps[#steps] then
+                    -- Before the first shot is learned this is the entire cycle.
+                    lines[#lines + 1] = "/cast [harm,nodead] !" .. queued
+                else
+                    lines[#lines + 1] = "/click " .. (guard and "[nochanneling] " or "") .. sequenceButtonName(key)
+                end
                 break
             end
         end

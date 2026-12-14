@@ -190,6 +190,17 @@ function UI.ShowQuestSummary(wanted,fromGuide)
     return ok and shown
 end
 
+function UI.QuestSummaryFrame()
+    if panel and panel:IsShown() then return panel end
+end
+
+-- Return UIParent coordinates without anchoring a secure button to the list.
+function UI.QuestItemPosition()
+    if not panel or not panel:IsShown() then return 36, -86 end
+    local scale = panel:GetScale()
+    return (36 + panel:GetWidth()) * scale + 8, -81 * scale
+end
+
 function UI.UseQuestSummary()
     native = false
 end
