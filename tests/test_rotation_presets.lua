@@ -579,6 +579,70 @@ do
         for k, v in pairs(extra or {}) do options[k] = v end
         return Compiler.Compile(record, options)
     end
+    -- Forever: Arms only, and only an active spellbook entry. Defer changes in combat.
+    do
+        local opts = {class = "WARRIOR", className = "Warrior", trees = {{"Arms", 16}, {"Fury", 0}, {"Prot", 0}},
+            names = {[78]="Strike", [1310222]="Spearing Strike", [2687]="Bloodrage"},
+            known = {"Strike", "Bloodrage"}, talents = {[1310222]=true}}
+        local _, records, synced = load("Forever", opts)
+        local d = records[1]
+        assert(#d.steps == 2 and d.steps[2].name == "Bloodrage")
+        opts.known[3], opts.inCombat = "Spearing Strike", true
+        opts.fire(nil, "SPELLS_CHANGED")
+        assert(synced() == 1 and #d.steps == 2)
+        opts.inCombat = false
+        opts.fire(nil, "PLAYER_REGEN_ENABLED")
+        assert(synced() == 2 and #d.steps == 3 and d.steps[2].name == "Spearing Strike" and d.steps[3].name == "Bloodrage")
+        opts.bookByID = {[1310222]=false}
+        opts.fire(nil, "PLAYER_TALENT_UPDATE")
+        assert(#d.steps == 2 and d.steps[2].name == "Bloodrage")
+    end
+
+    -- Penance is dual-use. No tooltip or helpful classification is needed by the linked heal.
+    do
+        local ranks = {402174, 1240720, 1240721, 1316995}
+        local spells = {[17]="Shield", [2052]="Heal", [585]="Smite", [589]="Pain"}
+        for _, id in ipairs(ranks) do spells[id] = "Penance" end
+        local opts = {class = "PRIEST", className = "Priest", names = spells,
+            trees = {{"Discipline", 21}, {"Holy", 0}, {"Shadow", 0}}, known = {"Shield", "Heal", "Smite", "Pain"}}
+        local _, records, synced = load("Forever", opts)
+        local d, h = records[1], records[2]
+        assert(#h.steps == 2 and not assert(compile(h)).body:find("nochanneling"))
+        opts.known[5] = "Penance"
+        for _, id in ipairs(ranks) do
+            opts.bookByID = {[id]={name="Penance"}}
+            opts.fire(nil, "SPELLS_CHANGED")
+            assert(#h.steps == 3 and h.steps[1].name == "Shield" and h.steps[2].name == "Penance" and h.steps[3].name == "Heal")
+            local plan = assert(compile(h, {game={harmful=function() return true end}}))
+            assert(plan.friendlyOnly and plan.runner.mouseovers[2] == "[@mouseover,help,nodead]")
+            assert(plan.body:find("/click [nochanneling] ", 1, true) and #plan.body <= 255)
+            assert(#d.steps == 3 and d.steps[2].name == "Penance" and d.steps[3].name == "Smite")
+            local dmg = assert(compile(d))
+            assert(not dmg.friendlyOnly and not dmg.runner.mouseovers[1])
+            assert(dmg.body:find("/castsequence [nochanneling] ", 1, true) and dmg.body:find("/click [nochanneling] ", 1, true))
+        end
+        -- A detached copy must not inherit the linked template's channel or target preferences.
+        local edited = {key = h.key, preset = "heal", presetCustom = true, steps = h.steps, resetMode = "combat"}
+        local custom = assert(compile(edited))
+        assert(not custom.friendlyOnly and not custom.mouseover[2] and not custom.body:find("nochanneling"))
+        local own = {key = "MySequence", steps = {{name="Penance"}}, resetMode = "combat", body = "original"}
+        records[2], records[3], opts.macros[own.key] = edited, own, true
+        opts.known[5], opts.bookByID = nil, {}
+        local before = synced()
+        opts.fire(nil, "SPELLS_CHANGED")
+        assert(synced() == before + 1 and #d.steps == 2 and edited.steps == h.steps and own.body == "original")
+        assert(records[2] == edited and records[3] == own and own.steps[1].name == "Penance")
+        -- Even with a matching spell name, other trees and Retail do not acquire this step.
+        opts.known[5] = "Penance"
+        opts.trees[3][2] = 30
+        local _, shadow = load("Forever", opts)
+        assert(#shadow[2].steps == 2 and shadow[2].steps[2].name == "Heal")
+        opts.spec, opts.specName = 256, "Discipline"
+        local _, retail = load("Retail", opts)
+        assert(#retail[2].steps == 1 and retail[2].steps[1].name == "Shield")
+        assert(not assert(compile(retail[2])).body:find("nochanneling"))
+    end
+
     -- Same key at all ranges. The client decides which attempts can fire.
     do
         local spells = {[75]="Auto Shot", [1130]="Hunter's Mark", [1978]="Serpent Sting",

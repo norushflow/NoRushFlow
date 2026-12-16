@@ -177,7 +177,7 @@ Retail = {
 Forever = {
     WARRIOR = {
         start = {cycle = {78, 772, 402927, 5308}},
-        {cd = {2687}, once = {772}, cycle = {21551, 7384, 78, 402927, 5308}},
+        {cd = {1310222, 2687}, once = {772}, cycle = {21551, 7384, 78, 402927, 5308}},
         {cd = {12292, 2687}, cycle = {23892, 1680, 78, 402927, 5308}},
         {cycle = {23922, 6572, 7405}, cd = {2565, 2687}},
     },
@@ -206,9 +206,15 @@ Forever = {
         {cycle = {{1752, x = 2}, 5171, {1752, x = 2}, {1316709, bookOnly = true}, 2098}},
     },
     PRIEST = {
-        heal = 1,
+        -- Keep the shared starter/Shadow fallback separate from Discipline.
+        heal = "basic",
+        basic = {heal = {cd = {10060}, cycle = {17, {2061, 2052}, 139}}},
         start = {once = {589}, cycle = {585, 8092, 14914}},
-        {once = {589}, cycle = {1240720, 585, 8092, 14914}, heal = {cd = {10060}, cycle = {17, {2061, 2052}, 139}}},
+        -- Penance has one name for all ranks. Rank 1 can resolve by name even on the damage path.
+        {once = {589}, cycle = {{1240720, channeled = true}, 585, 8092, 14914},
+            heal = {cd = {10060}, cycle = {17,
+                {402174, 1240720, 1240721, 1316995, bookOnly = true, channeled = true, helpful = true},
+                {2061, 2052}, 139}}},
         {cycle = {14914, 585, 8092}, heal = {cd = {401859}, cycle = {139, 1240826, {2060, 2054, 2052}, 2061}}},
         {once = {589, 2944}, cycle = {8092, {15407, 17311, 585}}},
     },
@@ -381,6 +387,8 @@ local function buildSteps(template, mouseover, attack)
                 name = name, icon = icon, castName = castName,
                 repeats = not once and x > 1 and x or nil,
                 oncePerTarget = once or nil, mouseover = mouseover or nil,
+                channeled = type(entry) == "table" and entry.channeled or nil,
+                helpful = type(entry) == "table" and entry.helpful or nil,
             }
             return true
         end
@@ -513,6 +521,7 @@ local function signature(want)
         parts[#parts + 1] = s.name .. ":" .. (s.repeats or 1) .. (s.oncePerTarget and "o" or "")
             .. (s.mouseover and "m" or "") .. (s.assistant and ":assistant:" .. s.assistant or "")
             .. (s.castName and ":cast:" .. s.castName or "")
+            .. (s.channeled and ":channel" or "") .. (s.helpful and ":help" or "")
             .. (s.macro and ":block:" .. s.macro or "")
     end
     if want.attack then parts[#parts + 1] = want.attack end
